@@ -21,7 +21,7 @@ public final class RenPyGames {
         return c.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)==android.content.pm.PackageManager.PERMISSION_GRANTED
             && c.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)==android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
-    public static File resolveExternalGame(Context c,String sourceUri)throws IOException{
+    public static File resolveExternalFolder(Context c,String sourceUri)throws IOException{
         if(!hasStorageAccess(c))throw new IOException("Autorize o acesso aos arquivos nas configurações do Android.");
         Uri uri=Uri.parse(sourceUri);
         if(!"com.android.externalstorage.documents".equals(uri.getAuthority())||!DocumentsContract.isTreeUri(uri))
@@ -48,9 +48,12 @@ public final class RenPyGames {
         File selected=new File(root,relative).getCanonicalFile();
         if(!selected.getPath().startsWith(root.getPath()+File.separator)||!selected.isDirectory()||!selected.canRead())
             throw new IOException("Não foi possível ler a pasta original. Verifique a permissão e se o jogo foi movido.");
-        File child=new File(selected,"game").getCanonicalFile();
-        File game=child.getPath().startsWith(selected.getPath()+File.separator)&&child.isDirectory()?child:selected;
-        if(!game.canRead()||game.list()==null)throw new IOException("Não foi possível listar os arquivos do jogo.");
+        return selected;
+    }
+    public static File resolveExternalGame(Context c,String sourceUri)throws IOException{
+        File selected=resolveExternalFolder(c,sourceUri);
+        File game=PcGameValidator.renpy(selected);
+        if(game==null)throw new IOException(PcGameValidator.requirements("Visual Novel"));
         return game;
     }
     // Inspect only bounded text metadata; never import or execute the PC engine.

@@ -87,20 +87,8 @@ final class ForjaFolders {
         }
     }
     static boolean multi(String system){return system.equals("PlayStation (PSX)")||system.equals("Dreamcast");}
-    static boolean marker(File f,String system){
-        if(!f.isFile())return false;
-        String n=f.getName().toLowerCase(Locale.ROOT),x=ext(f);
-        if(system.equals("Visual Novel"))return Arrays.asList("rpy","rpyc","rpa").contains(x);
-        return Arrays.asList("game.ini","rpg_core.js","rmmz_core.js","rpg_rt.ldb","game.rpgproject","game.rmmzproject").contains(n)||Arrays.asList("rgssad","rgss2a","rgss3a").contains(x);
-    }
     static boolean pcGame(File f,String system)throws IOException{
-        // Only probe the root and standard engine directories, not image/audio trees.
-        for(File a:children(f))if(marker(a,system))return true;
-        for(String sub:system.equals("Visual Novel")?new String[]{"game"}:new String[]{"js","www","www/js"}){
-            File q=new File(f,sub);
-            if(q.isDirectory()&&safe(q))for(File a:children(q))if(marker(a,system))return true;
-        }
-        return false;
+        return PcGameValidator.valid(f.getCanonicalFile(),system);
     }
     static final class Result{
         final ArrayList<Game> games=new ArrayList<>();
