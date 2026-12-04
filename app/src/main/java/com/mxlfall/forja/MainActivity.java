@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(system==null) home();else library();
-        TextView foot=text("Forja v0.2.7  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.8  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
         for(Game g:list){
             LinearLayout entry=row();entry.setBackgroundColor(panel);
             boolean vn="Visual Novel".equals(g.system);
-            boolean personal=vn&&getPreferences(0).contains(RenPyConfig.key(g));
+            boolean personal=vn&&GameData.hasConfig(this,g);
             TextView t=item(g.name+"\n"+(vn?"Ren’Py 8.5 • "+(personal?"Configuração própria":"Configuração geral"):"Motor ainda não integrado"),fg,12);
             entry.addView(t,new LinearLayout.LayoutParams(0,-2,1));
             t.setOnClickListener(v->{if(vn)playRenPy(g);else details(g);});
@@ -108,14 +108,14 @@ public class MainActivity extends Activity {
         try{
             java.io.File logs=new java.io.File(p.saves.getParentFile(),"logs");
             RenPyGames.mkdir(logs);
-            for(String name:new String[]{"log.txt","traceback.txt","errors.txt","startup.txt","java-crash.txt"})new java.io.File(logs,name).delete();
+            for(String name:new String[]{"log.txt","traceback.txt","errors.txt","startup.txt","java-crash.txt","progress.txt","progress.tmp"})new java.io.File(logs,name).delete();
             getPreferences(0).edit().putString("last_engine_logs",logs.getAbsolutePath()).putLong("last_engine_launch",System.currentTimeMillis()).apply();
             Intent i=new Intent();
             i.setClassName(getPackageName(),"org.renpy.android.PythonSDLActivity");
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("forja_game_dir",p.game.getAbsolutePath());
             i.putExtra("forja_save_dir",p.saves.getAbsolutePath());
-            i.putExtra("forja_config",RenPyConfig.effective(getPreferences(0),game).encode());
+            i.putExtra("forja_config",GameData.effective(this,game).encode());
             if(p.sourceUri!=null)i.putExtra("forja_source_uri",p.sourceUri);
             launchedEngine=true;
             startActivity(i);
@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.7").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.8").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
@@ -188,19 +188,30 @@ public class MainActivity extends Activity {
             }).show();
     }
     private void gameOptions(Game g){
-        boolean vn="Visual Novel".equals(g.system),own=vn&&getPreferences(0).contains(RenPyConfig.key(g));
+        boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
-        if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");}
+        if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");}
         items.add("Propriedades");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
             String choice=items.get(w);
             if(choice.equals("Criar configuração")||choice.equals("Editar configuração"))editRenPyConfig(g);
             else if(choice.equals("Usar configuração geral")){
                 new AlertDialog.Builder(this).setMessage("Excluir a configuração própria e voltar a usar as opções gerais deste emulador?")
-                    .setPositiveButton("Confirmar",(x,y)->{getPreferences(0).edit().remove(RenPyConfig.key(g)).apply();render();})
+                    .setPositiveButton("Confirmar",(x,y)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}})
                     .setNegativeButton("Cancelar",null).show();
-            }else details(g);
+            }else if(choice.equals("Vincular dados existentes"))linkData(g);else details(g);
         }).show();
+    }
+    private void linkData(Game g){
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        try{
+            java.io.File[] homes=GameData.homes(this,g.system);
+            if(homes.length==0){toast("Nenhum dado existente.");return;}
+            String[] names=new String[homes.length];for(int i=0;i<homes.length;i++)names[i]=homes[i].getName();
+            new AlertDialog.Builder(this).setTitle("Vincular dados existentes").setItems(names,(d,w)->{
+                new AlertDialog.Builder(this).setMessage("Usar estes dados neste jogo? Os dados anteriores serão mantidos na pasta original.").setPositiveButton("Vincular",(a,b)->{try{GameData.bind(this,g,homes[w]);render();toast("Dados vinculados.");}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Cancelar",null).show();
+            }).show();
+        }catch(Exception e){toast(e.getMessage());}
     }
     private Spinner configSpinner(LinearLayout container,String label,String[] labels,int[] values,int current){
         container.addView(text(label,13,gold));
@@ -212,7 +223,7 @@ public class MainActivity extends Activity {
     }
     private CheckBox configCheck(LinearLayout l,String label,boolean checked){CheckBox c=new CheckBox(this);c.setText(label);c.setChecked(checked);l.addView(c);return c;}
     private void editRenPyConfig(Game game){
-        RenPyConfig c=RenPyConfig.effective(getPreferences(0),game);
+        RenPyConfig c=GameData.effective(this,game);
         LinearLayout form=column();form.setPadding(dp(18),dp(8),dp(18),dp(12));
         ScrollView sc=new ScrollView(this);sc.addView(form);
         form.addView(text(game==null?"Padrão para jogos sem configuração própria.":"Cópia independente das opções gerais. Alterações não afetam outros jogos.",13,fg));
@@ -233,7 +244,7 @@ public class MainActivity extends Activity {
                 RenPyConfig v=new RenPyConfig();
                 v.fps=fps[f.getSelectedItemPosition()];v.cache=cache[k.getSelectedItemPosition()];v.predict=predict[p.getSelectedItemPosition()];
                 v.lowMemory=low.isChecked();v.reduceTransitions=reduce.isChecked();v.gamepad=pad.isChecked();
-                getPreferences(0).edit().putString(game==null?"renpy_config":RenPyConfig.key(game),v.encode()).apply();
+                try{if(game==null)getPreferences(0).edit().putString("renpy_config",v.encode()).apply();else GameData.saveConfig(this,game,v);}catch(Exception e){toast(e.getMessage());return;}
                 render();toast("Configuração aplicada na próxima execução.");
             }).setNegativeButton("Cancelar",null).show();
     }

@@ -40,7 +40,7 @@ final class ForjaFolders {
         if(!nomedia.isFile()&&!nomedia.createNewFile())throw new IOException("Não foi possível criar .nomedia.");
         for(String[] group:FOLDERS){
             File parent=dir(root,group[0]);
-            for(int i=1;i<group.length;i++)dir(parent,group[i]);
+            for(int i=1;i<group.length;i++)dir(dir(parent,group[i]),GameData.DIR);
         }
         File assets=dir(root,".Dados");
         for(String name:new String[]{"Capas","Icones","Cache"})dir(assets,name);
@@ -65,7 +65,7 @@ final class ForjaFolders {
         return DocumentsContract.buildDocumentUriUsingTree(tree,id).toString();
     }
     static boolean safe(File f){
-        try{return !f.isHidden()&&f.getAbsolutePath().equals(f.getCanonicalPath());}catch(IOException e){return false;}
+        try{return !GameData.DIR.equals(f.getName())&&!f.isHidden()&&f.getAbsolutePath().equals(f.getCanonicalPath());}catch(IOException e){return false;}
     }
     static File[] children(File f)throws IOException{
         File[] a=f.listFiles(ForjaFolders::safe);

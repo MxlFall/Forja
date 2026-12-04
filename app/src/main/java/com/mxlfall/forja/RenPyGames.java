@@ -58,6 +58,11 @@ public final class RenPyGames {
         StringBuilder out=new StringBuilder();for(byte v:b)out.append(String.format(Locale.ROOT,"%02x",v&255));return out.toString();
     }
     static void mkdir(File f)throws IOException{if(!f.isDirectory()&&!f.mkdirs())throw new IOException("Não foi possível criar pasta privada.");}
+    public static boolean validateSaveDir(Context c,String path)throws IOException{
+        File f=new File(path).getCanonicalFile(),root=ForjaFolders.root().getCanonicalFile();
+        File parent=f.getParentFile();
+        return f.isDirectory()&&"Saves".equals(f.getName())&&parent!=null&&parent.getParentFile()!=null&&GameData.DIR.equals(parent.getParentFile().getName())&&f.getPath().startsWith(root.getPath()+File.separator)&&new File(parent,"jogo.json").isFile();
+    }
     static Prepared selfTest(Context c)throws Exception{
         File home=new File(c.getFilesDir(),"forja-games/self-test"),game=new File(home,"game"),saves=new File(home,"saves");
         mkdir(game);mkdir(saves);
@@ -66,9 +71,9 @@ public final class RenPyGames {
     }
     static Prepared prepare(Context c,Game g)throws Exception{
         File game=resolveExternalGame(c,g.uri);
-        File home=new File(c.getFilesDir(),"forja-games/"+digest(g.uri));
-        File saves=new File(home,"saves");
-        mkdir(saves);
+        File home=GameData.ensure(c,g);
+        GameData.migrate(c,g,home);
+        File saves=ForjaFolders.dir(home,"Saves");
         return new Prepared(game,saves,g.uri);
     }
 }

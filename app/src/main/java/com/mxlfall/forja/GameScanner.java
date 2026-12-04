@@ -21,6 +21,7 @@ final class GameScanner {
     void scan(){String id=DocumentsContract.getTreeDocumentId(tree);String name=id.substring(Math.max(id.lastIndexOf('/'),id.lastIndexOf(':'))+1);walk(new Node(id,name.isEmpty()?"Pasta de jogos":name,DocumentsContract.Document.MIME_TYPE_DIR),null,0);}
     String uri(Node n){return DocumentsContract.buildDocumentUriUsingTree(tree,n.id).toString();}
     void walk(Node node,Node parent,int depth){
+        if(GameData.DIR.equals(node.name)||node.name.equals(".Dados"))return;
         if(depth>60||examined>=LIMIT){limited=true;return;}
         if(!visited.add(node.id))return;
         ArrayList<Node> children=new ArrayList<>();

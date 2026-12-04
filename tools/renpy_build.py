@@ -118,10 +118,20 @@ def inject(project):
                     throw new IllegalStateException("Cannot resolve original game folder", e);
                 }
             }
-            if (!allowedGame || !save.getPath().startsWith(root.getPath()+File.separator) || !game.isDirectory() || !save.isDirectory())
+            boolean allowedSave = save.getPath().startsWith(root.getPath()+File.separator);
+            if (!allowedSave && sourceUri != null) {
+                try {
+                    Class<?> helper = Class.forName("com.mxlfall.forja.RenPyGames");
+                    allowedSave = Boolean.TRUE.equals(helper.getMethod("validateSaveDir",android.content.Context.class,String.class).invoke(null,this,save.getPath()));
+                } catch (ReflectiveOperationException e) { throw new IllegalStateException("Invalid save folder",e); }
+            }
+            if (!allowedGame || !allowedSave || !game.isDirectory() || !save.isDirectory())
                 throw new IllegalStateException("Invalid Forja game path");
             nativeSetEnv("FORJA_GAME_DIR", game.getPath());
             nativeSetEnv("FORJA_SAVE_DIR", save.getPath());
+            File slots = new File(save.getParentFile(),"Slots");
+            if (!slots.isDirectory() && !slots.mkdirs()) throw new IllegalStateException("Cannot create slots directory");
+            nativeSetEnv("FORJA_SLOT_DIR", slots.getAbsolutePath());
             File logs = new File(save.getParentFile(), "logs");
             if (!logs.isDirectory() && !logs.mkdirs()) throw new IllegalStateException("Cannot create logs");
             nativeSetEnv("ANDROID_PUBLIC", logs.getPath());
@@ -165,7 +175,7 @@ def inject(project):
     # Never use the original game's directory as an extraction destination.
     helper=r'''
     private void installForjaControls(File common) throws java.io.IOException {
-        File marker = new File(common, ".forja-controls-027");
+        File marker = new File(common, ".forja-controls-028");
         File target = new File(common, "zz_forja_controls.rpy");
         if (marker.isFile() && target.isFile()) return;
         File temp = new File(common, "zz_forja_controls.tmp");
@@ -223,6 +233,71 @@ def inject(project):
     insert=source_text.rfind("}")
     if insert<0: raise RuntimeError("Missing Java class terminator")
     java[0].write_text(source_text[:insert]+helper+source_text[insert:])
+    # Show native progress over the existing branded splash. Polling is
+    # bounded to twice per second; percentages refer to the current stage.
+    ui=r'''
+    private android.widget.LinearLayout forjaLoading;
+    private android.widget.TextView forjaLoadingText;
+    private android.widget.ProgressBar forjaLoadingBar;
+    private long forjaLoadingStart;
+    private final android.os.Handler forjaLoadingHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable forjaLoadingTick = new Runnable() {
+        @Override public void run() {
+            if (forjaLoading == null || isFinishing() || isDestroyed()) return;
+            String phase = "Preparando motor...";
+            int percent = -1;
+            String save = getIntent().getStringExtra("forja_save_dir");
+            if (save != null) {
+                File report = new File(new File(new File(save).getParentFile(),"logs"),"progress.txt");
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(report))) {
+                    String value = reader.readLine();
+                    String detail = reader.readLine();
+                    if (value != null) percent = Integer.parseInt(value);
+                    if (detail != null && !detail.isEmpty()) phase = detail;
+                } catch (Exception ignored) {}
+            }
+            long seconds = (android.os.SystemClock.elapsedRealtime()-forjaLoadingStart)/1000;
+            String duration = String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60);
+            boolean measured = percent >= 0 && percent <= 100;
+            if (forjaLoadingBar.isIndeterminate() == measured) forjaLoadingBar.setIndeterminate(!measured);
+            if (measured) forjaLoadingBar.setProgress(percent);
+            forjaLoadingText.setText(phase+(measured?"  "+percent+"% da etapa":"")+"  •  "+duration);
+            forjaLoadingHandler.postDelayed(this,500);
+        }
+    };
+    private void showForjaLoading() {
+        if (forjaLoading != null || mLayout == null) return;
+        forjaLoadingStart = android.os.SystemClock.elapsedRealtime();
+        forjaLoading = new android.widget.LinearLayout(this);
+        forjaLoading.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int margin = (int)(24*getResources().getDisplayMetrics().density);
+        forjaLoading.setPadding(margin,8,margin,margin);
+        forjaLoadingText = new android.widget.TextView(this);
+        forjaLoadingText.setTextColor(0xffD7B66D);
+        forjaLoadingText.setTextSize(13);
+        forjaLoadingText.setGravity(android.view.Gravity.CENTER);
+        forjaLoadingBar = new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        forjaLoadingBar.setMax(100);
+        forjaLoadingBar.setIndeterminate(true);
+        forjaLoadingBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffD7B66D));
+        forjaLoadingBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xffD7B66D));
+        forjaLoading.addView(forjaLoadingText,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        forjaLoading.addView(forjaLoadingBar,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        android.widget.RelativeLayout.LayoutParams lp = new android.widget.RelativeLayout.LayoutParams(-1,-2);
+        lp.addRule(android.widget.RelativeLayout.ALIGN_PARENT_BOTTOM);
+        mLayout.addView(forjaLoading,lp);
+        forjaLoadingHandler.post(forjaLoadingTick);
+    }
+    private void hideForjaLoading() {
+        forjaLoadingHandler.removeCallbacks(forjaLoadingTick);
+        if (forjaLoading != null) { mLayout.removeView(forjaLoading); forjaLoading=null; }
+    }
+'''
+    src=java[0].read_text()
+    insert=src.rfind("}")
+    java[0].write_text(src[:insert]+ui+src[insert:])
+    replace_once(java[0],"mLayout.addView(mPresplash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.FILL_PARENT, ViewGroup.LayoutParams.FILL_PARENT));","mLayout.addView(mPresplash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.FILL_PARENT, ViewGroup.LayoutParams.FILL_PARENT));\n            showForjaLoading();")
+    replace_once(java[0],"if (mActivity.mPresplash != null) {","mActivity.hideForjaLoading();\n                if (mActivity.mPresplash != null) {")
     # Record uncaught Java exceptions from the separate SDL process.
     activity_source=java[0].read_text()
     anchor=re.search(r'(?m)^([ \t]*)(?:protected|public) void onCreate\(Bundle [^)]+\)\s*\{',activity_source)
@@ -246,8 +321,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>9",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.7"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>10",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.8"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -287,6 +362,48 @@ def build():
     # initialization and error handling remain untouched.
     presplash=sdk/"renpy/display/presplash.py"
     prepend_function(presplash,"sleep",'if __import__("os").environ.get("FORJA_GAME_DIR"):\n    return')
+    # Keep Forja slot files physically separate while using the native
+    # save format and the same save-location metadata/index.
+    savelocation=sdk/"renpy/savelocation.py"
+    replace_once(savelocation,'return os.path.join(self.directory, renpy.exports.fsencode(slotname + renpy.savegame_suffix))','''directory = self.directory
+        slotdir = os.environ.get("FORJA_SLOT_DIR")
+        if slotdir and self.directory == os.environ.get("FORJA_SAVE_DIR") and slotname.startswith("forja-"):
+            directory = slotdir
+        return os.path.join(directory, renpy.exports.fsencode(slotname + renpy.savegame_suffix))''')
+    replace_once(savelocation,'for fn in os.listdir(self.directory):','''filenames = os.listdir(self.directory)
+            slotdir = os.environ.get("FORJA_SLOT_DIR")
+            if slotdir and self.directory == os.environ.get("FORJA_SAVE_DIR"):
+                filenames = [fn for fn in filenames if not fn.startswith("forja-")]
+                filenames += [fn for fn in os.listdir(slotdir) if fn.startswith("forja-")]
+            for fn in filenames:''')
+    replace_once(savelocation,'os.path.getmtime(os.path.join(self.directory, fn))','os.path.getmtime(self.filename(slotname))')
+    # Send actual phase progress via a small atomically replaced file.
+    # Do not run filesystem IO for every script: throttle to 0.5 seconds.
+    progress_code = '''\n\n_forja_last_progress = 0.0
+def forja_progress(kind, done=-1, total=0):
+    import os
+    global _forja_last_progress
+    folder = os.environ.get("FORJA_LOG_DIR")
+    if not folder:
+        return
+    now = time.monotonic()
+    if done >= 0 and done < total and now - _forja_last_progress < 0.5:
+        return
+    _forja_last_progress = now
+    percent = min(100, max(0, int(done * 100 / total))) if total > 0 else -1
+    labels = {"Loading script...": "Carregando scripts", "Analyzing screens...": "Analisando telas", "Loading script": "Scripts carregados", "Early init": "Preparando scripts", "Loading error handling": "Carregando scripts", "Running init code": "Inicializando recursos", "Creating interface object": "Preparando interface", "Loading save slot metadata": "Lendo salvamentos", "Loading persistent": "Lendo progresso", "Loading analysis data": "Lendo cache", "Analyze and compile ATL": "Preparando animações", "Analyze screens": "Analisando telas", "Save screen analysis": "Salvando cache de telas", "Save pyanalysis": "Salvando cache de scripts", "Save bytecode": "Salvando scripts compilados", "Initial gc": "Organizando memória", "Init translation": "Preparando traduções", "Cleaning cache": "Organizando cache"}
+    try:
+        temp = os.path.join(folder, "progress.tmp")
+        with open(temp, "w", encoding="utf-8") as out:
+            out.write(str(percent) + "\\n" + labels.get(kind, "Inicializando jogo...") + "\\n")
+        os.replace(temp, os.path.join(folder, "progress.txt"))
+    except OSError:
+        pass
+'''
+    with presplash.open("a",encoding="utf-8") as out: out.write(progress_code)
+    prepend_function(presplash,"progress",'forja_progress(kind, done, total)')
+    main_module=sdk/"renpy/main.py"
+    prepend_function(main_module,"log_clock",'import renpy.display.presplash\nrenpy.display.presplash.forja_progress(s)')
     # Official SDK Python entrypoint, patched before its normal distribution step.
     entry=sdk/"renpy.py"
     prepend_function(entry, "path_to_gamedir", 'selected = os.environ.get("FORJA_GAME_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
@@ -334,8 +451,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.7"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.7",numeric_version=9,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.8"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.8",numeric_version=10,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))

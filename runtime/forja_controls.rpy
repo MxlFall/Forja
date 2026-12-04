@@ -62,13 +62,13 @@ screen forja_runtime_controls():
                             text_color "#D7B66D"
                             text_insensitive_color "#777777"
                             background Solid("#3A3429")
-                            action FileSave(slot, page="forja", confirm=True)
+                            action FileSave("forja-%d" % slot, slot=True, confirm=True)
                         textbutton "Carregar":
                             text_size unit
                             text_color "#D7B66D"
                             text_insensitive_color "#777777"
                             background Solid("#3A3429")
-                            action FileLoad(slot, page="forja", confirm=True)
+                            action FileLoad("forja-%d" % slot, slot=True, confirm=True)
                 textbutton "Sair do jogo":
                     text_size unit
                     text_color "#F0E8D8"
