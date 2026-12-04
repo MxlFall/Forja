@@ -81,6 +81,10 @@ def inject(project):
     for name in ("x-game","game"):
         p=app/"assets"/name
         if p.is_dir(): shutil.rmtree(p)
+    # Retain the stock APK common resources, and provide a real filesystem
+    # alternative for the generic player. Only engine files are extracted.
+    common_zip=pathlib.Path(os.environ["FORJA_COMMON_ZIP"])
+    shutil.copy2(common_zip,app/"assets"/"forja-common.zip")
     java=list(project.rglob("PythonSDLActivity.java"))
     if len(java)!=1: raise RuntimeError("Expected one runtime activity source")
     needle='nativeSetEnv("ANDROID_APK", apkFilePath);'
@@ -115,12 +119,58 @@ def inject(project):
             nativeSetEnv("ANDROID_PUBLIC", logs.getPath());
             nativeSetEnv("ANDROID_OLD_PUBLIC", logs.getPath());
             nativeSetEnv("FORJA_LOG_DIR", logs.getPath());
+            File common = installForjaCommon();
+            nativeSetEnv("FORJA_COMMON_DIR", common.getAbsolutePath());
             try (java.io.FileWriter fw = new java.io.FileWriter(new File(logs,"startup.txt"),true)) {
                 fw.write("Java: runtime environment prepared\\n");
             }
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
 '''
     replace_once(java[0],needle,needle+code)
+    # Install the versioned engine common tree once, after unpackData.
+    # Never use the original game's directory as an extraction destination.
+    helper=r'''
+    private File installForjaCommon() throws java.io.IOException {
+        File common = new File(getFilesDir(), "forja-common-8.5.0-r1").getCanonicalFile();
+        File ready = new File(common, ".ready");
+        File module = new File(common, "_errorhandling.rpym");
+        File compiled = new File(common, "_errorhandling.rpymc");
+        if (ready.isFile() && (module.isFile() || compiled.isFile())) return common;
+        if (!common.isDirectory() && !common.mkdirs())
+            throw new java.io.IOException("Cannot create Ren'Py common directory");
+        byte[] buffer = new byte[65536];
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(getAssets().open("forja-common.zip"))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                File target = new File(common, entry.getName()).getCanonicalFile();
+                if (!target.getPath().startsWith(common.getPath()+File.separator))
+                    throw new java.io.IOException("Invalid common asset path");
+                if (entry.isDirectory()) {
+                    if (!target.isDirectory() && !target.mkdirs())
+                        throw new java.io.IOException("Cannot create common subdirectory");
+                } else {
+                    File parent = target.getParentFile();
+                    if (!parent.isDirectory() && !parent.mkdirs())
+                        throw new java.io.IOException("Cannot create common subdirectory");
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(target)) {
+                        int n;
+                        while ((n = zip.read(buffer)) != -1) out.write(buffer,0,n);
+                    }
+                }
+                zip.closeEntry();
+            }
+        }
+        if (!module.isFile() && !compiled.isFile())
+            throw new java.io.IOException("Ren'Py common module _errorhandling missing");
+        if (!ready.createNewFile() && !ready.isFile())
+            throw new java.io.IOException("Cannot mark common ready");
+        return common;
+    }
+'''
+    source_text=java[0].read_text()
+    insert=source_text.rfind("}")
+    if insert<0: raise RuntimeError("Missing Java class terminator")
+    java[0].write_text(source_text[:insert]+helper+source_text[insert:])
     # Record uncaught Java exceptions from the separate SDL process.
     activity_source=java[0].read_text()
     anchor=re.search(r'(?m)^([ \t]*)(?:protected|public) void onCreate\(Bundle [^)]+\)\s*\{',activity_source)
@@ -144,8 +194,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>5",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.3"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>6",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.4"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -168,9 +218,23 @@ def build():
     if rapt.exists(): shutil.rmtree(rapt)
     shutil.move(str(candidates[0].parents[2]),str(rapt))
     (rapt/"sdk.txt").write_text(os.environ["ANDROID_HOME"]+"\n")
+    # Build a complete, same-version common filesystem from the official SDK.
+    common=sdk/"renpy/common"
+    if not any((common/name).is_file() for name in ("_errorhandling.rpym","_errorhandling.rpymc")):
+        raise RuntimeError("Official SDK common _errorhandling is missing")
+    common_zip=work/"forja-common.zip"
+    with zipfile.ZipFile(common_zip,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
+        for item in sorted(common.rglob("*")):
+            if item.is_file() and "__pycache__" not in item.parts and item.suffix!=".pyc":
+                archive.write(item,item.relative_to(common).as_posix())
+    # Use filesystem scanning for the standalone Forja player rather than
+    # the stock mobile game's APK resource index, which failed to load common.
+    loader=sdk/"renpy/loader.py"
+    prepend_function(loader,"find_apks",'if os.environ.get("FORJA_COMMON_DIR"):\n    return')
     # Official SDK Python entrypoint, patched before its normal distribution step.
     entry=sdk/"renpy.py"
     prepend_function(entry, "path_to_gamedir", 'selected = os.environ.get("FORJA_GAME_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
+    prepend_function(entry, "path_to_common", 'selected = os.environ.get("FORJA_COMMON_DIR")\nif selected:\n    if not os.path.isdir(selected):\n        raise RuntimeError("Forja common directory missing")\n    return selected')
     prepend_function(entry, "path_to_saves", 'selected = os.environ.get("FORJA_SAVE_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
     prepend_function(entry, "main", 'logdir = os.environ.get("FORJA_LOG_DIR")\nif logdir:\n    with open(os.path.join(logdir, "startup.txt"), "a", encoding="utf-8") as out:\n        out.write("Python: main started\\n")')
     # Ensure exceptions prior to the normal Ren'Py exception screen are recorded.
@@ -214,11 +278,11 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.3"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.3",numeric_version=5,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.4"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.4",numeric_version=6,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
-    env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()))
+    env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))
     output=work/"output";output.mkdir(exist_ok=True)
     # RAPT uses the temporary key only for the intermediate APK. The workflow
     # replaces that signature with the permanent Forja key, then verifies it.
@@ -232,13 +296,20 @@ exec "$HERE/gradlew-original" "$@"
         names=set(z.namelist())
         if "lib/arm64-v8a/librenpython.so" not in names: raise RuntimeError("Native Ren'Py runtime missing")
         if "assets/private.mp3" not in names: raise RuntimeError("Ren'Py Python runtime missing")
+        if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
+        import io
+        with zipfile.ZipFile(io.BytesIO(z.read("assets/forja-common.zip"))) as common_archive:
+            common_names=set(common_archive.namelist())
+            if not {"_errorhandling.rpym","_errorhandling.rpymc"}.intersection(common_names):
+                raise RuntimeError("Forja common _errorhandling missing from APK")
+            if common_archive.testzip() is not None: raise RuntimeError("Corrupt Forja common archive")
         # Verify the actual bundled bootstrap, rather than only the SDK source.
         import io
         with tarfile.open(fileobj=io.BytesIO(z.read("assets/private.mp3")),mode="r:*") as tar:
             mains=[x for x in tar.getmembers() if x.isfile() and x.name.lstrip("./")=="main.py"]
             if len(mains)!=1: raise RuntimeError("Bundled main.py missing")
             data=tar.extractfile(mains[0]).read()
-            if b"FORJA_GAME_DIR" not in data or b"FORJA_LOG_DIR" not in data:
+            if b"FORJA_GAME_DIR" not in data or b"FORJA_LOG_DIR" not in data or b"FORJA_COMMON_DIR" not in data:
                 raise RuntimeError("Forja bootstrap did not reach the APK")
     print("Ren'Py APK generated; permanent signing still required.")
 if __name__=="__main__":

@@ -10,3 +10,6 @@ Licenças e fontes: https://www.renpy.org/doc/html/license.html ; https://www.re
 
 ## v0.2.3 — biblioteca local
 Documents/.Forja é criado na memória interna após autorização, com .nomedia e pastas por sistema. O nome físico de cada console pode ser mais curto que o nome exibido na biblioteca. A busca inicial e a atualização manual são aditivas; não movem, copiam nem excluem jogos. Jogos de PC devem ficar em uma pasta própria diretamente dentro da categoria. PlayStation e Dreamcast podem ser reconhecidos como pastas com arquivos de disco. A pasta .Dados reserva Capas, Icones e Cache para uso futuro; saves e diagnósticos existentes continuam privados. A ocultação não é criptografia nem proteção contra outros apps com acesso amplo. Motores de console continuam pendentes.
+
+## v0.2.4 — módulos comuns
+O diagnóstico real mostrou `Module _errorhandling could not be loaded`. O build incorpora a árvore comum oficial do SDK 8.5.0 em um ZIP separado, verifica o módulo no APK e o motor extrai apenas seus próprios recursos uma vez, em pasta privada versionada. O carregador usa o diretório comum físico para a sessão Forja. Jogos continuam executados diretamente, sem cópia. Compatibilidade e execução precisam de teste em Android.
