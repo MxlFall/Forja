@@ -1,4 +1,5 @@
 name: Forja Android
+# Revalida a assinatura após correção do nome do secret.
 # Validação em nova execução após atualização dos secrets.
 on:
   push:
