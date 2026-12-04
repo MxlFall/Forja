@@ -17,6 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
       - name: SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Compilar release
@@ -30,9 +31,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_B64" || -z "$KEYSTORE_PASSWORD" ]]; then
-            echo "::warning::Chave permanente ainda nao configurada. Nenhum APK sera publicado."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::Configure os dois secrets de assinatura do Forja."
+            exit 1
           fi
           umask 077
           KEY="$RUNNER_TEMP/forja.p12"
