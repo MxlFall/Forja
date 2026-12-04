@@ -71,13 +71,13 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           "$TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.2.9-assinado.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.2.9-assinado.apk
+          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.2.10-assinado.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.2.10-assinado.apk
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Publicar APK assinado
         if: steps.sign.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Forja-v0.2.9-assinado
-          path: dist/Forja-v0.2.9-assinado.apk
+          name: Forja-v0.2.10-assinado
+          path: dist/Forja-v0.2.10-assinado.apk
           if-no-files-found: error

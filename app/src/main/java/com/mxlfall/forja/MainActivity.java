@@ -14,20 +14,23 @@ import org.json.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private static final int FILE=10,TREE=11,FOLDER=12,BUTTONS=13;
+    private static final int FILE=10,TREE=11,FOLDER=12,BUTTONS=13,CONSOLE_ART=14,COVER=15;
     private final int bg=Color.rgb(24,24,24),panel=Color.rgb(38,38,38),gold=Color.rgb(215,182,109),fg=Color.rgb(232,227,216);
     private LinearLayout root,body;
     private final ArrayList<Game> games=new ArrayList<>();
     private final HashSet<String> expanded=new HashSet<>();
-    private String system=null,pendingSystem=null,filter="";
+    private String family=null,system=null,pendingSystem=null,filter="";
+    private boolean globalSearch=false;
+    private Game pendingCover;
+    private final android.util.LruCache<String,android.graphics.Bitmap> artworkCache=new android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){@Override protected int sizeOf(String key,android.graphics.Bitmap value){return value.getByteCount();}};
     private boolean scanning=false;
     private TextView importProgress;
     private boolean launchedEngine=false;
     private boolean managedScanned=false;
     private String importStatus="";
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){system=state.getString("system");pendingSystem=state.getString("pending");} render();}
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("system",system);state.putString("pending",pendingSystem);}
+    @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null)family=familyFor(system);} render();}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("system",system);state.putString("family",family);state.putString("pending",pendingSystem);state.putString("filter",filter);state.putBoolean("globalSearch",globalSearch);if(pendingCover!=null){state.putString("coverUri",pendingCover.uri);state.putString("coverSystem",pendingCover.system);}}
     private void load(){try{JSONArray a=new JSONArray(getPreferences(0).getString("games","[]"));for(int i=0;i<a.length();i++)games.add(Game.read(a.getJSONObject(i)));}catch(Exception ignored){}expanded.addAll(getPreferences(0).getStringSet("expanded",Collections.emptySet()));}
     private void save(){try{JSONArray a=new JSONArray();for(Game g:games)a.put(g.json());getPreferences(0).edit().putString("games",a.toString()).putStringSet("expanded",new HashSet<>(expanded)).apply();}catch(Exception e){toast("Não foi possível salvar a biblioteca.");}}
     private boolean add(Game g){for(Game old:games)if(ForjaFolders.identity(old.uri).equals(ForjaFolders.identity(g.uri))&&old.system.equals(g.system))return false;games.add(g);return true;}
@@ -39,40 +42,145 @@ public class MainActivity extends Activity {
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private void render(){
         root=column();root.setBackgroundColor(bg);setContentView(root);
-        LinearLayout top=row();top.setPadding(dp(4),0,dp(4),0);
-        TextView back=action(system==null?"☰":"‹",()->{if(system!=null){system=null;filter="";render();}else settings();});
-        top.addView(back,new LinearLayout.LayoutParams(dp(48),dp(52)));
-        TextView title=text("FORJA",23,gold);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setLetterSpacing(.08f);top.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
-        top.addView(action("⚙",()->{if(system==null)settings();else emulatorSettings();}),new LinearLayout.LayoutParams(dp(48),dp(52)));
-        root.addView(top);line(root);
-        LinearLayout bar=row();TextView label=text(system==null?"Sistemas":system,16,gold);label.setPadding(dp(12),0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
-        bar.addView(action("Buscar",this::scanMenu));if(system!=null){bar.addView(action("+",this::importMenu));bar.addView(action("⋮",this::options));}
-        root.addView(bar);line(root);
+        FrameLayout header=new FrameLayout(this);
+        header.setMinimumHeight(dp(64));
+        TextView title=text("FORJA",26,gold);title.setTypeface(null,Typeface.BOLD);title.setLetterSpacing(.08f);title.setGravity(Gravity.CENTER);
+        header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
+        LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
+        if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
+        else{TextView version=text("v0.2.10",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
+        LinearLayout right=row();
+        TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
+        right.addView(search,new LinearLayout.LayoutParams(dp(44),dp(64)));
+        right.addView(action("⋮",()->{if(system!=null)options();else settings();}),new LinearLayout.LayoutParams(dp(44),dp(64)));
+        header.addView(right,new FrameLayout.LayoutParams(-2,dp(64),Gravity.RIGHT));
+        root.addView(header);line(root);
+        if(family!=null||system!=null||globalSearch){
+            LinearLayout bar=row();TextView label=text(globalSearch?"Resultados da pesquisa":system!=null?system:family,16,gold);
+            label.setPadding(dp(12),0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
+            if(system!=null&&!globalSearch){
+                bar.addView(action("+",this::importMenu));bar.addView(action("⚙",this::emulatorSettings));
+            }
+            root.addView(bar);line(root);
+        }
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
-        if(system==null) home();else library();
-        TextView foot=text("Forja v0.2.9  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
+        TextView foot=text("Forja v0.2.10  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
-    private void home(){for(String[] group:Systems.GROUPS){
-        String name=group[0];boolean open=expanded.contains(name);TextView head=item(name+"   "+(open?"⌄":"›"),gold,14);head.setTypeface(null,Typeface.BOLD);head.setBackgroundColor(panel);body.addView(head);head.setOnClickListener(v->{if(!expanded.add(name))expanded.remove(name);save();render();});
-        if(open)for(int i=1;i<group.length;i++){String s=group[i];TextView t=item(s+"  ("+count(s)+")",fg,26);body.addView(t);t.setOnClickListener(v->{system=s;filter="";render();});}
-        View space=new View(this);body.addView(space,new LinearLayout.LayoutParams(-1,dp(8)));
-    }}
-    private void library(){ArrayList<Game> list=new ArrayList<>();for(Game g:games)if(g.system.equals(system)&&g.name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))list.add(g);list.sort(Comparator.comparing(g->g.name.toLowerCase(Locale.ROOT)));
-        if(list.isEmpty()){TextView t=text(filter.isEmpty()?"Nenhum jogo adicionado":"Nenhum resultado",16,fg);t.setGravity(Gravity.CENTER);body.addView(t,new LinearLayout.LayoutParams(-1,dp(100)));body.addView(action("Adicionar jogo",this::importMenu));body.addView(action("Buscar em pastas",this::scanMenu));}
-        for(Game g:list){
-            LinearLayout entry=row();entry.setBackgroundColor(panel);
-            boolean vn="Visual Novel".equals(g.system);
-            boolean personal=vn&&GameData.hasConfig(this,g);
-            TextView t=item(g.name+"\n"+(vn?"Ren’Py 8.5 • "+(personal?"Configuração própria":"Configuração geral"):"Motor ainda não integrado"),fg,12);
-            entry.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-            t.setOnClickListener(v->{if(vn)playRenPy(g);else details(g);});
-            t.setOnLongClickListener(v->{gameOptions(g);return true;});
-            entry.addView(action("⋮",()->gameOptions(g)),new LinearLayout.LayoutParams(dp(48),-2));
-            body.addView(entry);View gap=new View(this);body.addView(gap,new LinearLayout.LayoutParams(-1,dp(5)));
+    private String familyFor(String s){for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)if(group[i].equals(s))return group[0];return null;}
+    private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    private LinearLayout gridRow(){LinearLayout r=row();r.setGravity(Gravity.TOP);body.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
+    private void fillGrid(LinearLayout r,int used){for(int i=used;i<3;i++){View v=new View(this);r.addView(v,new LinearLayout.LayoutParams(0,1,1));}}
+    private void addCell(LinearLayout r,View v){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(4),dp(4),dp(4),dp(4));r.addView(v,lp);}
+    private android.graphics.Bitmap artwork(String name,boolean isFamily){
+        String key=ConsoleArtwork.active(this)+":"+isFamily+":"+name;
+        android.graphics.Bitmap bitmap=artworkCache.get(key);
+        if(bitmap==null){bitmap=ConsoleArtwork.thumbnail(this,name,isFamily);if(bitmap!=null)artworkCache.put(key,bitmap);}
+        return bitmap;
+    }
+    private LinearLayout tile(String name,String subtitle,android.graphics.Bitmap bitmap,String fallback,Runnable open){
+        LinearLayout tile=column();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(6),dp(8),dp(6),dp(8));tile.setBackground(rounded(panel,18));tile.setMinimumHeight(dp(120));
+        FrameLayout art=new FrameLayout(this);
+        if(bitmap!=null){ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageBitmap(bitmap);art.addView(image,new FrameLayout.LayoutParams(-1,-1));}
+        else{TextView icon=text(fallback,20,gold);icon.setTypeface(null,Typeface.BOLD);icon.setGravity(Gravity.CENTER);art.addView(icon,new FrameLayout.LayoutParams(-1,-1));}
+        tile.addView(art,new LinearLayout.LayoutParams(-1,dp(76)));
+        TextView title=text(name,13,fg);title.setGravity(Gravity.CENTER);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(title,new LinearLayout.LayoutParams(-1,dp(38)));
+        if(subtitle!=null){TextView sub=text(subtitle,10,0xffa6a19a);sub.setGravity(Gravity.CENTER);sub.setMaxLines(1);tile.addView(sub,new LinearLayout.LayoutParams(-1,dp(18)));}
+        tile.setContentDescription(name);tile.setOnClickListener(v->open.run());return tile;
+    }
+    private void home(){
+        String[] order={"Nintendo","Sony","PC","SEGA","Atari","Celular"};
+        LinearLayout r=null;int n=0;
+        for(String name:order){if(n%3==0)r=gridRow();addCell(r,tile(name,null,artwork(name,true),name,()->{family=name;system=null;filter="";globalSearch=false;render();}));n++;}
+        if(n%3!=0)fillGrid(r,n%3);
+        if(ConsoleArtwork.active(this).isEmpty())body.addView(action("Importar logos dos consoles (ZIP)",this::pickConsoleArt));
+    }
+    private void familyGrid(){
+        String[] group=null;for(String[] g:Systems.GROUPS)if(g[0].equals(family)){group=g;break;}
+        if(group==null){family=null;home();return;}
+        LinearLayout r=null;int n=0;
+        for(int i=1;i<group.length;i++){
+            final String name=group[i];if(n%3==0)r=gridRow();
+            String fallback=name.equals("Visual Novel")?"VN":name.equals("RPG Maker")?"RPG":name;
+            addCell(r,tile(name,count(name)+" jogo(s)",artwork(name,false),fallback,()->{system=name;filter="";render();}));n++;
         }
+        if(n%3!=0)fillGrid(r,n%3);
+    }
+    private String coverKey(Game game){try{return RenPyGames.digest(game.system+":"+ForjaFolders.identity(game.uri));}catch(Exception e){throw new IllegalStateException(e);}}
+    private java.io.File coverFile(Game game){return new java.io.File(new java.io.File(getFilesDir(),"covers"),coverKey(game)+".png");}
+    private android.graphics.Bitmap cover(Game game){
+        java.io.File f=coverFile(game);if(!f.isFile())return null;
+        String key="cover:"+coverKey(game)+":"+f.lastModified();android.graphics.Bitmap image=artworkCache.get(key);
+        if(image==null){image=ConsoleArtwork.decode(f,320);if(image!=null)artworkCache.put(key,image);}return image;
+    }
+    private void library(){
+        ArrayList<Game> list=new ArrayList<>();
+        for(Game g:games)if((globalSearch||g.system.equals(system))&&g.name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))list.add(g);
+        list.sort(Comparator.comparing(g->g.name.toLowerCase(Locale.ROOT)));
+        if(list.isEmpty()){
+            TextView t=text(filter.isEmpty()?"Nenhum jogo adicionado":"Nenhum resultado",16,fg);t.setGravity(Gravity.CENTER);body.addView(t,new LinearLayout.LayoutParams(-1,dp(100)));
+            if(system!=null&&!globalSearch)body.addView(action("Adicionar jogo",this::importMenu));body.addView(action("Buscar em pastas",this::scanMenu));
+        }
+        LinearLayout r=null;int n=0;
+        for(Game g:list){
+            if(n%3==0)r=gridRow();
+            boolean vn="Visual Novel".equals(g.system);
+            android.graphics.Bitmap image=cover(g);if(image==null)image=artwork(g.system,false);
+            LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 8.5":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else details(g);});
+            card.setOnLongClickListener(v->{gameOptions(g);return true;});
+            TextView more=action("⋮",()->gameOptions(g));more.setContentDescription("Opções de "+g.name);card.addView(more,new LinearLayout.LayoutParams(-1,dp(36)));
+            addCell(r,card);n++;
+        }
+        if(n%3!=0)fillGrid(r,n%3);
+    }
+    private void searchDialog(boolean all){
+        EditText e=new EditText(this);e.setSingleLine();e.setText(filter);e.setHint("Nome do jogo");
+        new AlertDialog.Builder(this).setTitle(all?"Pesquisar em todos os jogos":"Pesquisar neste sistema").setView(e)
+            .setPositiveButton("Pesquisar",(d,w)->{filter=e.getText().toString().trim();globalSearch=all;render();})
+            .setNeutralButton("Limpar",(d,w)->{filter="";globalSearch=false;render();}).setNegativeButton("Cancelar",null).show();
+    }
+    private void goBack(){
+        if(globalSearch){globalSearch=false;filter="";}
+        else if(system!=null){if(family==null)family=familyFor(system);system=null;filter="";}
+        else if(family!=null){family=null;filter="";}
+        else{super.onBackPressed();return;}
+        render();
+    }
+    private void pickConsoleArt(){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,CONSOLE_ART);
+    }
+    private void importConsoleArt(Uri uri){
+        scanning=true;importStatus="Importando logos e controles dos consoles...";render();
+        new Thread(()->{try{
+            ConsoleArtwork.install(this,uri);
+            runOnUiThread(()->{if(isDestroyed())return;artworkCache.evictAll();scanning=false;render();toast("Imagens dos consoles instaladas.");});
+        }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;scanning=false;render();new AlertDialog.Builder(this).setTitle("Imagens dos consoles").setMessage(e.getMessage()).setPositiveButton("OK",null).show();});}},"console-art").start();
+    }
+    private void pickCover(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}pendingCover=g;
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,COVER);
+    }
+    private void importCover(Uri uri,Game g){
+        if(g==null)return;scanning=true;importStatus="Importando capa...";render();
+        new Thread(()->{
+            java.io.File temp=null;
+            try{
+                java.io.File dest=coverFile(g);RenPyGames.mkdir(dest.getParentFile());temp=java.io.File.createTempFile("cover-",".tmp",dest.getParentFile());
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(temp)){
+                    if(in==null)throw new java.io.IOException("Imagem indisponível.");
+                    byte[] buf=new byte[16384];int n;long total=0;while((n=in.read(buf))!=-1){total+=n;if(total>20L*1024*1024)throw new java.io.IOException("Imagem muito grande.");out.write(buf,0,n);}
+                }
+                android.graphics.Bitmap bitmap=ConsoleArtwork.decode(temp,480);if(bitmap==null)throw new java.io.IOException("Imagem inválida.");
+                android.util.AtomicFile atomic=new android.util.AtomicFile(dest);java.io.FileOutputStream out=atomic.startWrite();
+                try{if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new java.io.IOException("Falha ao salvar imagem.");atomic.finishWrite(out);}catch(Exception e){atomic.failWrite(out);throw e;}finally{bitmap.recycle();}
+                runOnUiThread(()->{if(isDestroyed())return;artworkCache.evictAll();scanning=false;render();toast("Capa atualizada.");});
+            }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;scanning=false;render();toast(e.getMessage());});}finally{if(temp!=null)temp.delete();}
+        },"cover-import").start();
     }
     private void playRenPy(Game g){
         if(scanning){toast("Aguarde a tarefa em andamento.");return;}
@@ -177,11 +285,11 @@ public class MainActivity extends Activity {
     }
     private void selfTest(){if(scanning){toast("Tarefa em andamento.");return;}try{launchEngine(RenPyGames.selfTest(this));}catch(Exception e){toast(e.toString());}}
     private void details(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage(g.system+"\n\n"+g.uri+"\n\nA execução será habilitada quando o motor correspondente for integrado.").setPositiveButton("Fechar",null).setNegativeButton("Remover da biblioteca",(d,w)->new AlertDialog.Builder(this).setMessage("Remover somente da biblioteca? O arquivo original será mantido.").setPositiveButton("Remover",(a,b)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show()).show();}
-    private void options(){new AlertDialog.Builder(this).setTitle("Opções").setItems(new String[]{"Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas"},(d,w)->{if(w==0){EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();}else if(w==1){filter="";render();}else if(w==2)importMenu();else scanMenu();}).show();}
+    private void options(){new AlertDialog.Builder(this).setTitle("Opções").setItems(new String[]{"Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas","Configurações do emulador"},(d,w)->{if(w==0){EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();}else if(w==1){filter="";render();}else if(w==2)importMenu();else if(w==3)scanMenu();else emulatorSettings();}).show();}
     private void settings(){
-        new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Sobre o Forja"},(d,w)->{
-            if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.9").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+        new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
+            if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.10").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
@@ -212,7 +320,7 @@ public class MainActivity extends Activity {
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
         if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");}
-        items.add("Propriedades");
+        items.add("Escolher capa");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
             String choice=items.get(w);
             if(choice.equals("Criar configuração")||choice.equals("Editar configuração"))editRenPyConfig(g);
@@ -220,7 +328,7 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setMessage("Excluir a configuração própria e voltar a usar as opções gerais deste emulador?")
                     .setPositiveButton("Confirmar",(x,y)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}})
                     .setNegativeButton("Cancelar",null).show();
-            }else if(choice.equals("Vincular dados existentes"))linkData(g);else details(g);
+            }else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else details(g);
         }).show();
     }
     private void linkData(Game g){
@@ -308,10 +416,10 @@ public class MainActivity extends Activity {
     private void importMenu(){if(scanning){toast("Busca em andamento.");return;}new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems("Visual Novel".equals(system)?new String[]{"Selecionar pasta do jogo"}:new String[]{"Selecionar arquivo","Selecionar pasta do jogo"},(d,w)->{pendingSystem=system;boolean file=w==0&&!"Visual Novel".equals(system);Intent i=new Intent(file?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);if(file){i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);}i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,file?FILE:FOLDER);}).show();}
     private void pickScan(){if(scanning){toast("Busca em andamento.");return;}pendingSystem=system;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,TREE);}
     private String displayName(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)return c.getString(0);}catch(Exception ignored){}String s=uri.getLastPathSegment();return s==null?"Jogo":s.substring(Math.max(s.lastIndexOf('/'),s.lastIndexOf(':'))+1);}
-    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();if(req==BUTTONS){importButtons(u);return;}try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){toast("Não foi possível manter acesso ao item.");return;}
+    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();if(req==BUTTONS){importButtons(u);return;}if(req==CONSOLE_ART){importConsoleArt(u);return;}if(req==COVER){Game g=pendingCover;pendingCover=null;importCover(u,g);return;}try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){toast("Não foi possível manter acesso ao item.");return;}
         final String target=pendingSystem;
         if(req==FILE||req==FOLDER){if(target==null)return;Uri doc=req==FOLDER?android.provider.DocumentsContract.buildDocumentUriUsingTree(u,android.provider.DocumentsContract.getTreeDocumentId(u)):u;boolean added=add(new Game(displayName(doc),target,doc.toString()));save();render();toast(added?"Jogo adicionado":"Jogo já cadastrado");}
         else if(req==TREE){scanning=true;importStatus="Buscando jogos...";render();new Thread(()->{GameScanner scan=new GameScanner(getContentResolver(),u);try{scan.scan();}catch(Exception e){scan.errors++;}runOnUiThread(()->{if(isFinishing()||isDestroyed())return;int n=0;for(Game g:scan.found)if((target==null||target.equals(g.system))&&add(g))n++;save();scanning=false;render();new AlertDialog.Builder(this).setTitle("Busca concluída").setMessage(n+" novo(s) jogo(s). "+scan.examined+" itens analisados."+(scan.errors>0?" Pastas inacessíveis: "+scan.errors+".":"")+(scan.limited?" Limite de busca atingido. Selecione uma pasta menor.":"")+"\nFormatos ambíguos devem ser adicionados manualmente.").setPositiveButton("OK",null).show();});}).start();}
     }
-    @Override public void onBackPressed(){if(system!=null){system=null;filter="";render();}else super.onBackPressed();}
+    @Override public void onBackPressed(){goBack();}
 }
