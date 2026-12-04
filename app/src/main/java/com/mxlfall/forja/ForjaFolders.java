@@ -26,7 +26,7 @@ final class ForjaFolders {
         return f;
     }
     static File dir(File root,String name)throws IOException{
-        File f=new File(root,name);
+        File f=new File(root.getCanonicalFile(),name);
         if(!f.getAbsolutePath().equals(f.getCanonicalPath()))throw new IOException("Caminho inválido: "+name);
         if(!f.isDirectory()&&!f.mkdirs())throw new IOException("Não foi possível criar "+name);
         return f;

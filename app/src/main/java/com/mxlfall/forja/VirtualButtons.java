@@ -12,7 +12,7 @@ final class VirtualButtons {
     static final String[] REQUIRED={"cursores_1/cima.png","cursores_1/baixo.png","cursores_1/esquerda.png","cursores_1/direita.png","03_acao/ok.png","02_funcoes/captura_de_tela.png","02_funcoes/avancar.png","02_funcoes/voltar.png","02_funcoes/menu.png","02_funcoes/ocultar.png","02_funcoes/mostrar.png","11_forja/forja.png"};
     static File root(Context c){return new File(c.getFilesDir(),"forja-buttons");}
     static File current(Context c)throws IOException{
-        File base=root(c);
+        File base=root(c).getCanonicalFile();
         File marker=new File(base,"active.txt");
         if(!marker.isFile())return null;
         String name=GameData.read(marker,256).trim();

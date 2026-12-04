@@ -20,8 +20,8 @@ final class GameData {
     }
     static File safeChild(File parent,String name)throws IOException{
         if(name==null||name.isEmpty()||name.equals(".")||name.equals("..")||name.contains("/")||name.contains("\\"))throw new IOException("Nome inválido.");
-        File f=new File(parent,name);
-        if(!f.getAbsolutePath().equals(f.getCanonicalPath()))throw new IOException("Caminho inválido.");
+        File f=new File(parent.getCanonicalFile(),name);
+        if(!f.getAbsolutePath().equals(f.getCanonicalPath()))throw new IOException("Caminho inválido: "+f.getPath());
         return f;
     }
     static String read(File f,int limit)throws IOException{

@@ -22,6 +22,8 @@ public class MainActivity extends Activity {
     private String family=null,system=null,pendingSystem=null,filter="";
     private boolean globalSearch=false;
     private Game pendingCover;
+    private final java.util.concurrent.ExecutorService coverWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final HashSet<String> coverAttempts=new HashSet<>();
     private final android.util.LruCache<String,android.graphics.Bitmap> artworkCache=new android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){@Override protected int sizeOf(String key,android.graphics.Bitmap value){return value.getByteCount();}};
     private boolean scanning=false;
     private TextView importProgress;
@@ -45,11 +47,11 @@ public class MainActivity extends Activity {
         root=column();root.setBackgroundColor(bg);setContentView(root);
         FrameLayout header=new FrameLayout(this);
         header.setMinimumHeight(dp(64));
-        TextView title=text("FORJA",26,gold);title.setTypeface(null,Typeface.BOLD);title.setLetterSpacing(.08f);title.setGravity(Gravity.CENTER);
+        TextView title=text("FORJA",26,gold);title.setTypeface(null,Typeface.BOLD);title.setLetterSpacing(.08f);title.setGravity(Gravity.CENTER);title.setContentDescription("Forja — voltar à tela inicial");title.setOnClickListener(view->{family=null;system=null;globalSearch=false;filter="";render();});
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text("v0.2.11",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{TextView version=text("v0.2.12",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -68,7 +70,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja v0.2.11  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.12  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -113,8 +115,11 @@ public class MainActivity extends Activity {
     }
     private String coverKey(Game game){try{return RenPyGames.digest(game.system+":"+ForjaFolders.identity(game.uri));}catch(Exception e){throw new IllegalStateException(e);}}
     private java.io.File coverFile(Game game){return new java.io.File(new java.io.File(getFilesDir(),"covers"),coverKey(game)+".png");}
+    private java.io.File autoCoverFile(Game game){return new java.io.File(new java.io.File(getCacheDir(),"auto-covers"),coverKey(game)+".png");}
     private android.graphics.Bitmap cover(Game game){
-        java.io.File f=coverFile(game);if(!f.isFile())return null;
+        java.io.File f=coverFile(game);
+        if(!f.isFile())f=autoCoverFile(game);
+        if(!f.isFile())return null;
         String key="cover:"+coverKey(game)+":"+f.lastModified();android.graphics.Bitmap image=artworkCache.get(key);
         if(image==null){image=ConsoleArtwork.decode(f,320);if(image!=null)artworkCache.put(key,image);}return image;
     }
@@ -130,7 +135,7 @@ public class MainActivity extends Activity {
         for(Game g:list){
             if(n%3==0)r=gridRow();
             boolean vn="Visual Novel".equals(g.system);
-            android.graphics.Bitmap image=cover(g);if(image==null)image=artwork(g.system,false);
+            android.graphics.Bitmap image=cover(g);if(image==null){queueAutoCover(g);image=artwork(g.system,false);}
             LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 8.5":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else details(g);});
             card.setOnLongClickListener(v->{gameOptions(g);return true;});
             TextView more=action("⋮",()->gameOptions(g));more.setContentDescription("Opções de "+g.name);card.addView(more,new LinearLayout.LayoutParams(-1,dp(36)));
@@ -138,6 +143,16 @@ public class MainActivity extends Activity {
         }
         if(n%3!=0)fillGrid(r,n%3);
     }
+    private void queueAutoCover(Game g){
+        if(!"Visual Novel".equals(g.system)||!RenPyGames.hasStorageAccess(this)||coverWorker.isShutdown())return;
+        String key=coverKey(g);if(!coverAttempts.add(key))return;
+        coverWorker.execute(()->{
+            boolean found=false;
+            try{found=GameArtwork.generate(this,g,autoCoverFile(g));}catch(Exception ignored){}
+            if(found)runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&!scanning&&(globalSearch||g.system.equals(system)))render();});
+        });
+    }
+    @Override protected void onDestroy(){coverWorker.shutdownNow();super.onDestroy();}
     private void searchDialog(boolean all){
         EditText e=new EditText(this);e.setSingleLine();e.setText(filter);e.setHint("Nome do jogo");
         new AlertDialog.Builder(this).setTitle(all?"Pesquisar em todos os jogos":"Pesquisar neste sistema").setView(e)
@@ -184,28 +199,30 @@ public class MainActivity extends Activity {
         },"cover-import").start();
     }
     private void playRenPy(Game g){
-        if(scanning){toast("Aguarde a tarefa em andamento.");return;}
+        if(scanning){toast("Tarefa em andamento.");return;}
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
-        new AlertDialog.Builder(this).setTitle(g.name)
-          .setMessage("Executar diretamente da pasta original, sem copiar? O Ren’Py pode criar ou alterar arquivos do jogo. Os novos saves ficam separados. Execute somente jogos de origem confiável.")
-          .setPositiveButton("Jogar",(d,w)->{
-            scanning=true;importStatus="Abrindo pasta original...";render();
-            new Thread(()->{
-                try{
-                    RenPyGames.Prepared p=RenPyGames.prepare(this,g);
-                    String detected=RenPyGames.detectedVersion(p.game);
-                    runOnUiThread(()->{
-                        if(isFinishing()||isDestroyed())return;
-                        scanning=false;render();
-                        if(detected.startsWith("7.")||detected.startsWith("6.")){
-                            new AlertDialog.Builder(this).setTitle("Ren’Py "+detected+" detectado")
-                                .setMessage("Este jogo foi distribuído com um motor antigo. O Forja ainda inclui apenas o Ren’Py 8.5. A execução experimental pode falhar ou alterar arquivos do jogo. Para proteger o progresso, faça backup dos saves antes de tentar.")
-                                .setPositiveButton("Tentar com 8.5",(a,b)->launchEngine(p,g)).setNegativeButton("Cancelar",null).show();
-                        }else launchEngine(p,g);
-                    });
-                }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();new AlertDialog.Builder(this).setTitle("Não foi possível preparar o jogo").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("OK",null).show();});}
-            },"renpy-import").start();
-          }).setNegativeButton("Cancelar",null).show();
+        scanning=true;importStatus="Abrindo pasta original...";render();
+        new Thread(()->{
+            try{
+                RenPyGames.Prepared p=RenPyGames.prepare(this,g);
+                String detected=RenPyGames.detectedVersion(p.game);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    scanning=false;render();
+                    if(detected.startsWith("7.")||detected.startsWith("6."))toast("Ren’Py "+detected+" detectado. Motor 8.5 em teste.");
+                    launchEngine(p,g);
+                });
+            }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();showLaunchFailure("Preparação do jogo",e);});}
+        },"renpy-import").start();
+    }
+    private void showLaunchFailure(String stage,Exception e){
+        java.io.StringWriter buffer=new java.io.StringWriter();e.printStackTrace(new java.io.PrintWriter(buffer));
+        String report=stage+"\n"+buffer.toString();
+        android.util.Log.e("Forja",stage,e);
+        new AlertDialog.Builder(this).setTitle("Falha ao iniciar Ren’Py").setMessage(stage+"\n"+e.toString())
+            .setPositiveButton("OK",null).setNeutralButton("Copiar diagnóstico",(d,w)->{
+                ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Diagnóstico Forja",report));toast("Diagnóstico copiado.");
+            }).show();
     }
     private void requestStorageAccess(){
         new AlertDialog.Builder(this).setTitle("Acesso aos arquivos")
@@ -219,11 +236,13 @@ public class MainActivity extends Activity {
     }
     private void launchEngine(RenPyGames.Prepared p){launchEngine(p,null);}
     private void launchEngine(RenPyGames.Prepared p,Game game){
+        String stage="Preparar logs";
         try{
             java.io.File logs=new java.io.File(p.saves.getParentFile(),"logs");
             RenPyGames.mkdir(logs);
             for(String name:new String[]{"log.txt","traceback.txt","errors.txt","startup.txt","java-crash.txt","progress.txt","progress.tmp"})new java.io.File(logs,name).delete();
             getPreferences(0).edit().putString("last_engine_logs",logs.getAbsolutePath()).putLong("last_engine_launch",System.currentTimeMillis()).apply();
+            stage="Preparar configuração do motor";
             Intent i=new Intent();
             i.setClassName(getPackageName(),"org.renpy.android.PythonSDLActivity");
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -233,13 +252,15 @@ public class MainActivity extends Activity {
             i.putExtra("forja_general_config",GameData.general(this).encode());
             i.putExtra("forja_general_path",GameData.generalFile(this).getAbsolutePath());
             if(game!=null)i.putExtra("forja_game_config_path",GameData.conf(p.saves.getParentFile()).getAbsolutePath());
-            java.io.File buttons=VirtualButtons.current(this);
-            if(buttons!=null)i.putExtra("forja_buttons",buttons.getAbsolutePath());
-            if(RenPyGames.hasStorageAccess(this))i.putExtra("forja_capture_dir",ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela").getAbsolutePath());
+            stage="Preparar botões";
+            try{java.io.File buttons=VirtualButtons.current(this);if(buttons!=null)i.putExtra("forja_buttons",buttons.getAbsolutePath());}catch(Exception e){android.util.Log.e("Forja","Botões indisponíveis",e);toast("Botões indisponíveis; usando controles básicos.");}
+            stage="Preparar capturas";
+            try{if(RenPyGames.hasStorageAccess(this))i.putExtra("forja_capture_dir",ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela").getAbsolutePath());}catch(Exception e){android.util.Log.e("Forja","Capturas indisponíveis",e);toast("Pasta de capturas indisponível.");}
             if(p.sourceUri!=null)i.putExtra("forja_source_uri",p.sourceUri);
+            stage="Abrir atividade Ren’Py";
             launchedEngine=true;
             startActivity(i);
-        }catch(Exception e){launchedEngine=false;new AlertDialog.Builder(this).setTitle("Falha ao iniciar Ren’Py").setMessage(e.toString()).setPositiveButton("OK",null).show();}
+        }catch(Exception e){launchedEngine=false;showLaunchFailure(stage,e);}
     }
     @Override protected void onResume(){
         super.onResume();
@@ -325,7 +346,7 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.11").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.12").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
@@ -356,7 +377,7 @@ public class MainActivity extends Activity {
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
         if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");}
-        items.add("Escolher capa");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");
+        items.add("Escolher capa");if(vn)items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
             String choice=items.get(w);
             if(choice.equals("Criar configuração")||choice.equals("Editar configuração"))editRenPyConfig(g);
@@ -364,7 +385,7 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setMessage("Excluir a configuração própria e voltar a usar as opções gerais deste emulador?")
                     .setPositiveButton("Confirmar",(x,y)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}})
                     .setNegativeButton("Cancelar",null).show();
-            }else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else details(g);
+            }else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else details(g);
         }).show();
     }
     private void linkData(Game g){
@@ -439,7 +460,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
                     int n=0;for(Game g:result.games)if(add(g))n++;
-                    save();scanning=false;render();
+                    save();scanning=false;coverAttempts.clear();render();
                     if(report)new AlertDialog.Builder(this).setTitle("Biblioteca atualizada").setMessage(n+" novo(s) jogo(s). "+result.checked+" itens examinados."+(result.errors>0?" Pastas inacessíveis: "+result.errors+".":"")+(result.limited?" Limite de busca atingido.":"")).setPositiveButton("OK",null).show();
                 });
             }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();new AlertDialog.Builder(this).setTitle("Pasta .Forja").setMessage(e.getMessage()).setPositiveButton("OK",null).show();});}
