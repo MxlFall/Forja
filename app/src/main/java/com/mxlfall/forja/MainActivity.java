@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     private TextView importProgress;
     private boolean launchedEngine=false;
     private boolean managedScanned=false;
+    private boolean bundledArtChecked=false;
     private String importStatus="";
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null)family=familyFor(system);} render();}
@@ -48,7 +49,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text("v0.2.10",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{TextView version=text("v0.2.11",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -67,7 +68,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja v0.2.10  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.11  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -192,10 +193,15 @@ public class MainActivity extends Activity {
             new Thread(()->{
                 try{
                     RenPyGames.Prepared p=RenPyGames.prepare(this,g);
+                    String detected=RenPyGames.detectedVersion(p.game);
                     runOnUiThread(()->{
                         if(isFinishing()||isDestroyed())return;
                         scanning=false;render();
-                        launchEngine(p,g);
+                        if(detected.startsWith("7.")||detected.startsWith("6.")){
+                            new AlertDialog.Builder(this).setTitle("Ren’Py "+detected+" detectado")
+                                .setMessage("Este jogo foi distribuído com um motor antigo. O Forja ainda inclui apenas o Ren’Py 8.5. A execução experimental pode falhar ou alterar arquivos do jogo. Para proteger o progresso, faça backup dos saves antes de tentar.")
+                                .setPositiveButton("Tentar com 8.5",(a,b)->launchEngine(p,g)).setNegativeButton("Cancelar",null).show();
+                        }else launchEngine(p,g);
                     });
                 }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();new AlertDialog.Builder(this).setTitle("Não foi possível preparar o jogo").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("OK",null).show();});}
             },"renpy-import").start();
@@ -237,6 +243,10 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        if(!bundledArtChecked&&!scanning){
+            bundledArtChecked=true;
+            installBundledArtwork();
+        }
         if(!managedScanned&&!scanning&&RenPyGames.hasStorageAccess(this)){
             managedScanned=true;
             scanManaged(null,false);
@@ -246,6 +256,32 @@ public class MainActivity extends Activity {
             String report=engineReport(false);
             if(!report.isEmpty())showEngineReport(report);
         }
+    }
+    private void installBundledArtwork(){
+        boolean logos=ConsoleArtwork.active(this).isEmpty(),buttons=false;
+        try{buttons=VirtualButtons.current(this)==null;}catch(Exception ignored){}
+        if(!logos&&!buttons)return;
+        final boolean needLogos=logos,needButtons=buttons;
+        String[] available;
+        try{available=getAssets().list("forja-art");}catch(Exception e){return;}
+        if(available==null||available.length==0)return;
+        final java.util.List<String> names=Arrays.asList(available);
+        if(!(needLogos&&names.contains("console-art.zip"))&&!(needButtons&&names.contains("virtual-buttons.zip")))return;
+        scanning=true;importStatus="Preparando imagens originais do Forja...";render();
+        new Thread(()->{
+            String error="";
+            try{
+                if(needLogos&&names.contains("console-art.zip"))try(java.io.InputStream in=getAssets().open("forja-art/console-art.zip")){ConsoleArtwork.install(this,in);}
+                if(needButtons&&names.contains("virtual-buttons.zip"))try(java.io.InputStream in=getAssets().open("forja-art/virtual-buttons.zip")){VirtualButtons.install(this,in);}
+            }catch(Exception e){error=e.getMessage();}
+            final String report=error;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                scanning=false;artworkCache.evictAll();render();
+                if(report!=null&&!report.isEmpty())toast("Imagens: "+report);
+                if(!managedScanned&&RenPyGames.hasStorageAccess(this)){managedScanned=true;scanManaged(null,false);}
+            });
+        },"forja-bundled-art").start();
     }
     private String engineReport(boolean all){
         String dir=getPreferences(0).getString("last_engine_logs","");
@@ -289,7 +325,7 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.10").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.11").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
@@ -297,8 +333,8 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Configurações • "+system).setMessage("Motor ainda não integrado.").setPositiveButton("OK",null).show();return;
         }
         new AlertDialog.Builder(this).setTitle("Configurações gerais • Visual Novel")
-            .setItems(new String[]{"Desempenho e animações","Importar botões virtuais (ZIP)","Testar motor Ren’Py","Diagnóstico Ren’Py"},(d,w)->{
-                if(w==0)editRenPyConfig(null);else if(w==1)pickButtons();else if(w==2)selfTest();else showEngineReport(engineReport(true));
+            .setItems(new String[]{"Desempenho e animações","Importar botões virtuais (ZIP)","Testar motor Ren’Py","Diagnóstico Ren’Py","Motores disponíveis"},(d,w)->{
+                if(w==0)editRenPyConfig(null);else if(w==1)pickButtons();else if(w==2)selfTest();else if(w==3)showEngineReport(engineReport(true));else new AlertDialog.Builder(this).setTitle("Motores de Visual Novel").setMessage("Ren’Py 8.5.0: integrado.\nRen’Py 7.8.7: em validação técnica, ainda não integrado.").setPositiveButton("OK",null).show();
             }).show();
     }
     private void pickButtons(){

@@ -58,12 +58,14 @@ final class ConsoleArtwork {
         return scaled;
     }
     static void install(Context c,Uri uri)throws IOException{
+        try(InputStream stream=c.getContentResolver().openInputStream(uri)){install(c,stream);}
+    }
+    static void install(Context c,InputStream stream)throws IOException{
         File base=root(c);RenPyGames.mkdir(base);
         String id=UUID.randomUUID().toString();File stage=new File(base,id);RenPyGames.mkdir(stage);
         HashSet<String> wanted=new HashSet<>(),seen=new HashSet<>();
         for(String[][] group:new String[][][]{FAMILY,SYSTEM})for(String[] item:group)wanted.add(item[1]);
         try{
-            InputStream stream=c.getContentResolver().openInputStream(uri);
             if(stream==null)throw new IOException("Não foi possível abrir o ZIP.");
             try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(stream))){
                 byte[] buf=new byte[32768];long total=0;int entries=0;ZipEntry entry;

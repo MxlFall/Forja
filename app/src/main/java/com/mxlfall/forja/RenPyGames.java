@@ -53,6 +53,24 @@ public final class RenPyGames {
         if(!game.canRead()||game.list()==null)throw new IOException("Não foi possível listar os arquivos do jogo.");
         return game;
     }
+    // Inspect only bounded text metadata; never import or execute the PC engine.
+    static String detectedVersion(File game){
+        File parent=game.getParentFile();
+        File[] roots="game".equalsIgnoreCase(game.getName())&&parent!=null?new File[]{parent,game}:new File[]{game};
+        for(File base:roots){
+            for(String rel:new String[]{"renpy/vc_version.py","renpy/version.py","renpy/__init__.py","renpy/version.txt"}){
+                try{
+                    File f=new File(base,rel);
+                    if(!f.isFile()||!f.getCanonicalPath().startsWith(base.getCanonicalPath()+File.separator))continue;
+                    String s=GameData.read(f,512*1024);
+                    java.util.regex.Matcher match=java.util.regex.Pattern.compile("(?m)^\\s*(?:version|version_only|renpy_version)\\s*=\\s*[uU]?[\"'](?:Ren.Py\\s+)?([678]\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)[\"']").matcher(s);
+                    if(match.find())return match.group(1);
+                    if(rel.endsWith(".txt")&&s.trim().matches("[678]\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?"))return s.trim();
+                }catch(Exception ignored){}
+            }
+        }
+        return "";
+    }
     static String digest(String s)throws Exception{
         byte[] b=MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8"));
         StringBuilder out=new StringBuilder();for(byte v:b)out.append(String.format(Locale.ROOT,"%02x",v&255));return out.toString();

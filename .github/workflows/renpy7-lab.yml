@@ -1,0 +1,22 @@
+name: Forja RenPy 7 - laboratorio
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/renpy7_audit.py'
+      - '.github/workflows/renpy7-lab.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar SDK e RAPT 7.8.7
+        run: python3 tools/renpy7_audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RenPy7-audit
+          path: renpy7-audit.json
+          if-no-files-found: error

@@ -25,12 +25,14 @@ final class VirtualButtons {
         f.delete();
     }
     static void install(Context c,Uri uri)throws IOException{
+        try(InputStream stream=c.getContentResolver().openInputStream(uri)){install(c,stream);}
+    }
+    static void install(Context c,InputStream stream)throws IOException{
         File base=root(c);RenPyGames.mkdir(base);
         String id=UUID.randomUUID().toString();
         File stage=new File(base,id);RenPyGames.mkdir(stage);
         HashSet<String> wanted=new HashSet<>(Arrays.asList(REQUIRED)),seen=new HashSet<>();
         try{
-            InputStream stream=c.getContentResolver().openInputStream(uri);
             if(stream==null)throw new IOException("Não foi possível abrir o ZIP.");
             try(ZipInputStream in=new ZipInputStream(new BufferedInputStream(stream))){
                 ZipEntry e;int entries=0;long total=0;

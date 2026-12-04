@@ -31,3 +31,6 @@ O layout usa dois botões fixos no topo central, direcionais e OK à esquerda, a
 
 ## v0.2.10 — navegação em grades
 Três níveis de navegação: famílias, sistemas e jogos. Seis famílias atuais, Sony usa Logos/Sony PlayStation.png. PNGs originais do ZIP de consoles importados via menu geral, com miniaturas decodificadas em tamanho reduzido e cache limitado. Jogos podem receber capa local individual. Sistemas sem imagem têm cartão textual; Xbox, PS2 e GameCube ainda não são exibidos porque a integração não foi iniciada. Sem alteração nos caminhos de jogos, configurações, slots ou saves. Ren'Py 8.5 permanece o motor em teste; Ren'Py 7 continua pendente. Sem alterações nos motores de RPG Maker ou consoles.
+
+## v0.2.11 — preparação Ren'Py 7 e imagens originais
+A versão 8.5 permanece o único motor executável. Detecção limitada de metadados textuais da versão do jogo e aviso para Ren'Py 6/7. O laboratório CI independente inspeciona SDK/RAPT 7.8.7, sem publicar APK experimental. A coexistência de Python 2 e 3 e as bibliotecas JNI ainda precisam ser implementadas. O arquivo Forja-recursos.zip (SHA256 fixado no build) pode ser carregado na raiz do repositório; contém os dois ZIPs originais e será incluído no APK, importado automaticamente quando não houver imagens instaladas. Sem o arquivo, importação manual permanece. Não altera dados ou caminhos de jogos.

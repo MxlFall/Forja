@@ -37,6 +37,22 @@ def inject(project):
     app=project/"app/src/main"
     shutil.copytree(source/"java",app/"java",dirs_exist_ok=True)
     shutil.copytree(source/"res",app/"res",dirs_exist_ok=True)
+    # Optional original asset pack uploaded as a single file to the repo.
+    pack=ROOT/"Forja-recursos.zip"
+    if pack.is_file():
+        import hashlib
+        expected="64caae798128c95a1523a1e12146fac8368a443d75f97fad7a36cebef92b6386"
+        if hashlib.sha256(pack.read_bytes()).hexdigest()!=expected:
+            raise RuntimeError("Forja-recursos.zip is not the verified original bundle")
+        art=app/"assets"/"forja-art"
+        art.mkdir(parents=True,exist_ok=True)
+        with zipfile.ZipFile(pack) as archive:
+            for name in ("console-art.zip","virtual-buttons.zip"):
+                with archive.open(name) as src, (art/name).open("wb") as dst:
+                    shutil.copyfileobj(src,dst)
+        print("Original Forja artwork bundled",flush=True)
+    else:
+        print("Original art pack not in repository; manual ZIP import remains available",flush=True)
     # RAPT reads android-presplash.png first, then jpg. Replace both stock
     # variants after project generation, including the downloading screen.
     from forja_splash import make_splash
@@ -326,8 +342,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>12",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.10"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>13",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.11"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -456,8 +472,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.10"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.10",numeric_version=12,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.11"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.11",numeric_version=13,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))
@@ -477,6 +493,10 @@ exec "$HERE/gradlew-original" "$@"
         for splash in ("android-presplash","android-downloading"):
             if "assets/"+splash+".png" not in names or "assets/"+splash+".jpg" in names:
                 raise RuntimeError("Custom Forja splash missing or duplicated")
+        if (ROOT/"Forja-recursos.zip").is_file():
+            for name in ("console-art.zip","virtual-buttons.zip"):
+                if "assets/forja-art/"+name not in names:
+                    raise RuntimeError("Original artwork missing from APK: "+name)
         if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io
