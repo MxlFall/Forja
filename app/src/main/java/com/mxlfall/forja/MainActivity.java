@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(system==null) home();else library();
-        TextView foot=text("Forja v0.2.1  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.2  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -65,16 +65,14 @@ public class MainActivity extends Activity {
     }
     private void playRenPy(Game g){
         if(scanning){toast("Aguarde a tarefa em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
         new AlertDialog.Builder(this).setTitle(g.name)
-          .setMessage("Executar com Ren’Py 8.5 experimental? Na primeira execução, a pasta do jogo será copiada para a área privada do Forja. Os arquivos originais não serão alterados. Execute somente jogos de origem confiável; scripts Ren’Py podem executar código.")
+          .setMessage("Executar diretamente da pasta original, sem copiar? O Ren’Py pode criar ou alterar arquivos do jogo. Os novos saves ficam separados. Execute somente jogos de origem confiável.")
           .setPositiveButton("Jogar",(d,w)->{
-            scanning=true;importStatus="Verificando arquivos do jogo...";render();
+            scanning=true;importStatus="Abrindo pasta original...";render();
             new Thread(()->{
                 try{
-                    RenPyGames.Prepared p=RenPyGames.prepare(this,g,(bytes,files,name)->runOnUiThread(()->{
-                        importStatus=String.format(Locale.ROOT,"Copiando: %.1f MiB • %d arquivos\n%s",bytes/1048576.0,files,name);
-                        if(importProgress!=null)importProgress.setText(importStatus);
-                    }));
+                    RenPyGames.Prepared p=RenPyGames.prepare(this,g);
                     runOnUiThread(()->{
                         if(isFinishing()||isDestroyed())return;
                         scanning=false;render();
@@ -83,6 +81,16 @@ public class MainActivity extends Activity {
                 }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();new AlertDialog.Builder(this).setTitle("Não foi possível preparar o jogo").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("OK",null).show();});}
             },"renpy-import").start();
           }).setNegativeButton("Cancelar",null).show();
+    }
+    private void requestStorageAccess(){
+        new AlertDialog.Builder(this).setTitle("Acesso aos arquivos")
+            .setMessage("Para executar jogos sem cópia, o Ren’Py precisa acessar os arquivos locais diretamente. Autorize o acesso aos arquivos do Forja e depois toque novamente no jogo.")
+            .setPositiveButton("Autorizar",(d,w)->{
+                if(android.os.Build.VERSION.SDK_INT>=30){
+                    try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+getPackageName())));}
+                    catch(Exception e){try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));}catch(Exception ex){toast("Abra as permissões do Forja nas configurações do Android.");}}
+                }else requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE,android.Manifest.permission.WRITE_EXTERNAL_STORAGE},91);
+            }).setNegativeButton("Cancelar",null).show();
     }
     private void launchEngine(RenPyGames.Prepared p){
         try{
@@ -95,6 +103,7 @@ public class MainActivity extends Activity {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("forja_game_dir",p.game.getAbsolutePath());
             i.putExtra("forja_save_dir",p.saves.getAbsolutePath());
+            if(p.sourceUri!=null)i.putExtra("forja_source_uri",p.sourceUri);
             launchedEngine=true;
             startActivity(i);
         }catch(Exception e){launchedEngine=false;new AlertDialog.Builder(this).setTitle("Falha ao iniciar Ren’Py").setMessage(e.toString()).setPositiveButton("OK",null).show();}
@@ -146,7 +155,7 @@ public class MainActivity extends Activity {
     private void selfTest(){if(scanning){toast("Tarefa em andamento.");return;}try{launchEngine(RenPyGames.selfTest(this));}catch(Exception e){toast(e.toString());}}
     private void details(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage(g.system+"\n\n"+g.uri+"\n\nA execução será habilitada quando o motor correspondente for integrado.").setPositiveButton("Fechar",null).setNegativeButton("Remover da biblioteca",(d,w)->new AlertDialog.Builder(this).setMessage("Remover somente da biblioteca? O arquivo original será mantido.").setPositiveButton("Remover",(a,b)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show()).show();}
     private void options(){new AlertDialog.Builder(this).setTitle("Opções").setItems(new String[]{"Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas"},(d,w)->{if(w==0){EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();}else if(w==1){filter="";render();}else if(w==2)importMenu();else pickScan();}).show();}
-    private void settings(){new AlertDialog.Builder(this).setTitle("Configurações").setItems(new String[]{"Buscar jogos no armazenamento","Testar motor Ren’Py","Diagnóstico Ren’Py","Sobre o Forja"},(d,w)->{if(w==0)pickScan();else if(w==1)selfTest();else if(w==2)showEngineReport(engineReport(true));else new AlertDialog.Builder(this).setTitle("Forja v0.2.1").setMessage("Biblioteca multissistemas offline. Ren’Py 8.5 experimental. Outros motores ainda não integrados. O acesso ao armazenamento usa o seletor de pastas do Android.").setPositiveButton("OK",null).show();}).show();}
+    private void settings(){new AlertDialog.Builder(this).setTitle("Configurações").setItems(new String[]{"Autorizar acesso aos arquivos","Buscar jogos no armazenamento","Testar motor Ren’Py","Diagnóstico Ren’Py","Sobre o Forja"},(d,w)->{if(w==0)requestStorageAccess();else if(w==1)pickScan();else if(w==2)selfTest();else if(w==3)showEngineReport(engineReport(true));else new AlertDialog.Builder(this).setTitle("Forja v0.2.2").setMessage("Biblioteca multissistemas offline. Ren’Py 8.5 experimental. Outros motores ainda não integrados. O acesso ao armazenamento usa o seletor de pastas do Android.").setPositiveButton("OK",null).show();}).show();}
     private void importMenu(){if(scanning){toast("Busca em andamento.");return;}new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems("Visual Novel".equals(system)?new String[]{"Selecionar pasta do jogo"}:new String[]{"Selecionar arquivo","Selecionar pasta do jogo"},(d,w)->{pendingSystem=system;boolean file=w==0&&!"Visual Novel".equals(system);Intent i=new Intent(file?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);if(file){i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);}i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,file?FILE:FOLDER);}).show();}
     private void pickScan(){if(scanning){toast("Busca em andamento.");return;}pendingSystem=system;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,TREE);}
     private String displayName(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)return c.getString(0);}catch(Exception ignored){}String s=uri.getLastPathSegment();return s==null?"Jogo":s.substring(Math.max(s.lastIndexOf('/'),s.lastIndexOf(':'))+1);}

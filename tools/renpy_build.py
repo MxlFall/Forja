@@ -43,6 +43,15 @@ def inject(project):
     a=lambda name:"{"+ns+"}"+name
     tree=ET.parse(manifest); application=tree.getroot().find("application")
     if application is None: raise RuntimeError("Missing application manifest")
+    application.set(a("requestLegacyExternalStorage"),"true")
+    # Direct local paths are required by native Python; SAF alone exposes URIs.
+    permissions={"android.permission.MANAGE_EXTERNAL_STORAGE":None,"android.permission.READ_EXTERNAL_STORAGE":"29","android.permission.WRITE_EXTERNAL_STORAGE":"29"}
+    for name,max_sdk in permissions.items():
+        for old in list(tree.getroot().findall("uses-permission")):
+            if old.get(a("name"))==name: tree.getroot().remove(old)
+        attrs={a("name"):name}
+        if max_sdk: attrs[a("maxSdkVersion")]=max_sdk
+        tree.getroot().insert(0,ET.Element("uses-permission",attrs))
     application.set(a("label"),"Forja")
     application.set(a("icon"),"@drawable/ic_forja")
     application.set(a("allowBackup"),"false")
@@ -83,7 +92,14 @@ def inject(project):
             File root = new File(getFilesDir(), "forja-games").getCanonicalFile();
             File game = new File(selected).getCanonicalFile();
             File save = new File(saves).getCanonicalFile();
-            if (!game.getPath().startsWith(root.getPath()+File.separator) || !save.getPath().startsWith(root.getPath()+File.separator) || !game.isDirectory() || !save.isDirectory())
+            String sourceUri = getIntent().getStringExtra("forja_source_uri");
+            boolean allowedGame;
+            if (sourceUri == null) {
+                allowedGame = game.getPath().startsWith(root.getPath()+File.separator);
+            } else {
+                allowedGame = game.equals(com.mxlfall.forja.RenPyGames.resolveExternalGame(this,sourceUri));
+            }
+            if (!allowedGame || !save.getPath().startsWith(root.getPath()+File.separator) || !game.isDirectory() || !save.isDirectory())
                 throw new IllegalStateException("Invalid Forja game path");
             nativeSetEnv("FORJA_GAME_DIR", game.getPath());
             nativeSetEnv("FORJA_SAVE_DIR", save.getPath());
@@ -121,8 +137,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>3",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.1"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>4",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.2"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -191,8 +207,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.1"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.1",numeric_version=3,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.2"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.2",numeric_version=4,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()))
