@@ -2,7 +2,7 @@
 """Prepare official Ren'Py RAPT 8.5.0, inject Forja, and build a universal APK.
 Invoked only on CI. No third-party plugin APK is redistributed.
 """
-import json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, tarfile
+import ast, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, tarfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "8.5.0"
 def run(*args, **kwargs):
@@ -11,6 +11,26 @@ def replace_once(path, old, new):
     s=path.read_text(encoding="utf-8")
     if s.count(old)!=1: raise RuntimeError("Unexpected upstream layout: "+str(path)+" / "+old)
     path.write_text(s.replace(old,new,1),encoding="utf-8")
+def prepend_function(path, name, body):
+    source = path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    matches = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name]
+    if len(matches) != 1:
+        raise RuntimeError("Expected function " + name + " in " + str(path))
+    node = matches[0]
+    statements = node.body
+    if ast.get_docstring(node, clean=False) is not None:
+        statements = statements[1:]
+    if not statements:
+        raise RuntimeError("No executable body in " + name)
+    line = statements[0].lineno - 1
+    lines = source.splitlines(keepends=True)
+    lines[line:line] = ["    " + part + "\n" for part in body.splitlines()]
+    result = "".join(lines)
+    compile(result, str(path), "exec")
+    path.write_text(result, encoding="utf-8")
+    print("Patched " + name, flush=True)
+
 def inject(project):
     import xml.etree.ElementTree as ET
     source=ROOT/"app/src/main"
@@ -99,8 +119,11 @@ def build():
     (rapt/"sdk.txt").write_text(os.environ["ANDROID_HOME"]+"\n")
     # Official SDK Python entrypoint, patched before its normal distribution step.
     entry=sdk/"renpy.py"
-    replace_once(entry,"    candidates = [name]",'    selected = os.environ.get("FORJA_GAME_DIR")\n    if selected and os.path.isdir(selected):\n        return selected\n    candidates = [name]')
-    replace_once(entry,"    if save_directory is None:",'    selected = os.environ.get("FORJA_SAVE_DIR")\n    if selected and os.path.isdir(selected):\n        return selected\n    if save_directory is None:')
+    prepend_function(entry, "path_to_gamedir", 'selected = os.environ.get("FORJA_GAME_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
+    prepend_function(entry, "path_to_saves", 'selected = os.environ.get("FORJA_SAVE_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
+    # zipfile extraction does not retain Unix execute bits.
+    for wrapper in rapt.rglob("gradlew"):
+        wrapper.chmod(wrapper.stat().st_mode | 0o111)
     # Hook after RAPT creates the normal Android project, before Gradle builds.
     buildfile=rapt/"buildlib/rapt/build.py"
     s=buildfile.read_text()
