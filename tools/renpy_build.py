@@ -55,7 +55,7 @@ def inject(project):
     application.set(a("label"),"Forja")
     application.set(a("icon"),"@drawable/ic_forja")
     application.set(a("allowBackup"),"false")
-    application.attrib.pop(a("roundIcon"),None)
+    application.set(a("roundIcon"),"@drawable/ic_forja")
     application.set(a("theme"),"@style/ForjaTheme")
     engine=None
     for activity in application.findall("activity"):
@@ -85,6 +85,7 @@ def inject(project):
     # alternative for the generic player. Only engine files are extracted.
     common_zip=pathlib.Path(os.environ["FORJA_COMMON_ZIP"])
     shutil.copy2(common_zip,app/"assets"/"forja-common.zip")
+    shutil.copy2(ROOT/"runtime/forja_controls.rpy",app/"assets"/"forja-controls.rpy")
     java=list(project.rglob("PythonSDLActivity.java"))
     if len(java)!=1: raise RuntimeError("Expected one runtime activity source")
     needle='nativeSetEnv("ANDROID_APK", apkFilePath);'
@@ -119,10 +120,19 @@ def inject(project):
             nativeSetEnv("ANDROID_PUBLIC", logs.getPath());
             nativeSetEnv("ANDROID_OLD_PUBLIC", logs.getPath());
             nativeSetEnv("FORJA_LOG_DIR", logs.getPath());
+            long commonStart = android.os.SystemClock.elapsedRealtime();
             File common = installForjaCommon();
+            installForjaControls(common);
+            String profile = getIntent().getStringExtra("forja_profile");
+            if (!"light".equals(profile)) profile = "balanced";
+            nativeSetEnv("FORJA_PROFILE", profile);
+            if ("light".equals(profile)) {
+                nativeSetEnv("RENPY_LESS_MEMORY", "1");
+                nativeSetEnv("RENPY_LESS_UPDATES", "1");
+            }
             nativeSetEnv("FORJA_COMMON_DIR", common.getAbsolutePath());
             try (java.io.FileWriter fw = new java.io.FileWriter(new File(logs,"startup.txt"),true)) {
-                fw.write("Java: runtime environment prepared\\n");
+                fw.write("Java: runtime environment prepared; common="+(android.os.SystemClock.elapsedRealtime()-commonStart)+" ms; profile="+profile+"\\n");
             }
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
 '''
@@ -130,6 +140,24 @@ def inject(project):
     # Install the versioned engine common tree once, after unpackData.
     # Never use the original game's directory as an extraction destination.
     helper=r'''
+    private void installForjaControls(File common) throws java.io.IOException {
+        File marker = new File(common, ".forja-controls-025");
+        File target = new File(common, "zz_forja_controls.rpy");
+        if (marker.isFile() && target.isFile()) return;
+        File temp = new File(common, "zz_forja_controls.tmp");
+        try (java.io.InputStream in = getAssets().open("forja-controls.rpy");
+             java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer,0,n);
+        }
+        if (target.exists() && !target.delete())
+            throw new java.io.IOException("Cannot update Forja controls");
+        if (!temp.renameTo(target)) throw new java.io.IOException("Cannot install Forja controls");
+        new File(common, "zz_forja_controls.rpyc").delete();
+        if (!marker.createNewFile() && !marker.isFile()) throw new java.io.IOException("Cannot mark controls ready");
+    }
+
     private File installForjaCommon() throws java.io.IOException {
         File common = new File(getFilesDir(), "forja-common-8.5.0-r1").getCanonicalFile();
         File ready = new File(common, ".ready");
@@ -194,8 +222,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>6",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.4"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>7",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.5"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -278,8 +306,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.4"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.4",numeric_version=6,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.5"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.5",numeric_version=7,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))
@@ -296,6 +324,7 @@ exec "$HERE/gradlew-original" "$@"
         names=set(z.namelist())
         if "lib/arm64-v8a/librenpython.so" not in names: raise RuntimeError("Native Ren'Py runtime missing")
         if "assets/private.mp3" not in names: raise RuntimeError("Ren'Py Python runtime missing")
+        if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io
         with zipfile.ZipFile(io.BytesIO(z.read("assets/forja-common.zip"))) as common_archive:

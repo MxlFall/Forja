@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
         TextView back=action(system==null?"☰":"‹",()->{if(system!=null){system=null;filter="";render();}else settings();});
         top.addView(back,new LinearLayout.LayoutParams(dp(48),dp(52)));
         TextView title=text("FORJA",23,gold);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setLetterSpacing(.08f);top.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
-        top.addView(action("⚙",this::settings),new LinearLayout.LayoutParams(dp(48),dp(52)));
+        top.addView(action("⚙",()->{if(system==null)settings();else emulatorSettings();}),new LinearLayout.LayoutParams(dp(48),dp(52)));
         root.addView(top);line(root);
         LinearLayout bar=row();TextView label=text(system==null?"Sistemas":system,16,gold);label.setPadding(dp(12),0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
         bar.addView(action("Buscar",this::scanMenu));if(system!=null){bar.addView(action("+",this::importMenu));bar.addView(action("⋮",this::options));}
@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(system==null) home();else library();
-        TextView foot=text("Forja v0.2.4  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.5  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("forja_game_dir",p.game.getAbsolutePath());
             i.putExtra("forja_save_dir",p.saves.getAbsolutePath());
+            i.putExtra("forja_profile",getPreferences(0).getString("renpy_profile","balanced"));
             if(p.sourceUri!=null)i.putExtra("forja_source_uri",p.sourceUri);
             launchedEngine=true;
             startActivity(i);
@@ -161,10 +162,28 @@ public class MainActivity extends Activity {
     private void details(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage(g.system+"\n\n"+g.uri+"\n\nA execução será habilitada quando o motor correspondente for integrado.").setPositiveButton("Fechar",null).setNegativeButton("Remover da biblioteca",(d,w)->new AlertDialog.Builder(this).setMessage("Remover somente da biblioteca? O arquivo original será mantido.").setPositiveButton("Remover",(a,b)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show()).show();}
     private void options(){new AlertDialog.Builder(this).setTitle("Opções").setItems(new String[]{"Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas"},(d,w)->{if(w==0){EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();}else if(w==1){filter="";render();}else if(w==2)importMenu();else scanMenu();}).show();}
     private void settings(){
-        new AlertDialog.Builder(this).setTitle("Configurações").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Testar motor Ren’Py","Diagnóstico Ren’Py","Sobre o Forja"},(d,w)->{
-            if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)selfTest();else if(w==5)showEngineReport(engineReport(true));
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.4").setMessage("Biblioteca local em Documents/.Forja. Ren’Py 8.5 experimental. Outros motores ainda não integrados.").setPositiveButton("OK",null).show();
+        new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Sobre o Forja"},(d,w)->{
+            if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.5").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
+    }
+    private void emulatorSettings(){
+        if(!"Visual Novel".equals(system)){
+            new AlertDialog.Builder(this).setTitle("Configurações • "+system).setMessage("Motor ainda não integrado.").setPositiveButton("OK",null).show();
+            return;
+        }
+        String profile=getPreferences(0).getString("renpy_profile","balanced");
+        new AlertDialog.Builder(this).setTitle("Configurações • Visual Novel").setItems(new String[]{"Desempenho: "+("light".equals(profile)?"Leve":"Equilibrado"),"Testar motor Ren’Py","Diagnóstico Ren’Py"},(d,w)->{
+            if(w==0)performanceSettings();else if(w==1)selfTest();else showEngineReport(engineReport(true));
+        }).show();
+    }
+    private void performanceSettings(){
+        String profile=getPreferences(0).getString("renpy_profile","balanced");
+        new AlertDialog.Builder(this).setTitle("Perfil de desempenho")
+            .setSingleChoiceItems(new String[]{"Equilibrado — comportamento normal","Leve — 30 FPS, menos transições e cache limitado"}, "light".equals(profile)?1:0,(d,w)->{
+                getPreferences(0).edit().putString("renpy_profile",w==1?"light":"balanced").apply();
+                d.dismiss();toast("Perfil aplicado na próxima execução.");
+            }).setNegativeButton("Cancelar",null).show();
     }
     private void showManagedFolder(){
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
