@@ -1,4 +1,5 @@
 name: Forja Android
+# Validação em nova execução após atualização dos secrets.
 on:
   push:
     branches: [main]
