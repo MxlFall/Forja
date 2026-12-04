@@ -14,6 +14,18 @@ final class RenPyGames {
         final File game,saves;
         Prepared(File game,File saves){this.game=game;this.saves=saves;}
     }
+    interface Progress { void update(long bytes,int files,String name); }
+    static final class CopyState {
+        final byte[] buffer=new byte[1024*1024];
+        final Progress progress;
+        long bytes,last;
+        int files,items;
+        CopyState(Progress progress){this.progress=progress;}
+        void report(String name,boolean force){
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(force||now-last>=500){last=now;progress.update(bytes,files,name);}
+        }
+    }
     static final String[] COLS={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE,DocumentsContract.Document.COLUMN_SIZE};
     static final class Entry {
         String id,name,mime; long size;
@@ -31,11 +43,12 @@ final class RenPyGames {
     static boolean marker(String name){if(name==null)return false;String n=name.toLowerCase(Locale.ROOT);return n.endsWith(".rpy")||n.endsWith(".rpyc")||n.endsWith(".rpa");}
     static boolean hasScripts(ContentResolver r,Uri tree,String id,int depth,int[] seen)throws IOException{
         if(depth>20)return false;
-        for(Entry e:children(r,tree,id)){
+        ArrayList<Entry> entries=children(r,tree,id);
+        for(Entry e:entries){
             if(++seen[0]>100000)throw new IOException("Pasta com itens demais.");
             if(!e.dir()&&marker(e.name))return true;
-            if(e.dir()&&!"saves".equalsIgnoreCase(e.name)&&hasScripts(r,tree,e.id,depth+1,seen))return true;
         }
+        for(Entry e:entries)if(e.dir()&&!"saves".equalsIgnoreCase(e.name)&&hasScripts(r,tree,e.id,depth+1,seen))return true;
         return false;
     }
     static String digest(String s)throws Exception{
@@ -50,27 +63,34 @@ final class RenPyGames {
         return f;
     }
     static void remove(File f){if(f.isDirectory()){File[] list=f.listFiles();if(list!=null)for(File c:list)remove(c);}f.delete();}
-    static void copy(ContentResolver r,Uri tree,String id,File dest,int depth,Set<String> visited,int[] count)throws IOException{
+    static void copy(ContentResolver r,Uri tree,String id,File dest,int depth,Set<String> visited,CopyState state)throws IOException{
         if(depth>60||!visited.add(id))throw new IOException("Estrutura de pastas inválida.");
         mkdir(dest);
         for(Entry e:children(r,tree,id)){
-            if(++count[0]>100000)throw new IOException("Limite de 100 mil itens atingido.");
+            if(++state.items>100000)throw new IOException("Limite de 100 mil itens atingido.");
             if(depth==0&&e.dir()&&"saves".equalsIgnoreCase(e.name))continue;
             File f=child(dest,e.name);
             if(f.exists())throw new IOException("Nomes de arquivo duplicados.");
-            if(e.dir()){copy(r,tree,e.id,f,depth+1,visited,count);continue;}
+            if(e.dir()){copy(r,tree,e.id,f,depth+1,visited,state);continue;}
             if(e.size>=0&&e.size>dest.getUsableSpace())throw new IOException("Espaço insuficiente no armazenamento interno.");
-            try(InputStream in=r.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree,e.id));OutputStream out=new BufferedOutputStream(new FileOutputStream(f))){
+            try(InputStream in=r.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree,e.id));OutputStream out=new FileOutputStream(f)){
                 if(in==null)throw new IOException("Não foi possível abrir "+e.name);
-                byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted())throw new IOException("Cópia interrompida.");out.write(buf,0,n);}
+                int n;while((n=in.read(state.buffer))!=-1){if(Thread.currentThread().isInterrupted())throw new IOException("Cópia interrompida.");out.write(state.buffer,0,n);state.bytes+=n;state.report(e.name,false);}
+                state.files++;state.report(e.name,false);
             }
         }
     }
-    static Prepared prepare(Context c,Game g)throws Exception{
+    static Prepared selfTest(Context c)throws Exception{
+        File home=new File(c.getFilesDir(),"forja-games/self-test"),game=new File(home,"game"),saves=new File(home,"saves");
+        mkdir(game);mkdir(saves);
+        try(OutputStream out=new FileOutputStream(new File(game,"script.rpy"))){out.write(("define config.name = \"Forja - teste\"\nlabel start:\n    \"Ren'Py iniciou corretamente no Forja!\"\n    menu:\n        \"Continuar\":\n            \"Teste de dialogo e escolha concluido.\"\n    return\n").getBytes("UTF-8"));}
+        return new Prepared(game,saves);
+    }
+    static Prepared prepare(Context c,Game g,Progress progress)throws Exception{
         Uri uri=Uri.parse(g.uri);
         if(!DocumentsContract.isTreeUri(uri))throw new IOException("Adicione a pasta do jogo, não um executável ou arquivo isolado.");
         ContentResolver r=c.getContentResolver();
-        String id=DocumentsContract.getDocumentId(uri);
+        String id;try{id=DocumentsContract.getDocumentId(uri);}catch(IllegalArgumentException e){id=DocumentsContract.getTreeDocumentId(uri);}
         File home=new File(c.getFilesDir(),"forja-games/"+digest(g.uri));
         File game=new File(home,"game"),saves=new File(home,"saves"),done=new File(home,"ready");
         mkdir(home);mkdir(saves);
@@ -79,7 +99,9 @@ final class RenPyGames {
         if(!hasScripts(r,uri,id,0,new int[]{0}))throw new IOException("Nenhum script .rpy, .rpyc ou arquivo .rpa encontrado. Selecione a pasta correta.");
         File staging=new File(home,"importing");remove(staging);
         try{
-            copy(r,uri,id,staging,0,new HashSet<>(),new int[]{0});
+            CopyState state=new CopyState(progress);
+            copy(r,uri,id,staging,0,new HashSet<>(),state);
+            state.report("Finalizando",true);
             if(game.exists())remove(game);
             if(!staging.renameTo(game))throw new IOException("Não foi possível finalizar a importação.");
             if(!done.createNewFile()&&!done.isFile())throw new IOException("Não foi possível concluir a importação.");

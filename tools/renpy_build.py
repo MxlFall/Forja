@@ -59,6 +59,8 @@ def inject(project):
     if engine is None: raise RuntimeError("RAPT PythonSDLActivity missing")
     engine.set(a("exported"),"false")
     engine.set(a("process"),":renpy")
+    engine.set(a("taskAffinity"),"com.mxlfall.forja.runtime")
+    engine.set(a("excludeFromRecents"),"true")
     engine.set(a("screenOrientation"),"sensorLandscape")
     engine.set(a("theme"),"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen")
     launcher=ET.SubElement(application,"activity",{a("name"):"com.mxlfall.forja.MainActivity",a("exported"):"true"})
@@ -85,16 +87,42 @@ def inject(project):
                 throw new IllegalStateException("Invalid Forja game path");
             nativeSetEnv("FORJA_GAME_DIR", game.getPath());
             nativeSetEnv("FORJA_SAVE_DIR", save.getPath());
-            nativeSetEnv("ANDROID_PUBLIC", game.getParent());
+            File logs = new File(save.getParentFile(), "logs");
+            if (!logs.isDirectory() && !logs.mkdirs()) throw new IllegalStateException("Cannot create logs");
+            nativeSetEnv("ANDROID_PUBLIC", logs.getPath());
+            nativeSetEnv("ANDROID_OLD_PUBLIC", logs.getPath());
+            nativeSetEnv("FORJA_LOG_DIR", logs.getPath());
+            try (java.io.FileWriter fw = new java.io.FileWriter(new File(logs,"startup.txt"),true)) {
+                fw.write("Java: runtime environment prepared\\n");
+            }
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
 '''
     replace_once(java[0],needle,needle+code)
+    # Record uncaught Java exceptions from the separate SDL process.
+    activity_source=java[0].read_text()
+    anchor=re.search(r'(?m)^([ \t]*)(?:protected|public) void onCreate\(Bundle [^)]+\)\s*\{',activity_source)
+    if not anchor: raise RuntimeError("Runtime onCreate missing")
+    catcher="""
+        final String forjaSave = getIntent().getStringExtra("forja_save_dir");
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread,error)->{
+            if (forjaSave != null) try {
+                File logs = new File(new File(forjaSave).getParentFile(),"logs");
+                logs.mkdirs();
+                try (java.io.PrintWriter pw = new java.io.PrintWriter(new File(logs,"java-crash.txt"))) {
+                    error.printStackTrace(pw);
+                }
+            } catch (Exception ignored) {}
+            if (previous != null) previous.uncaughtException(thread,error);
+        });
+"""
+    java[0].write_text(activity_source[:anchor.end()]+catcher+activity_source[anchor.end():])
     # Keep a stable Android identity and avoid automatic API-36 edge-to-edge changes.
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>2",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>3",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.1"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -121,6 +149,23 @@ def build():
     entry=sdk/"renpy.py"
     prepend_function(entry, "path_to_gamedir", 'selected = os.environ.get("FORJA_GAME_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
     prepend_function(entry, "path_to_saves", 'selected = os.environ.get("FORJA_SAVE_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
+    prepend_function(entry, "main", 'logdir = os.environ.get("FORJA_LOG_DIR")\nif logdir:\n    with open(os.path.join(logdir, "startup.txt"), "a", encoding="utf-8") as out:\n        out.write("Python: main started\\n")')
+    # Ensure exceptions prior to the normal Ren'Py exception screen are recorded.
+    entry_source=entry.read_text()
+    pattern=r'(?m)^if __name__ == "__main__":\s*\n[ \t]+main\(\)'
+    if not re.search(pattern,entry_source): raise RuntimeError("Unexpected Python entrypoint")
+    entry_source=re.sub(pattern,lambda m:'''if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        logdir = os.environ.get("FORJA_LOG_DIR")
+        if logdir:
+            import traceback
+            with open(os.path.join(logdir, "traceback.txt"), "a", encoding="utf-8") as out:
+                traceback.print_exc(file=out)
+        raise''',entry_source,count=1)
+    compile(entry_source,str(entry),"exec")
+    entry.write_text(entry_source)
     # zipfile extraction does not retain Unix execute bits.
     for wrapper in rapt.rglob("gradlew"):
         wrapper.chmod(wrapper.stat().st_mode | 0o111)
@@ -146,8 +191,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2",numeric_version=2,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.1"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.1",numeric_version=3,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()))
@@ -164,6 +209,14 @@ exec "$HERE/gradlew-original" "$@"
         names=set(z.namelist())
         if "lib/arm64-v8a/librenpython.so" not in names: raise RuntimeError("Native Ren'Py runtime missing")
         if "assets/private.mp3" not in names: raise RuntimeError("Ren'Py Python runtime missing")
+        # Verify the actual bundled bootstrap, rather than only the SDK source.
+        import io
+        with tarfile.open(fileobj=io.BytesIO(z.read("assets/private.mp3")),mode="r:*") as tar:
+            mains=[x for x in tar.getmembers() if x.isfile() and x.name.lstrip("./")=="main.py"]
+            if len(mains)!=1: raise RuntimeError("Bundled main.py missing")
+            data=tar.extractfile(mains[0]).read()
+            if b"FORJA_GAME_DIR" not in data or b"FORJA_LOG_DIR" not in data:
+                raise RuntimeError("Forja bootstrap did not reach the APK")
     print("Ren'Py APK generated; permanent signing still required.")
 if __name__=="__main__":
     if len(sys.argv)==3 and sys.argv[1]=="--inject": inject(pathlib.Path(sys.argv[2]))
