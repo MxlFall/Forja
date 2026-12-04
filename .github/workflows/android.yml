@@ -9,6 +9,27 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Validar presença dos secrets
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.FORJA_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.FORJA_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          if [[ -z "$KEYSTORE_B64" ]]; then
+            echo "::error::FORJA_KEYSTORE_B64 ausente ou vazio."
+            missing=1
+          else
+            echo "FORJA_KEYSTORE_B64 presente."
+          fi
+          if [[ -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::FORJA_KEYSTORE_PASSWORD ausente ou vazio."
+            missing=1
+          else
+            echo "FORJA_KEYSTORE_PASSWORD presente."
+          fi
+          exit "$missing"
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
