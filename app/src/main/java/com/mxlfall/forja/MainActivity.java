@@ -1,0 +1,75 @@
+package com.mxlfall.forja;
+import android.app.*;
+import android.os.Bundle;
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.util.*;
+
+public class MainActivity extends Activity {
+    private static final int FILE=10,TREE=11,FOLDER=12;
+    private final int bg=Color.rgb(24,24,24),panel=Color.rgb(38,38,38),gold=Color.rgb(215,182,109),fg=Color.rgb(232,227,216);
+    private LinearLayout root,body;
+    private final ArrayList<Game> games=new ArrayList<>();
+    private final HashSet<String> expanded=new HashSet<>();
+    private String system=null,pendingSystem=null,filter="";
+    private boolean scanning=false;
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){system=state.getString("system");pendingSystem=state.getString("pending");} render();}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("system",system);state.putString("pending",pendingSystem);}
+    private void load(){try{JSONArray a=new JSONArray(getPreferences(0).getString("games","[]"));for(int i=0;i<a.length();i++)games.add(Game.read(a.getJSONObject(i)));}catch(Exception ignored){}expanded.addAll(getPreferences(0).getStringSet("expanded",Collections.emptySet()));}
+    private void save(){try{JSONArray a=new JSONArray();for(Game g:games)a.put(g.json());getPreferences(0).edit().putString("games",a.toString()).putStringSet("expanded",new HashSet<>(expanded)).apply();}catch(Exception e){toast("Não foi possível salvar a biblioteca.");}}
+    private boolean add(Game g){for(Game old:games)if(old.uri.equals(g.uri)&&old.system.equals(g.system))return false;games.add(g);return true;}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private TextView text(String s,int sp,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(sp);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);return t;}
+    private TextView action(String label,Runnable fn){TextView t=text(label,14,gold);t.setGravity(Gravity.CENTER);t.setPadding(dp(12),dp(10),dp(12),dp(10));t.setMinHeight(dp(44));t.setOnClickListener(v->fn.run());return t;}
+    private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff54482e);l.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
+    private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private void render(){
+        root=column();root.setBackgroundColor(bg);setContentView(root);
+        LinearLayout top=row();top.setPadding(dp(4),0,dp(4),0);
+        TextView back=action(system==null?"☰":"‹",()->{if(system!=null){system=null;filter="";render();}else settings();});
+        top.addView(back,new LinearLayout.LayoutParams(dp(48),dp(52)));
+        TextView title=text("FORJA",23,gold);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setLetterSpacing(.08f);top.addView(title,new LinearLayout.LayoutParams(0,dp(52),1));
+        top.addView(action("⚙",this::settings),new LinearLayout.LayoutParams(dp(48),dp(52)));
+        root.addView(top);line(root);
+        LinearLayout bar=row();TextView label=text(system==null?"Sistemas":system,16,gold);label.setPadding(dp(12),0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
+        bar.addView(action("Buscar",this::pickScan));if(system!=null){bar.addView(action("+",this::importMenu));bar.addView(action("⋮",this::options));}
+        root.addView(bar);line(root);
+        if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));}
+        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        if(system==null) home();else library();
+        TextView foot=text("Forja v0.1  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+    }
+    private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
+    private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
+    private void home(){for(String[] group:Systems.GROUPS){
+        String name=group[0];boolean open=expanded.contains(name);TextView head=item(name+"   "+(open?"⌄":"›"),gold,14);head.setTypeface(null,Typeface.BOLD);head.setBackgroundColor(panel);body.addView(head);head.setOnClickListener(v->{if(!expanded.add(name))expanded.remove(name);save();render();});
+        if(open)for(int i=1;i<group.length;i++){String s=group[i];TextView t=item(s+"  ("+count(s)+")",fg,26);body.addView(t);t.setOnClickListener(v->{system=s;filter="";render();});}
+        View space=new View(this);body.addView(space,new LinearLayout.LayoutParams(-1,dp(8)));
+    }}
+    private void library(){ArrayList<Game> list=new ArrayList<>();for(Game g:games)if(g.system.equals(system)&&g.name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))list.add(g);list.sort(Comparator.comparing(g->g.name.toLowerCase(Locale.ROOT)));
+        if(list.isEmpty()){TextView t=text(filter.isEmpty()?"Nenhum jogo adicionado":"Nenhum resultado",16,fg);t.setGravity(Gravity.CENTER);body.addView(t,new LinearLayout.LayoutParams(-1,dp(100)));body.addView(action("Adicionar jogo",this::importMenu));body.addView(action("Buscar em pastas",this::pickScan));}
+        for(Game g:list){TextView t=item(g.name+"\nMotor ainda não integrado",fg,12);t.setBackgroundColor(panel);body.addView(t);t.setOnClickListener(v->details(g));t.setOnLongClickListener(v->{details(g);return true;});View gap=new View(this);body.addView(gap,new LinearLayout.LayoutParams(-1,dp(5)));}
+    }
+    private void details(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage(g.system+"\n\n"+g.uri+"\n\nA execução será habilitada quando o motor correspondente for integrado.").setPositiveButton("Fechar",null).setNegativeButton("Remover da biblioteca",(d,w)->new AlertDialog.Builder(this).setMessage("Remover somente da biblioteca? O arquivo original será mantido.").setPositiveButton("Remover",(a,b)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show()).show();}
+    private void options(){new AlertDialog.Builder(this).setTitle("Opções").setItems(new String[]{"Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas"},(d,w)->{if(w==0){EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();}else if(w==1){filter="";render();}else if(w==2)importMenu();else pickScan();}).show();}
+    private void settings(){new AlertDialog.Builder(this).setTitle("Configurações").setItems(new String[]{"Buscar jogos no armazenamento","Sobre o Forja"},(d,w)->{if(w==0)pickScan();else new AlertDialog.Builder(this).setTitle("Forja v0.1").setMessage("Biblioteca multissistemas offline. Motores de execução ainda não integrados. O acesso ao armazenamento usa o seletor de pastas do Android.").setPositiveButton("OK",null).show();}).show();}
+    private void importMenu(){if(scanning){toast("Busca em andamento.");return;}new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo","Selecionar pasta do jogo"},(d,w)->{pendingSystem=system;Intent i=new Intent(w==0?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);if(w==0){i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);}i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,w==0?FILE:FOLDER);}).show();}
+    private void pickScan(){if(scanning){toast("Busca em andamento.");return;}pendingSystem=system;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,TREE);}
+    private String displayName(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)return c.getString(0);}catch(Exception ignored){}String s=uri.getLastPathSegment();return s==null?"Jogo":s.substring(Math.max(s.lastIndexOf('/'),s.lastIndexOf(':'))+1);}
+    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){toast("Não foi possível manter acesso ao item.");return;}
+        final String target=pendingSystem;
+        if(req==FILE||req==FOLDER){if(target==null)return;Uri doc=req==FOLDER?android.provider.DocumentsContract.buildDocumentUriUsingTree(u,android.provider.DocumentsContract.getTreeDocumentId(u)):u;boolean added=add(new Game(displayName(doc),target,doc.toString()));save();render();toast(added?"Jogo adicionado":"Jogo já cadastrado");}
+        else if(req==TREE){scanning=true;render();new Thread(()->{GameScanner scan=new GameScanner(getContentResolver(),u);try{scan.scan();}catch(Exception e){scan.errors++;}runOnUiThread(()->{if(isFinishing()||isDestroyed())return;int n=0;for(Game g:scan.found)if((target==null||target.equals(g.system))&&add(g))n++;save();scanning=false;render();new AlertDialog.Builder(this).setTitle("Busca concluída").setMessage(n+" novo(s) jogo(s). "+scan.examined+" itens analisados."+(scan.errors>0?" Pastas inacessíveis: "+scan.errors+".":"")+(scan.limited?" Limite de busca atingido. Selecione uma pasta menor.":"")+"\nFormatos ambíguos devem ser adicionados manualmente.").setPositiveButton("OK",null).show();});}).start();}
+    }
+    @Override public void onBackPressed(){if(system!=null){system=null;filter="";render();}else super.onBackPressed();}
+}
