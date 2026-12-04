@@ -1,8 +1,8 @@
 # FORJA
-Biblioteca Android multissistemas v0.1. Interface nativa, categorias expansíveis, catálogo local, importação manual e busca recursiva de pastas autorizadas via SAF. Esta versão NÃO executa jogos. Ren'Py, RPG Maker e outros motores serão integrados posteriormente após revisão das licenças.
+Biblioteca Android multissistemas v0.2 experimental. Interface nativa, categorias expansíveis, catálogo local, importação manual e busca recursiva de pastas autorizadas via SAF. Esta versão tenta integrar o runtime oficial Ren'Py 8.5; consulte docs/renpy.md. RPG Maker e outros motores ainda não estão integrados.
 
 ## Compilação
-JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.3, SDK 35. minSdk 23, targetSdk 34. Execute gradle :app:assembleRelease.
+A biblioteca isolada pode ser compilada com Gradle. O workflow completo usa o SDK e RAPT oficiais 8.5.0, JDK 21 e script tools/renpy_build.py. Não publique a biblioteca isolada como emulador funcional.
 
 ## Assinatura
 Crie uma chave PKCS12 de alias forja e configure os secrets FORJA_KEYSTORE_B64 (arquivo em Base64) e FORJA_KEYSTORE_PASSWORD (senha da chave e do arquivo) em Settings > Secrets and variables > Actions. Guarde a chave com segurança: não a troque nas atualizações. O workflow valida a compilação sem secrets, mas só publica artefatos assinados quando ambos estiverem presentes. Não inclua chaves no repositório.

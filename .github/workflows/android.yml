@@ -36,20 +36,20 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0"
           log-accepted-android-sdk-licenses: false
       - name: Verificar SDK
         run: |
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-      - name: Compilar release
-        run: gradle :app:assembleRelease --no-daemon
+      - name: Compilar Forja com RenPy 8.5 experimental
+        run: python3 tools/renpy_build.py
       - name: Assinar e verificar APK
         id: sign
         shell: bash
@@ -69,13 +69,13 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           "$TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.1-assinado.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.1-assinado.apk
+          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.2-assinado.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.2-assinado.apk
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Publicar APK assinado
         if: steps.sign.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Forja-v0.1-assinado
-          path: dist/Forja-v0.1-assinado.apk
+          name: Forja-v0.2-assinado
+          path: dist/Forja-v0.2-assinado.apk
           if-no-files-found: error

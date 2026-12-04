@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Prepare official Ren'Py RAPT 8.5.0, inject Forja, and build a universal APK.
+Invoked only on CI. No third-party plugin APK is redistributed.
+"""
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, tarfile
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+VERSION = "8.5.0"
+def run(*args, **kwargs):
+    subprocess.run(list(map(str,args)), check=True, **kwargs)
+def replace_once(path, old, new):
+    s=path.read_text(encoding="utf-8")
+    if s.count(old)!=1: raise RuntimeError("Unexpected upstream layout: "+str(path)+" / "+old)
+    path.write_text(s.replace(old,new,1),encoding="utf-8")
+def inject(project):
+    import xml.etree.ElementTree as ET
+    source=ROOT/"app/src/main"
+    app=project/"app/src/main"
+    shutil.copytree(source/"java",app/"java",dirs_exist_ok=True)
+    shutil.copytree(source/"res",app/"res",dirs_exist_ok=True)
+    manifest=app/"AndroidManifest.xml"
+    ns="http://schemas.android.com/apk/res/android"
+    ET.register_namespace("android",ns)
+    a=lambda name:"{"+ns+"}"+name
+    tree=ET.parse(manifest); application=tree.getroot().find("application")
+    if application is None: raise RuntimeError("Missing application manifest")
+    application.set(a("label"),"Forja")
+    application.set(a("icon"),"@drawable/ic_forja")
+    application.set(a("allowBackup"),"false")
+    application.attrib.pop(a("roundIcon"),None)
+    application.set(a("theme"),"@style/ForjaTheme")
+    engine=None
+    for activity in application.findall("activity"):
+        if (activity.get(a("name")) or "").endswith("PythonSDLActivity"):
+            engine=activity
+        for intent in list(activity.findall("intent-filter")):
+            if any(x.get(a("name"))=="android.intent.action.MAIN" for x in intent.findall("action")):
+                activity.remove(intent)
+                activity.set(a("exported"),"false")
+    if engine is None: raise RuntimeError("RAPT PythonSDLActivity missing")
+    engine.set(a("exported"),"false")
+    engine.set(a("process"),":renpy")
+    engine.set(a("screenOrientation"),"sensorLandscape")
+    engine.set(a("theme"),"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen")
+    launcher=ET.SubElement(application,"activity",{a("name"):"com.mxlfall.forja.MainActivity",a("exported"):"true"})
+    intent=ET.SubElement(launcher,"intent-filter")
+    ET.SubElement(intent,"action",{a("name"):"android.intent.action.MAIN"})
+    ET.SubElement(intent,"category",{a("name"):"android.intent.category.LAUNCHER"})
+    tree.write(manifest,encoding="utf-8",xml_declaration=True)
+    # No dummy game assets may be loaded together with the user's scripts.
+    for name in ("x-game","game"):
+        p=app/"assets"/name
+        if p.is_dir(): shutil.rmtree(p)
+    java=list(project.rglob("PythonSDLActivity.java"))
+    if len(java)!=1: raise RuntimeError("Expected one runtime activity source")
+    needle='nativeSetEnv("ANDROID_APK", apkFilePath);'
+    code='''
+        String selected = getIntent().getStringExtra("forja_game_dir");
+        String saves = getIntent().getStringExtra("forja_save_dir");
+        if (selected == null || saves == null) throw new IllegalStateException("No Forja game selected");
+        try {
+            File root = new File(getFilesDir(), "forja-games").getCanonicalFile();
+            File game = new File(selected).getCanonicalFile();
+            File save = new File(saves).getCanonicalFile();
+            if (!game.getPath().startsWith(root.getPath()+File.separator) || !save.getPath().startsWith(root.getPath()+File.separator) || !game.isDirectory() || !save.isDirectory())
+                throw new IllegalStateException("Invalid Forja game path");
+            nativeSetEnv("FORJA_GAME_DIR", game.getPath());
+            nativeSetEnv("FORJA_SAVE_DIR", save.getPath());
+            nativeSetEnv("ANDROID_PUBLIC", game.getParent());
+        } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+'''
+    replace_once(java[0],needle,needle+code)
+    # Keep a stable Android identity and avoid automatic API-36 edge-to-edge changes.
+    gradle=app.parent.parent/"build.gradle"
+    s=gradle.read_text()
+    s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>2",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2"',s)
+    gradle.write_text(s)
+    notice=app/"assets"/"forja-renpy-notice.txt"
+    notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
+def build():
+    work=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"forja-renpy-850"
+    work.mkdir(exist_ok=True)
+    base="https://www.renpy.org/dl/"+VERSION+"/"
+    sdk_archive=work/"sdk.tar.bz2"
+    rapt_archive=work/"rapt.zip"
+    for name,out in [("renpy-"+VERSION+"-sdk.tar.bz2",sdk_archive),("renpy-"+VERSION+"-rapt.zip",rapt_archive)]:
+        run("curl","--fail","--location","--retry","3","--output",out,base+name)
+    run("tar","-xjf",sdk_archive,"-C",work)
+    sdk=work/("renpy-"+VERSION+"-sdk")
+    if not (sdk/"renpy.sh").is_file(): raise RuntimeError("Unexpected SDK archive layout")
+    extracted=work/"rapt-extracted";extracted.mkdir(exist_ok=True)
+    with zipfile.ZipFile(rapt_archive) as z: z.extractall(extracted)
+    candidates=list(extracted.rglob("buildlib/rapt/build.py"))
+    if len(candidates)!=1: raise RuntimeError("Unexpected RAPT archive layout")
+    rapt=sdk/"rapt"
+    if rapt.exists(): shutil.rmtree(rapt)
+    shutil.move(str(candidates[0].parents[2]),str(rapt))
+    (rapt/"sdk.txt").write_text(os.environ["ANDROID_HOME"]+"\n")
+    # Official SDK Python entrypoint, patched before its normal distribution step.
+    entry=sdk/"renpy.py"
+    replace_once(entry,"    candidates = [name]",'    selected = os.environ.get("FORJA_GAME_DIR")\n    if selected and os.path.isdir(selected):\n        return selected\n    candidates = [name]')
+    replace_once(entry,"    if save_directory is None:",'    selected = os.environ.get("FORJA_SAVE_DIR")\n    if selected and os.path.isdir(selected):\n        return selected\n    if save_directory is None:')
+    # Hook after RAPT creates the normal Android project, before Gradle builds.
+    buildfile=rapt/"buildlib/rapt/build.py"
+    s=buildfile.read_text()
+    match=re.search(r'(?m)^( +)iface\.call\(\[plat\.gradlew,\s*"-p",\s*plat\.path\("project"\),\s*command\].*$',s)
+    if not match: raise RuntimeError("Unsupported RAPT Gradle invocation")
+    hook=match.group(1)+'subprocess.check_call([__import__("sys").executable, '+repr(str(pathlib.Path(__file__).resolve()))+', "--inject", plat.path("project")])\n'
+    buildfile.write_text(s[:match.start()]+hook+s[match.start():])
+    project=work/"ForjaRuntime"
+    (project/"game").mkdir(parents=True,exist_ok=True)
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2",numeric_version=2,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
+    shutil.copy2(project/"android.keystore",project/"bundle.keystore")
+    env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy")
+    output=work/"output";output.mkdir(exist_ok=True)
+    # RAPT uses the temporary key only for the intermediate APK. The workflow
+    # replaces that signature with the permanent Forja key, then verifies it.
+    run("bash",sdk/"renpy.sh",sdk/"launcher","android_build",project,"--destination",output,env=env)
+    apks=list(output.glob("*.apk"))
+    if len(apks)!=1: raise RuntimeError("Expected exactly one universal Ren'Py APK")
+    dest=ROOT/"app/build/outputs/apk/release/app-release-unsigned.apk"
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(apks[0],dest)
+    with zipfile.ZipFile(dest) as z:
+        names=set(z.namelist())
+        if "lib/arm64-v8a/librenpython.so" not in names: raise RuntimeError("Native Ren'Py runtime missing")
+        if "assets/private.mp3" not in names: raise RuntimeError("Ren'Py Python runtime missing")
+    print("Ren'Py APK generated; permanent signing still required.")
+if __name__=="__main__":
+    if len(sys.argv)==3 and sys.argv[1]=="--inject": inject(pathlib.Path(sys.argv[2]))
+    else: build()
