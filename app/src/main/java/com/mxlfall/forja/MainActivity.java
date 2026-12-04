@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(system==null) home();else library();
-        TextView foot=text("Forja v0.2.6  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.7  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -62,7 +62,17 @@ public class MainActivity extends Activity {
     }}
     private void library(){ArrayList<Game> list=new ArrayList<>();for(Game g:games)if(g.system.equals(system)&&g.name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))list.add(g);list.sort(Comparator.comparing(g->g.name.toLowerCase(Locale.ROOT)));
         if(list.isEmpty()){TextView t=text(filter.isEmpty()?"Nenhum jogo adicionado":"Nenhum resultado",16,fg);t.setGravity(Gravity.CENTER);body.addView(t,new LinearLayout.LayoutParams(-1,dp(100)));body.addView(action("Adicionar jogo",this::importMenu));body.addView(action("Buscar em pastas",this::scanMenu));}
-        for(Game g:list){TextView t=item(g.name+"\n"+("Visual Novel".equals(g.system)?"Ren’Py 8.5 • experimental":"Motor ainda não integrado"),fg,12);t.setBackgroundColor(panel);body.addView(t);t.setOnClickListener(v->{if("Visual Novel".equals(g.system))playRenPy(g);else details(g);});t.setOnLongClickListener(v->{details(g);return true;});View gap=new View(this);body.addView(gap,new LinearLayout.LayoutParams(-1,dp(5)));}
+        for(Game g:list){
+            LinearLayout entry=row();entry.setBackgroundColor(panel);
+            boolean vn="Visual Novel".equals(g.system);
+            boolean personal=vn&&getPreferences(0).contains(RenPyConfig.key(g));
+            TextView t=item(g.name+"\n"+(vn?"Ren’Py 8.5 • "+(personal?"Configuração própria":"Configuração geral"):"Motor ainda não integrado"),fg,12);
+            entry.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+            t.setOnClickListener(v->{if(vn)playRenPy(g);else details(g);});
+            t.setOnLongClickListener(v->{gameOptions(g);return true;});
+            entry.addView(action("⋮",()->gameOptions(g)),new LinearLayout.LayoutParams(dp(48),-2));
+            body.addView(entry);View gap=new View(this);body.addView(gap,new LinearLayout.LayoutParams(-1,dp(5)));
+        }
     }
     private void playRenPy(Game g){
         if(scanning){toast("Aguarde a tarefa em andamento.");return;}
@@ -77,7 +87,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(()->{
                         if(isFinishing()||isDestroyed())return;
                         scanning=false;render();
-                        launchEngine(p);
+                        launchEngine(p,g);
                     });
                 }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();new AlertDialog.Builder(this).setTitle("Não foi possível preparar o jogo").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("OK",null).show();});}
             },"renpy-import").start();
@@ -93,7 +103,8 @@ public class MainActivity extends Activity {
                 }else requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE,android.Manifest.permission.WRITE_EXTERNAL_STORAGE},91);
             }).setNegativeButton("Cancelar",null).show();
     }
-    private void launchEngine(RenPyGames.Prepared p){
+    private void launchEngine(RenPyGames.Prepared p){launchEngine(p,null);}
+    private void launchEngine(RenPyGames.Prepared p,Game game){
         try{
             java.io.File logs=new java.io.File(p.saves.getParentFile(),"logs");
             RenPyGames.mkdir(logs);
@@ -104,7 +115,7 @@ public class MainActivity extends Activity {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("forja_game_dir",p.game.getAbsolutePath());
             i.putExtra("forja_save_dir",p.saves.getAbsolutePath());
-            i.putExtra("forja_profile",getPreferences(0).getString("renpy_profile","balanced"));
+            i.putExtra("forja_config",RenPyConfig.effective(getPreferences(0),game).encode());
             if(p.sourceUri!=null)i.putExtra("forja_source_uri",p.sourceUri);
             launchedEngine=true;
             startActivity(i);
@@ -164,25 +175,66 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.6").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.7").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
         if(!"Visual Novel".equals(system)){
-            new AlertDialog.Builder(this).setTitle("Configurações • "+system).setMessage("Motor ainda não integrado.").setPositiveButton("OK",null).show();
-            return;
+            new AlertDialog.Builder(this).setTitle("Configurações • "+system).setMessage("Motor ainda não integrado.").setPositiveButton("OK",null).show();return;
         }
-        String profile=getPreferences(0).getString("renpy_profile","balanced");
-        new AlertDialog.Builder(this).setTitle("Configurações • Visual Novel").setItems(new String[]{"Desempenho: "+("light".equals(profile)?"Leve":"Equilibrado"),"Testar motor Ren’Py","Diagnóstico Ren’Py"},(d,w)->{
-            if(w==0)performanceSettings();else if(w==1)selfTest();else showEngineReport(engineReport(true));
+        new AlertDialog.Builder(this).setTitle("Configurações gerais • Visual Novel")
+            .setItems(new String[]{"Desempenho e animações","Testar motor Ren’Py","Diagnóstico Ren’Py"},(d,w)->{
+                if(w==0)editRenPyConfig(null);else if(w==1)selfTest();else showEngineReport(engineReport(true));
+            }).show();
+    }
+    private void gameOptions(Game g){
+        boolean vn="Visual Novel".equals(g.system),own=vn&&getPreferences(0).contains(RenPyConfig.key(g));
+        ArrayList<String> items=new ArrayList<>();
+        if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");}
+        items.add("Propriedades");
+        new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
+            String choice=items.get(w);
+            if(choice.equals("Criar configuração")||choice.equals("Editar configuração"))editRenPyConfig(g);
+            else if(choice.equals("Usar configuração geral")){
+                new AlertDialog.Builder(this).setMessage("Excluir a configuração própria e voltar a usar as opções gerais deste emulador?")
+                    .setPositiveButton("Confirmar",(x,y)->{getPreferences(0).edit().remove(RenPyConfig.key(g)).apply();render();})
+                    .setNegativeButton("Cancelar",null).show();
+            }else details(g);
         }).show();
     }
-    private void performanceSettings(){
-        String profile=getPreferences(0).getString("renpy_profile","balanced");
-        new AlertDialog.Builder(this).setTitle("Perfil de desempenho")
-            .setSingleChoiceItems(new String[]{"Equilibrado — comportamento normal","Leve — 30 FPS, menos transições e cache limitado"}, "light".equals(profile)?1:0,(d,w)->{
-                getPreferences(0).edit().putString("renpy_profile",w==1?"light":"balanced").apply();
-                d.dismiss();toast("Perfil aplicado na próxima execução.");
+    private Spinner configSpinner(LinearLayout container,String label,String[] labels,int[] values,int current){
+        container.addView(text(label,13,gold));
+        Spinner s=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(adapter);
+        int i=0;for(int j=0;j<values.length;j++)if(values[j]==current)i=j;s.setSelection(i);
+        container.addView(s,new LinearLayout.LayoutParams(-1,dp(48)));return s;
+    }
+    private CheckBox configCheck(LinearLayout l,String label,boolean checked){CheckBox c=new CheckBox(this);c.setText(label);c.setChecked(checked);l.addView(c);return c;}
+    private void editRenPyConfig(Game game){
+        RenPyConfig c=RenPyConfig.effective(getPreferences(0),game);
+        LinearLayout form=column();form.setPadding(dp(18),dp(8),dp(18),dp(12));
+        ScrollView sc=new ScrollView(this);sc.addView(form);
+        form.addView(text(game==null?"Padrão para jogos sem configuração própria.":"Cópia independente das opções gerais. Alterações não afetam outros jogos.",13,fg));
+        final int[] fps={0,15,20,30,60},cache={0,64,128,160,256},predict={-1,0,2,8,16,32};
+        Spinner f=configSpinner(form,"Limite de FPS",new String[]{"Padrão do motor","15 FPS","20 FPS","30 FPS","60 FPS"},fps,c.fps);
+        Spinner k=configSpinner(form,"Cache de imagens",new String[]{"Padrão do jogo","64 MiB","128 MiB","160 MiB","256 MiB"},cache,c.cache);
+        Spinner p=configSpinner(form,"Pré-carregamento de scripts/imagens",new String[]{"Padrão do jogo","Desativado","2 etapas","8 etapas","16 etapas","32 etapas"},predict,c.predict);
+        CheckBox low=configCheck(form,"Economizar memória",c.lowMemory),reduce=configCheck(form,"Reduzir transições",c.reduceTransitions),pad=configCheck(form,"Mostrar gamepad ao iniciar",c.gamepad);
+        form.addView(action("Aplicar perfil predefinido",()->new AlertDialog.Builder(this).setTitle("Perfil de animações").setItems(new String[]{"Normal","Otimizado","Máxima estabilidade"},(d,w)->{
+            RenPyConfig v=RenPyConfig.preset(w);
+            for(int i=0;i<fps.length;i++)if(fps[i]==v.fps)f.setSelection(i);
+            for(int i=0;i<cache.length;i++)if(cache[i]==v.cache)k.setSelection(i);
+            for(int i=0;i<predict.length;i++)if(predict[i]==v.predict)p.setSelection(i);
+            low.setChecked(v.lowMemory);reduce.setChecked(v.reduceTransitions);
+        }).show()));
+        new AlertDialog.Builder(this).setTitle(game==null?"Desempenho e animações":game.name+" • Configuração").setView(sc)
+            .setPositiveButton("Salvar",(d,w)->{
+                RenPyConfig v=new RenPyConfig();
+                v.fps=fps[f.getSelectedItemPosition()];v.cache=cache[k.getSelectedItemPosition()];v.predict=predict[p.getSelectedItemPosition()];
+                v.lowMemory=low.isChecked();v.reduceTransitions=reduce.isChecked();v.gamepad=pad.isChecked();
+                getPreferences(0).edit().putString(game==null?"renpy_config":RenPyConfig.key(game),v.encode()).apply();
+                render();toast("Configuração aplicada na próxima execução.");
             }).setNegativeButton("Cancelar",null).show();
     }
     private void showManagedFolder(){

@@ -19,3 +19,6 @@ Controles flutuantes em screen Ren'Py, minimizáveis, 5 slots por jogo na págin
 
 ## v0.2.6 — inicialização Forja
 Substitui android-presplash e android-downloading pela tela Forja gerada a partir do ícone existente. Elimina a espera mínima de presplash somente nas sessões Forja; não ignora o carregamento real de scripts. Mede preparação privada do motor quando o ponto de instrumentação estiver disponível. Continua reutilizando common e executando jogos sem cópia. O tempo real no aparelho precisa ser medido.
+
+## v0.2.7 — perfis por jogo e gamepad
+Configuração geral do Ren'Py e cópias independentes por jogo, persistidas nas preferências locais, com retorno à configuração geral. FPS, cache, predição de scripts, economia de memória, transições e gamepad inicial são passados ao runtime. Gamepad em português via eventos internos Ren'Py; direcionais, OK, avançar, voltar, menu e ocultar. Não há emulação de teclas arbitrárias ou pressionamento contínuo nesta etapa. Overlays podem ser suprimidos por jogos. RPG Maker ainda não integrado. Limites de cache são metas do cache e não limites absolutos de RAM. Teste real pendente.

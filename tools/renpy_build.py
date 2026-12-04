@@ -130,16 +130,17 @@ def inject(project):
             long commonStart = android.os.SystemClock.elapsedRealtime();
             File common = installForjaCommon();
             installForjaControls(common);
-            String profile = getIntent().getStringExtra("forja_profile");
-            if (!"light".equals(profile)) profile = "balanced";
-            nativeSetEnv("FORJA_PROFILE", profile);
-            if ("light".equals(profile)) {
-                nativeSetEnv("RENPY_LESS_MEMORY", "1");
-                nativeSetEnv("RENPY_LESS_UPDATES", "1");
-            }
+            String configJson = getIntent().getStringExtra("forja_config");
+            if (configJson == null) configJson = "{}";
+            nativeSetEnv("FORJA_CONFIG", configJson);
+            try {
+                org.json.JSONObject config = new org.json.JSONObject(configJson);
+                if (config.optBoolean("lowMemory")) nativeSetEnv("RENPY_LESS_MEMORY", "1");
+                if (config.optBoolean("reduceTransitions")) nativeSetEnv("RENPY_LESS_UPDATES", "1");
+            } catch (org.json.JSONException e) { throw new IllegalStateException("Invalid Forja settings", e); }
             nativeSetEnv("FORJA_COMMON_DIR", common.getAbsolutePath());
             try (java.io.FileWriter fw = new java.io.FileWriter(new File(logs,"startup.txt"),true)) {
-                fw.write("Java: runtime environment prepared; common="+(android.os.SystemClock.elapsedRealtime()-commonStart)+" ms; profile="+profile+"\\n");
+                fw.write("Java: runtime environment prepared; common="+(android.os.SystemClock.elapsedRealtime()-commonStart)+" ms; config="+configJson+"\\n");
             }
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
 '''
@@ -164,7 +165,7 @@ def inject(project):
     # Never use the original game's directory as an extraction destination.
     helper=r'''
     private void installForjaControls(File common) throws java.io.IOException {
-        File marker = new File(common, ".forja-controls-025");
+        File marker = new File(common, ".forja-controls-027");
         File target = new File(common, "zz_forja_controls.rpy");
         if (marker.isFile() && target.isFile()) return;
         File temp = new File(common, "zz_forja_controls.tmp");
@@ -245,8 +246,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>8",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.6"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>9",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.7"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -333,8 +334,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.6"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.6",numeric_version=8,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.7"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.7",numeric_version=9,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))
