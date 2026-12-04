@@ -124,20 +124,33 @@ def build():
     # zipfile extraction does not retain Unix execute bits.
     for wrapper in rapt.rglob("gradlew"):
         wrapper.chmod(wrapper.stat().st_mode | 0o111)
-    # Hook after RAPT creates the normal Android project, before Gradle builds.
-    buildfile=rapt/"buildlib/rapt/build.py"
-    s=buildfile.read_text()
-    match=re.search(r'(?m)^( +)iface\.call\(\[plat\.gradlew,\s*"-p",\s*plat\.path\("project"\),\s*command\].*$',s)
-    if not match: raise RuntimeError("Unsupported RAPT Gradle invocation")
-    hook=match.group(1)+'subprocess.check_call([__import__("sys").executable, '+repr(str(pathlib.Path(__file__).resolve()))+', "--inject", plat.path("project")])\n'
-    buildfile.write_text(s[:match.start()]+hook+s[match.start():])
+    # Hook the Gradle wrapper itself, not a version-specific Python statement.
+    wrapper=rapt/"prototype/gradlew"
+    if not wrapper.is_file(): raise RuntimeError("RAPT prototype Gradle wrapper missing")
+    original=wrapper.with_name("gradlew-original")
+    wrapper.rename(original)
+    original.chmod(original.stat().st_mode | 0o111)
+    wrapper.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+for arg in "$@"; do
+    case "$arg" in
+        assembleRelease|:app:assembleRelease)
+            python3 "$FORJA_BUILD_SCRIPT" --inject "$HERE"
+            break
+            ;;
+    esac
+done
+exec "$HERE/gradlew-original" "$@"
+""")
+    wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
     (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2"\nlabel start:\n    "Forja runtime"\n    return\n')
     (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2",numeric_version=2,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
-    env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy")
+    env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()))
     output=work/"output";output.mkdir(exist_ok=True)
     # RAPT uses the temporary key only for the intermediate APK. The workflow
     # replaces that signature with the permanent Forja key, then verifies it.
