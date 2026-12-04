@@ -342,14 +342,14 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>15",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.13"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>16",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.14"',s)
     gradle.write_text(s)
     if os.environ.get("FORJA_LEGACY_DIR"):
         from renpy_dual import install
         install(project,java[0],app)
     notice=app/"assets"/"forja-renpy-notice.txt"
-    notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
+    notice.write_text(("Ren'Py 7.8.7 official runtime: https://www.renpy.org/dl/7.8.7/ ; corresponding source tag 7.8.7.25031702.\n" if os.environ.get("FORJA_LEGACY_DIR") else "") + "Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
 def build():
     work=pathlib.Path(os.environ.get("RUNNER_TEMP",tempfile.gettempdir()))/"forja-renpy-850"
     work.mkdir(exist_ok=True)
@@ -475,8 +475,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.13"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.13",numeric_version=15,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.14"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.14",numeric_version=16,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))

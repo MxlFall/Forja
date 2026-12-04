@@ -85,10 +85,38 @@ public final class RenPyGames {
         if("RenPy7".equals(f.getName())&&parent!=null&&"Saves".equals(parent.getName())){f=parent;parent=f.getParentFile();}
         return f.isDirectory()&&"Saves".equals(f.getName())&&parent!=null&&parent.getParentFile()!=null&&GameData.DIR.equals(parent.getParentFile().getName())&&f.getPath().startsWith(root.getPath()+File.separator)&&new File(parent,"jogo.json").isFile();
     }
-    static Prepared selfTest(Context c)throws Exception{
-        File home=new File(c.getFilesDir(),"forja-games/self-test"),game=new File(home,"game"),saves=new File(home,"saves");
+    static Prepared selfTest(Context c)throws Exception{return selfTest(c,false);}
+    static Prepared selfTest(Context c,boolean legacy)throws Exception{
+        // Independent scripts and caches: never run a real game or overwrite its saves.
+        File home=new File(c.getFilesDir(),legacy?"forja-games/self-test-7":"forja-games/self-test-8").getCanonicalFile();
+        File game=new File(home,"game"),saves=new File(home,"saves");
         mkdir(game);mkdir(saves);
-        try(OutputStream out=new FileOutputStream(new File(game,"script.rpy"))){out.write(("define config.name = \"Forja - teste\"\nlabel start:\n    \"Ren'Py iniciou corretamente no Forja!\"\n    menu:\n        \"Continuar\":\n            \"Teste de dialogo e escolha concluido.\"\n    return\n").getBytes("UTF-8"));}
+        String code="define config.name = \"Forja - teste\"\n"
+            +"define config.version = \"1\"\n"
+            +"label start:\n"
+            +"    $ actual = renpy.version_only\n"
+            +"    $ expected = \""+(legacy?"7.8.7":"8.5.0")+"\"\n"
+            +"    python:\n"
+            +"        import os\n"
+            +"        logdir = os.environ.get('FORJA_LOG_DIR')\n"
+            +"        if logdir:\n"
+            +"            with open(os.path.join(logdir, 'startup.txt'), 'a') as out:\n"
+            +"                out.write('FORJA_SELFTEST: actual=' + str(actual) + ' expected=' + expected + '\\n')\n"
+            +"    if not actual.startswith(expected):\n"
+            +"        \"Falha: motor inesperado [actual].\"\n"
+            +"        return\n"
+            +"    \"Forja: Ren'Py [actual] iniciou corretamente.\"\n"
+            +"    menu:\n"
+            +"        \"Continuar\":\n"
+            +"            \"Teste de dialogo e escolha concluido.\"\n"
+            +"    \"Abra o menu Forja e teste os controles, slots e capturas.\"\n"
+            +"    return\n";
+        File script=new File(game,"script.rpy");
+        // Avoid recompiling the self-test when it has not changed.
+        if(!script.isFile()||!code.equals(GameData.read(script,65536))){
+            GameData.write(script,code);
+            new File(game,"script.rpyc").delete();
+        }
         return new Prepared(game,saves);
     }
     static Prepared prepare(Context c,Game g)throws Exception{

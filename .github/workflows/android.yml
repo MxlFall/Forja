@@ -42,7 +42,7 @@ jobs:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-34 platforms;android-35 platforms;android-36 build-tools;34.0.0 build-tools;35.0.0 build-tools;36.0.0"
           log-accepted-android-sdk-licenses: false
       - name: Verificar SDK
         run: |
@@ -55,7 +55,11 @@ jobs:
           java -cp "$RUNNER_TEMP/forja-validator" com.mxlfall.forja.PcGameValidatorTest
       - name: Preparar geração da tela Forja
         run: python3 -m pip install --user Pillow
-      - name: Compilar Forja com RenPy 8.5 experimental
+      - name: Configurar runtime RenPy 7
+        run: echo "FORJA_LEGACY_DIR=$RUNNER_TEMP/forja-legacy-payload" >> "$GITHUB_ENV"
+      - name: Preparar motor RenPy 7.8.7
+        run: python3 tools/renpy7_candidate.py
+      - name: Compilar Forja com os dois motores
         run: python3 tools/renpy_build.py
       - name: Assinar e verificar APK
         id: sign
@@ -76,13 +80,13 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           "$TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.2.13-assinado.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.2.13-assinado.apk
+          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.2.14-assinado.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.2.14-assinado.apk
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Publicar APK assinado
         if: steps.sign.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Forja-v0.2.13-assinado
-          path: dist/Forja-v0.2.13-assinado.apk
+          name: Forja-v0.2.14-assinado
+          path: dist/Forja-v0.2.14-assinado.apk
           if-no-files-found: error
