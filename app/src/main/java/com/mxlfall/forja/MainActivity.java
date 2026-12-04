@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text("v0.2.14",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{TextView version=text("v0.2.15",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja v0.2.14  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.15  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -199,8 +199,8 @@ public class MainActivity extends Activity {
         },"cover-import").start();
     }
     private boolean legacyAvailable(){try{return getPackageManager().getActivityInfo(new ComponentName(getPackageName(),"org.renpy.android.ForjaLegacyActivity"),0)!=null;}catch(Exception e){return false;}}
-    private void playRenPy(Game g){playRenPy(g,false);}
-    private void playRenPy(Game g,boolean legacy){
+    private void playRenPy(Game g){playRenPy(g,null);}
+    private void playRenPy(Game g,String override){
         if(scanning){toast("Tarefa em andamento.");return;}
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
         scanning=true;importStatus="Abrindo pasta original...";render();
@@ -208,10 +208,13 @@ public class MainActivity extends Activity {
             try{
                 RenPyGames.Prepared p=RenPyGames.prepare(this,g);
                 String detected=RenPyGames.detectedVersion(p.game);
+                String choice=override==null?GameData.engineChoice(p.saves.getParentFile()):override;
+                boolean legacy=RenPyEngineChoice.useLegacy(choice,detected,legacyAvailable());
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
                     scanning=false;render();
-                    if(!legacy&&(detected.startsWith("7.")||detected.startsWith("6.")))toast("Ren’Py "+detected+" detectado. Motor 8.5 em teste.");
+                    if(legacy)toast("Ren’Py 7.8.7 experimental");
+                    else if(detected.startsWith("7.")||detected.startsWith("6."))toast("Ren’Py "+detected+" detectado. Usando 8.5.");
                     launchEngine(p,g,legacy);
                 });
             }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();showLaunchFailure("Preparação do jogo",e);});}
@@ -360,7 +363,7 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.14").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.15").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
@@ -377,7 +380,7 @@ public class MainActivity extends Activity {
                     case 2:selfTest(false);break;
                     case 3:showEngineReport(engineReport(true));break;
                     case 4:new AlertDialog.Builder(this).setTitle("Motores de Visual Novel")
-                        .setMessage("Ren’Py 8.5.0: motor padrão.\n"+(legacyAvailable()?"Ren’Py 7.8.7: experimental. Use os três pontinhos de um jogo ou o teste interno. Saves e slots separados.":"Ren’Py 7.8.7: não incluído neste APK.")).setPositiveButton("OK",null).show();break;
+                        .setMessage("Ren’Py 8.5.0: motor padrão.\n"+(legacyAvailable()?"Ren’Py 7.8.7: experimental. Use Motor do jogo nos três pontinhos para escolher 7, 8 ou Automático. Saves e slots separados.":"Ren’Py 7.8.7: não incluído neste APK.")).setPositiveButton("OK",null).show();break;
                     case 5:if(legacyAvailable())selfTest(true);break;
                 }
             }).show();
@@ -400,7 +403,7 @@ public class MainActivity extends Activity {
     private void gameOptions(Game g){
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
-        if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable())items.add("Executar com Ren’Py 7 (experimental)");}
+        if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7 (experimental)");}}
         items.add("Escolher capa");if(vn)items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
             String choice=items.get(w);
@@ -409,10 +412,51 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setMessage("Excluir a configuração própria e voltar a usar as opções gerais deste emulador?")
                     .setPositiveButton("Confirmar",(x,y)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}})
                     .setNegativeButton("Cancelar",null).show();
-            }else if(choice.equals("Executar com Ren’Py 7 (experimental)")){
-                new AlertDialog.Builder(this).setTitle("Ren’Py 7 experimental").setMessage("Os saves do motor 7 ficam separados. O motor pode recompilar scripts na pasta original; use uma cópia de teste do jogo.").setPositiveButton("Executar",(a,b)->playRenPy(g,true)).setNegativeButton("Cancelar",null).show();
+            }else if(choice.equals("Motor do jogo"))chooseEngine(g);else if(choice.equals("Executar com Ren’Py 7 (experimental)")){
+                new AlertDialog.Builder(this).setTitle("Ren’Py 7 experimental").setMessage("Os saves do motor 7 ficam separados. O motor pode recompilar scripts na pasta original; use uma cópia de teste do jogo.").setPositiveButton("Executar",(a,b)->playRenPy(g,RenPyEngineChoice.LEGACY)).setNegativeButton("Cancelar",null).show();
             }else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else details(g);
         }).show();
+    }
+    private void chooseEngine(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        scanning=true;importStatus="Identificando versão do Ren’Py...";render();
+        new Thread(()->{
+            try{
+                RenPyGames.Prepared prepared=RenPyGames.prepare(this,g);
+                String detected=RenPyGames.detectedVersion(prepared.game);
+                String current=GameData.engineChoice(prepared.saves.getParentFile());
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    scanning=false;render();
+                    String[] choices={RenPyEngineChoice.MODERN,RenPyEngineChoice.LEGACY,RenPyEngineChoice.AUTO};
+                    String[] labels={RenPyEngineChoice.label(choices[0]),RenPyEngineChoice.label(choices[1]),"Automático (experimental)"};
+                    int selected=Arrays.asList(choices).indexOf(current);
+                    new AlertDialog.Builder(this).setTitle(g.name+" — Motor")
+                        .setSingleChoiceItems(labels,selected,(dialog,which)->{
+                            dialog.dismiss();
+                            Runnable save=()->saveEngineChoice(g,choices[which]);
+                            if(which==0)save.run();
+                            else new AlertDialog.Builder(this)
+                                .setTitle("Motor experimental")
+                                .setMessage("Versão original: "+(detected.isEmpty()?"não identificada":detected)+". O modo automático usa o Ren’Py 7 quando identifica uma versão 7; nos demais casos usa o 8.5. Saves e slots são separados. Use uma cópia de teste: o motor pode recompilar scripts do jogo.")
+                                .setPositiveButton("Salvar",(a,b)->save.run()).setNegativeButton("Cancelar",null).show();
+                        })
+                        .setNeutralButton("Versão identificada",(a,b)->new AlertDialog.Builder(this).setTitle("Versão original do jogo").setMessage(detected.isEmpty()?"Metadados ausentes ou inconclusivos. Escolha manualmente.":detected).setPositiveButton("OK",null).show())
+                        .setNegativeButton("Cancelar",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();showLaunchFailure("Identificar motor",e);}});}
+        },"forja-engine-choice").start();
+    }
+    private void saveEngineChoice(Game g,String choice){
+        if(scanning)return;
+        scanning=true;importStatus="Salvando motor do jogo...";render();
+        new Thread(()->{
+            try{
+                GameData.saveEngineChoice(this,g,choice);
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast("Motor: "+RenPyEngineChoice.label(choice));}});
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();showLaunchFailure("Salvar motor",e);}});}
+        },"forja-engine-save").start();
     }
     private void linkData(Game g){
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}

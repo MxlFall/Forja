@@ -66,9 +66,8 @@ public final class RenPyGames {
                     File f=new File(base,rel);
                     if(!f.isFile()||!f.getCanonicalPath().startsWith(base.getCanonicalPath()+File.separator))continue;
                     String s=GameData.read(f,512*1024);
-                    java.util.regex.Matcher match=java.util.regex.Pattern.compile("(?m)^\\s*(?:version|version_only|renpy_version)\\s*=\\s*[uU]?[\"'](?:Ren.Py\\s+)?([678]\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)[\"']").matcher(s);
-                    if(match.find())return match.group(1);
-                    if(rel.endsWith(".txt")&&s.trim().matches("[678]\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?"))return s.trim();
+                    String version=RenPyEngineChoice.parse(s,rel.endsWith(".txt"));
+                    if(!version.isEmpty())return version;
                 }catch(Exception ignored){}
             }
         }

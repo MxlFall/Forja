@@ -94,6 +94,14 @@ final class GameData {
         bind(c,g,home);
         return home;
     }
+    static File engineFile(File home)throws IOException{return safeChild(ForjaFolders.dir(home,"Confs"),"motor.txt");}
+    static String engineChoice(File home){
+        try{File file=engineFile(home);return file.isFile()?RenPyEngineChoice.normalize(read(file,128).trim()):RenPyEngineChoice.MODERN;}
+        catch(Exception e){return RenPyEngineChoice.MODERN;}
+    }
+    static void saveEngineChoice(Context c,Game g,String choice)throws Exception{
+        write(engineFile(ensure(c,g)),RenPyEngineChoice.normalize(choice));
+    }
     static File conf(File home)throws IOException{return safeChild(ForjaFolders.dir(home,"Confs"),"config.json");}
     static boolean hasConfig(Context c,Game g){
         try{File home=find(c,g);return (home!=null&&conf(home).isFile())||prefs(c).contains(RenPyConfig.key(g));}catch(Exception e){return prefs(c).contains(RenPyConfig.key(g));}
