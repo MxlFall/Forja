@@ -98,10 +98,17 @@ final class GameData {
     static boolean hasConfig(Context c,Game g){
         try{File home=find(c,g);return (home!=null&&conf(home).isFile())||prefs(c).contains(RenPyConfig.key(g));}catch(Exception e){return prefs(c).contains(RenPyConfig.key(g));}
     }
+    static File generalFile(Context c){return new File(c.getFilesDir(),"renpy-general.json");}
+    static RenPyConfig general(Context c){
+        RenPyConfig d=RenPyConfig.general(prefs(c));
+        try{File file=generalFile(c);if(file.isFile())return RenPyConfig.read(read(file,65536),d);}catch(Exception ignored){}
+        return d;
+    }
+    static void saveGeneral(Context c,RenPyConfig config)throws IOException{write(generalFile(c),config.encode());}
     static RenPyConfig effective(Context c,Game g){
-        RenPyConfig d=RenPyConfig.general(prefs(c));if(g==null)return d;
+        RenPyConfig d=general(c);if(g==null)return d;
         try{File home=find(c,g);if(home!=null){File f=conf(home);if(f.isFile())return RenPyConfig.read(read(f,65536),d);}}catch(Exception ignored){}
-        return RenPyConfig.effective(prefs(c),g);
+        return RenPyConfig.read(prefs(c).getString(RenPyConfig.key(g),""),d);
     }
     static void saveConfig(Context c,Game g,RenPyConfig config)throws Exception{
         File home=ensure(c,g);write(conf(home),config.encode());prefs(c).edit().remove(RenPyConfig.key(g)).apply();

@@ -42,6 +42,7 @@ final class ForjaFolders {
             File parent=dir(root,group[0]);
             for(int i=1;i<group.length;i++)dir(dir(parent,group[i]),GameData.DIR);
         }
+        dir(root,"Capturas de Tela");
         File assets=dir(root,".Dados");
         for(String name:new String[]{"Capas","Icones","Cache"})dir(assets,name);
         return root;

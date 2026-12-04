@@ -18,104 +18,208 @@ init 999 python:
             if _forja_predict <= 2:
                 config.predict_screens = False
 
+        _forja_images = {}
+        _forja_root = _forja_os.environ.get("FORJA_BUTTON_DIR", "")
+        _forja_files = {
+            "up":"cursores_1/cima.png", "down":"cursores_1/baixo.png",
+            "left":"cursores_1/esquerda.png", "right":"cursores_1/direita.png",
+            "ok":"03_acao/ok.png", "capture":"02_funcoes/captura_de_tela.png",
+            "advance":"02_funcoes/avancar.png", "back":"02_funcoes/voltar.png",
+            "menu":"02_funcoes/menu.png", "hide":"02_funcoes/ocultar.png",
+            "show":"02_funcoes/mostrar.png", "forja":"11_forja/forja.png"
+        }
+        if _forja_root:
+            for _forja_key, _forja_rel in _forja_files.items():
+                try:
+                    with open(_forja_os.path.join(_forja_root, _forja_rel), "rb") as _forja_in:
+                        _forja_images[_forja_key] = im.Data(_forja_in.read(), "forja-" + _forja_key + ".png")
+                except (OSError, ValueError):
+                    pass
+
+        def _forja_capture():
+            import datetime
+            import uuid
+            folder = _forja_os.environ.get("FORJA_CAPTURE_DIR")
+            if not folder:
+                renpy.notify("Autorize o armazenamento para capturar a tela.")
+                return
+            try:
+                name = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8] + ".png"
+                path = _forja_os.path.join(folder, name)
+                if renpy.screenshot(path):
+                    renpy.notify("Captura salva em .Forja/Capturas de Tela")
+                else:
+                    renpy.notify("Não foi possível salvar a captura.")
+            except Exception:
+                renpy.notify("Falha ao salvar a captura.")
+
+        def _forja_read_config(scope):
+            env = "FORJA_GENERAL_PATH" if scope == "general" else "FORJA_GAME_CONFIG_PATH"
+            path = _forja_os.environ.get(env, "")
+            fallback = _forja_json.loads(_forja_os.environ.get("FORJA_GENERAL_CONFIG", "{}"))
+            try:
+                with open(path, "r", encoding="utf-8") as stream:
+                    fallback.update(_forja_json.load(stream))
+            except (OSError, ValueError, TypeError):
+                pass
+            return fallback
+
+        def _forja_save_config(scope, draft):
+            env = "FORJA_GENERAL_PATH" if scope == "general" else "FORJA_GAME_CONFIG_PATH"
+            path = _forja_os.environ.get(env, "")
+            if not path:
+                renpy.notify("Configuração indisponível nesta sessão.")
+                return
+            try:
+                temp = path + ".forja-tmp"
+                with open(temp, "w", encoding="utf-8") as stream:
+                    _forja_json.dump(dict(draft), stream, ensure_ascii=False)
+                _forja_os.replace(temp, path)
+                renpy.hide_screen("forja_runtime_settings")
+                renpy.notify("Configuração salva. Aplicada na próxima execução.")
+            except (OSError, ValueError, TypeError):
+                renpy.notify("Falha ao gravar a configuração.")
+
+screen forja_image_button(key_name, label, cmd, bw, bh, font_size):
+    if key_name in _forja_images:
+        imagebutton:
+            idle Transform(_forja_images[key_name], fit="contain", xysize=(bw, bh), alpha=0.83)
+            hover Transform(_forja_images[key_name], fit="contain", xysize=(bw, bh))
+            action cmd
+            keyboard_focus False
+            alt label
+    else:
+        textbutton label:
+            xysize (bw, bh)
+            text_size font_size
+            text_color "#D7B66D"
+            background Solid("#242424CC")
+            hover_background Solid("#51452FE8")
+            action cmd
+            keyboard_focus False
+
 screen forja_runtime_controls():
     zorder 90
     default expanded = False
     default gamepad = _forja_cfg.get("gamepad", False)
-    $ unit = max(20, int(config.screen_height * 0.038))
-    $ pad = max(6, int(unit * 0.4))
+    default slots_mode = ""
+    default capturing = False
+    $ sw = config.screen_width
+    $ sh = config.screen_height
+    $ unit = max(15, int(sh * 0.032))
+    $ bw = max(42, int(sh * 0.12))
+    $ bh = max(20, int(bw * 0.4375))
+    $ arrow = max(34, int(sh * 0.075))
+    $ margin = max(4, int(sh * 0.012))
 
-    if not expanded:
-        textbutton "F":
-            align (0.985, 0.035)
-            padding (pad, pad)
-            background Solid("#242424CC")
-            hover_background Solid("#51452FE8")
-            text_color "#D7B66D"
-            text_size unit
-            action SetScreenVariable("expanded", True)
+    if capturing:
+        timer 0.35 action [Function(_forja_capture), SetScreenVariable("capturing", False)]
     else:
-        frame:
-            align (0.985, 0.035)
-            background Solid("#202020EF")
-            padding (pad, pad)
-            vbox:
-                spacing pad
-                hbox:
-                    spacing unit
-                    text "FORJA" color "#D7B66D" size unit
-                    textbutton "−":
-                        text_size unit
-                        text_color "#D7B66D"
-                        action SetScreenVariable("expanded", False)
-                textbutton ("Ocultar gamepad" if gamepad else "Mostrar gamepad"):
-                    text_size unit
-                    text_color "#D7B66D"
-                    action [SetScreenVariable("gamepad", not gamepad), SetScreenVariable("expanded", False)]
-                text "Salvar / carregar" size unit color "#F0E8D8"
-                for slot in range(1, 6):
-                    hbox:
-                        spacing pad
-                        text (" %02d " % slot) color "#F0E8D8" size unit yalign 0.5
-                        textbutton "Salvar":
-                            text_size unit
-                            text_color "#D7B66D"
-                            text_insensitive_color "#777777"
-                            background Solid("#3A3429")
-                            action FileSave("forja-%d" % slot, slot=True, confirm=True)
-                        textbutton "Carregar":
-                            text_size unit
-                            text_color "#D7B66D"
-                            text_insensitive_color "#777777"
-                            background Solid("#3A3429")
-                            action FileLoad("forja-%d" % slot, slot=True, confirm=True)
-                textbutton "Sair do jogo":
-                    text_size unit
-                    text_color "#F0E8D8"
-                    background Solid("#594038")
-                    action Quit(confirm=True)
+        hbox:
+            align (0.5, 0.012)
+            spacing margin
+            use forja_image_button("capture", "Captura de tela", [SetScreenVariable("expanded", False), SetScreenVariable("slots_mode", ""), SetScreenVariable("capturing", True)], bw, bh, unit)
+            use forja_image_button("forja", "Forja", [SetScreenVariable("slots_mode", ""), SetScreenVariable("expanded", not expanded)], bw, bh, unit)
 
-    if gamepad:
-        frame:
-            align (0.025, 0.79)
-            background Solid("#20202099")
-            padding (pad, pad)
-            grid 3 3:
-                spacing pad
-                null
-                textbutton "↑":
-                    text_size unit
-                    action QueueEvent(["focus_up", "bar_up", "viewport_uparrow"])
-                null
-                textbutton "←":
-                    text_size unit
-                    action QueueEvent(["focus_left", "bar_left", "viewport_leftarrow"])
-                textbutton "OK":
-                    text_size unit
-                    action QueueEvent(["dismiss", "button_select"])
-                textbutton "→":
-                    text_size unit
-                    action QueueEvent(["focus_right", "bar_right", "viewport_rightarrow"])
-                null
-                textbutton "↓":
-                    text_size unit
-                    action QueueEvent(["focus_down", "bar_down", "viewport_downarrow"])
-                null
-        frame:
-            align (0.975, 0.79)
-            background Solid("#20202099")
-            padding (pad, pad)
+        if gamepad and not expanded:
+            hbox:
+                align (0.025, 0.91)
+                spacing int(arrow * 0.8)
+                grid 3 3:
+                    spacing 1
+                    null width arrow height arrow
+                    use forja_image_button("up", "↑", QueueEvent(["focus_up", "bar_up", "viewport_uparrow"]), arrow, arrow, unit)
+                    null width arrow height arrow
+                    use forja_image_button("left", "←", QueueEvent(["focus_left", "bar_left", "viewport_leftarrow"]), arrow, arrow, unit)
+                    null width arrow height arrow
+                    use forja_image_button("right", "→", QueueEvent(["focus_right", "bar_right", "viewport_rightarrow"]), arrow, arrow, unit)
+                    null width arrow height arrow
+                    use forja_image_button("down", "↓", QueueEvent(["focus_down", "bar_down", "viewport_downarrow"]), arrow, arrow, unit)
+                    null width arrow height arrow
+                vbox:
+                    yalign 0.5
+                    use forja_image_button("ok", "OK", QueueEvent(["dismiss", "button_select"]), int(arrow * 1.15), int(arrow * 1.15), unit)
             vbox:
-                spacing pad
-                textbutton "Avançar":
-                    text_size unit
-                    action QueueEvent("dismiss")
-                textbutton "Voltar":
-                    text_size unit
-                    action QueueEvent("rollback")
-                textbutton "Menu":
-                    text_size unit
-                    action QueueEvent("game_menu")
-                textbutton "Ocultar":
-                    text_size unit
-                    action SetScreenVariable("gamepad", False)
+                align (0.985, 0.87)
+                spacing margin
+                use forja_image_button("advance", "Avançar", QueueEvent("dismiss"), bw, bh, unit)
+                use forja_image_button("back", "Voltar", QueueEvent("rollback"), bw, bh, unit)
+                use forja_image_button("menu", "Menu", QueueEvent("game_menu"), bw, bh, unit)
+                use forja_image_button("hide", "Ocultar", SetScreenVariable("gamepad", False), bw, bh, unit)
+
+        if expanded:
+            frame:
+                align (1.0, 0.5)
+                xsize int(sw * 0.34)
+                ysize int(sh * 0.86)
+                background Solid("#202020F2")
+                padding (margin*2, margin*2)
+                viewport:
+                    mousewheel True
+                    draggable True
+                    vbox:
+                        spacing margin
+                        hbox:
+                            spacing unit
+                            text "FORJA" color "#D7B66D" size int(unit*1.2)
+                            textbutton "Fechar" text_size unit action [SetScreenVariable("slots_mode", ""), SetScreenVariable("expanded", False)]
+                        if slots_mode:
+                            text ("Salvar slot" if slots_mode == "save" else "Carregar slot") color "#D7B66D" size unit
+                            for slot in range(1, 6):
+                                if slots_mode == "save":
+                                    textbutton ("Slot %02d" % slot) text_size unit action FileSave("forja-%d" % slot, slot=True, confirm=True)
+                                else:
+                                    textbutton ("Slot %02d" % slot) text_size unit action FileLoad("forja-%d" % slot, slot=True, confirm=True)
+                            textbutton "Voltar" text_size unit action SetScreenVariable("slots_mode", "")
+                        else:
+                            textbutton ("Ocultar controles" if gamepad else "Mostrar controles") text_size unit action [SetScreenVariable("gamepad", not gamepad), SetScreenVariable("expanded", False)]
+                            textbutton "Salvar slot" text_size unit action SetScreenVariable("slots_mode", "save")
+                            textbutton "Carregar slot" text_size unit action SetScreenVariable("slots_mode", "load")
+                            textbutton ("Abrir configuração do jogo" if _forja_os.path.isfile(_forja_os.environ.get("FORJA_GAME_CONFIG_PATH", "")) else "Criar configuração do jogo"):
+                                text_size unit
+                                sensitive bool(_forja_os.environ.get("FORJA_GAME_CONFIG_PATH"))
+                                action [SetScreenVariable("expanded", False), Show("forja_runtime_settings", scope="game")]
+                            textbutton "Configurações gerais":
+                                text_size unit
+                                action [SetScreenVariable("expanded", False), Show("forja_runtime_settings", scope="general")]
+                            textbutton "Sair do jogo" text_size unit action Quit(confirm=True)
+
+screen forja_runtime_settings(scope):
+    modal True
+    zorder 110
+    default draft = _forja_read_config(scope)
+    $ unit = max(17, int(config.screen_height * 0.035))
+    $ margin = max(7, int(unit * 0.45))
+    frame:
+        align (0.5, 0.5)
+        xsize int(config.screen_width * 0.88)
+        ysize int(config.screen_height * 0.9)
+        background Solid("#202020FA")
+        padding (margin*2, margin*2)
+        vbox:
+            spacing margin
+            text ("Configuração do jogo" if scope == "game" else "Configurações gerais • Visual Novel") color "#D7B66D" size int(unit*1.15)
+            text "Alterações aplicadas ao abrir o jogo novamente." color "#E8E3D8" size unit
+            viewport:
+                ysize int(config.screen_height * 0.60)
+                draggable True
+                mousewheel True
+                vbox:
+                    spacing margin
+                    for title, key, values in [("Limite de FPS", "fps", [0,15,20,30,60]), ("Cache de imagens (MiB)", "cache", [0,64,128,160,256]), ("Pré-carregamento", "predict", [-1,0,2,8,16,32])]:
+                        text title size unit color "#D7B66D"
+                        hbox:
+                            spacing margin
+                            for value in values:
+                                textbutton ("Padrão" if (key == "predict" and value == -1) or (key != "predict" and value == 0) else str(value)):
+                                    text_size unit
+                                    selected draft.get(key) == value
+                                    action SetDict(draft, key, value)
+                    for title, key in [("Economizar memória", "lowMemory"), ("Reduzir transições", "reduceTransitions"), ("Mostrar controles ao iniciar", "gamepad")]:
+                        textbutton (title + (": Sim" if draft.get(key, False) else ": Não")):
+                            text_size unit
+                            action ToggleDict(draft, key, true_value=True, false_value=False)
+            hbox:
+                spacing margin*2
+                textbutton "Salvar" text_size unit action Function(_forja_save_config, scope, draft)
+                textbutton "Cancelar" text_size unit action Hide("forja_runtime_settings")
