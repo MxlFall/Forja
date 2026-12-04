@@ -82,6 +82,7 @@ public final class RenPyGames {
     public static boolean validateSaveDir(Context c,String path)throws IOException{
         File f=new File(path).getCanonicalFile(),root=ForjaFolders.root().getCanonicalFile();
         File parent=f.getParentFile();
+        if("RenPy7".equals(f.getName())&&parent!=null&&"Saves".equals(parent.getName())){f=parent;parent=f.getParentFile();}
         return f.isDirectory()&&"Saves".equals(f.getName())&&parent!=null&&parent.getParentFile()!=null&&GameData.DIR.equals(parent.getParentFile().getName())&&f.getPath().startsWith(root.getPath()+File.separator)&&new File(parent,"jogo.json").isFile();
     }
     static Prepared selfTest(Context c)throws Exception{

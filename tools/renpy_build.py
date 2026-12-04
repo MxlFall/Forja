@@ -345,6 +345,9 @@ def inject(project):
     s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>15",s)
     s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.13"',s)
     gradle.write_text(s)
+    if os.environ.get("FORJA_LEGACY_DIR"):
+        from renpy_dual import install
+        install(project,java[0],app)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
 def build():
@@ -497,6 +500,9 @@ exec "$HERE/gradlew-original" "$@"
             for name in ("console-art.zip","virtual-buttons.zip"):
                 if "assets/forja-art/"+name not in names:
                     raise RuntimeError("Original artwork missing from APK: "+name)
+        if os.environ.get("FORJA_LEGACY_DIR"):
+            required={"assets/forja7/private.mp3","assets/forja7/common.zip","assets/forja7/controls.rpy","lib/arm64-v8a/librenpython7.so","lib/armeabi-v7a/librenpython7.so"}
+            if not required.issubset(names):raise RuntimeError("Dual runtime payload missing: "+str(required-names))
         if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io

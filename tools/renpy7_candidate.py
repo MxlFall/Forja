@@ -54,6 +54,56 @@ shutil.move(str(candidates[0].parents[2]), rapt)
 for wrapper in rapt.rglob("gradlew"):
     wrapper.chmod(wrapper.stat().st_mode | 0o111)
 
+# Optional export of a patched legacy runtime for the dual-engine laboratory.
+legacy_dir = os.environ.get("FORJA_LEGACY_DIR")
+if legacy_dir:
+    from renpy_build import prepend_function, replace_once
+    payload = pathlib.Path(legacy_dir)
+    payload.mkdir(parents=True, exist_ok=True)
+    entry = sdk / "renpy.py"
+    for function, variable in (("path_to_gamedir","FORJA_GAME_DIR"),("path_to_common","FORJA_COMMON_DIR"),("path_to_saves","FORJA_SAVE_DIR")):
+        prepend_function(entry, function, 'selected = os.environ.get("%s")\nif selected and os.path.isdir(selected):\n    return selected' % variable)
+    prepend_function(entry, "main", 'folder = os.environ.get("FORJA_LOG_DIR")\nif folder:\n    with open(os.path.join(folder, "startup.txt"), "a") as out:\n        out.write("Python 2: main started\\n")')
+    loader = sdk / "renpy/loader.py"
+    replace_once(loader, "if renpy.android:\n    import android.apk", 'if renpy.android and not os.environ.get("FORJA_COMMON_DIR"):\n    import android.apk')
+    presplash = sdk / "renpy/display/presplash.py"
+    prepend_function(presplash, "sleep", 'if os.environ.get("FORJA_GAME_DIR"):\n    return')
+    with presplash.open("a", encoding="utf-8") as out:
+        out.write('''\n\ndef forja_progress(kind, done=-1, total=0):
+    folder = os.environ.get("FORJA_LOG_DIR")
+    if not folder:
+        return
+    percent = int(done * 100.0 / total) if total > 0 else -1
+    try:
+        temp = os.path.join(folder, "progress.tmp")
+        with open(temp, "w") as out:
+            out.write(str(percent) + "\\nInicializando Ren'Py 7...\\n")
+        os.rename(temp, os.path.join(folder, "progress.txt"))
+    except (IOError, OSError):
+        pass
+''')
+    prepend_function(presplash, "progress", "forja_progress(kind, done, total)")
+    location = sdk / "renpy/savelocation.py"
+    replace_once(location, 'return os.path.join(self.directory, renpy.exports.fsencode(slotname + renpy.savegame_suffix))', '''directory = self.directory
+        slotdir = os.environ.get("FORJA_SLOT_DIR")
+        if slotdir and self.directory == os.environ.get("FORJA_SAVE_DIR") and slotname.startswith("forja-"):
+            directory = slotdir
+        return os.path.join(directory, renpy.exports.fsencode(slotname + renpy.savegame_suffix))''')
+    replace_once(location, 'for fn in os.listdir(self.directory):', '''filenames = os.listdir(self.directory)
+            slotdir = os.environ.get("FORJA_SLOT_DIR")
+            if slotdir and self.directory == os.environ.get("FORJA_SAVE_DIR"):
+                filenames = [fn for fn in filenames if not fn.startswith("forja-")]
+                filenames += [fn for fn in os.listdir(slotdir) if fn.startswith("forja-")]
+            for fn in filenames:''')
+    replace_once(location, 'os.path.getmtime(os.path.join(self.directory, fn))', 'os.path.getmtime(self.filename(slotname))')
+    common = sdk / "renpy/common"
+    with zipfile.ZipFile(payload / "common.zip", "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for item in sorted(common.rglob("*")):
+            if item.is_file() and "__pycache__" not in item.parts and item.suffix not in (".pyc",".pyo"):
+                archive.write(item, item.relative_to(common).as_posix())
+    java = rapt / "prototype/renpyandroid/src/main/java"
+    shutil.copytree(java, payload / "java", dirs_exist_ok=True)
+
 # Use the actual Forja screens and PNGs in a synthetic game, not a real user's VN.
 # These compatibility changes are confined to the lab. Python 2's built-in
 # open lacks encoding=; io.open handles text consistently in both versions.
@@ -63,6 +113,8 @@ controls = controls.replace('with open(path, "r", encoding="utf-8")', 'with _for
 controls = controls.replace('with open(temp, "w", encoding="utf-8")', 'with _forja_io.open(temp, "w", encoding="utf-8")')
 controls = controls.replace('_forja_json.dump(dict(draft), stream, ensure_ascii=False)', 'stream.write(_forja_json.dumps(dict(draft), ensure_ascii=False).decode("utf-8") if isinstance(_forja_json.dumps(dict(draft), ensure_ascii=False), bytes) else _forja_json.dumps(dict(draft), ensure_ascii=False))')
 controls = controls.replace('_forja_os.replace(temp, path)', '_forja_os.rename(temp, path)')
+if legacy_dir:
+    (payload / "controls.rpy").write_text(controls, encoding="utf-8")
 # Android uses a POSIX filesystem; rename replaces a destination atomically.
 project = WORK / "Forja7Lab"
 game = project / "game"
@@ -131,6 +183,19 @@ try:
         required = {"lib/arm64-v8a/librenpython.so","lib/armeabi-v7a/librenpython.so","assets/private.mp3"}
         if not required.issubset(names):
             raise RuntimeError("Required ARM runtime or private data missing: "+str(required-names))
+        if legacy_dir:
+            with (payload / "private.mp3").open("wb") as out:
+                out.write(apk.read("assets/private.mp3"))
+            for name in names:
+                if re.fullmatch(r"lib/(arm64-v8a|armeabi-v7a|x86_64)/librenpython\.so",name):
+                    dst = payload / name
+                    dst.parent.mkdir(parents=True,exist_ok=True)
+                    dst.write_bytes(apk.read(name))
+            with tarfile.open(payload / "private.mp3", "r:*") as private:
+                main = next(x for x in private.getmembers() if x.isfile() and x.name.lstrip("./")=="main.py")
+                data = private.extractfile(main).read()
+                if b"FORJA_GAME_DIR" not in data or b"FORJA_SAVE_DIR" not in data:
+                    raise RuntimeError("Legacy bootstrap patch absent")
         report["apk_size"] = apks[0].stat().st_size
         report["native"] = {}
         for abi in ("arm64-v8a", "armeabi-v7a"):
