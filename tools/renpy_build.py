@@ -37,6 +37,13 @@ def inject(project):
     app=project/"app/src/main"
     shutil.copytree(source/"java",app/"java",dirs_exist_ok=True)
     shutil.copytree(source/"res",app/"res",dirs_exist_ok=True)
+    # RAPT reads android-presplash.png first, then jpg. Replace both stock
+    # variants after project generation, including the downloading screen.
+    from forja_splash import make_splash
+    for name in ("android-presplash", "android-downloading"):
+        for extension in (".png", ".jpg"):
+            (app/"assets"/(name+extension)).unlink(missing_ok=True)
+        make_splash(app/"assets"/(name+".png"))
     manifest=app/"AndroidManifest.xml"
     ns="http://schemas.android.com/apk/res/android"
     ET.register_namespace("android",ns)
@@ -137,6 +144,22 @@ def inject(project):
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
 '''
     replace_once(java[0],needle,needle+code)
+    # Measure native private-data preparation separately from common extraction.
+    unpack='unpackData("private", getFilesDir());'
+    if java[0].read_text().count(unpack)==1:
+        replace_once(java[0],unpack,'''long forjaPrivateStart = android.os.SystemClock.elapsedRealtime();
+        '''+unpack+'''
+        long forjaPrivateMs = android.os.SystemClock.elapsedRealtime()-forjaPrivateStart;
+        String forjaSavePath = getIntent().getStringExtra("forja_save_dir");
+        if (forjaSavePath != null) try {
+            File forjaLogs = new File(new File(forjaSavePath).getParentFile(),"logs");
+            forjaLogs.mkdirs();
+            try (java.io.FileWriter fw = new java.io.FileWriter(new File(forjaLogs,"startup.txt"),true)) {
+                fw.write("Java: private data preparation="+forjaPrivateMs+" ms\\n");
+            }
+        } catch (java.io.IOException ignored) {}''')
+    else:
+        print("Private-data timing anchor unavailable",flush=True)
     # Install the versioned engine common tree once, after unpackData.
     # Never use the original game's directory as an extraction destination.
     helper=r'''
@@ -222,8 +245,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>7",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.5"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>8",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.6"',s)
     gradle.write_text(s)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text("Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
@@ -259,6 +282,10 @@ def build():
     # the stock mobile game's APK resource index, which failed to load common.
     loader=sdk/"renpy/loader.py"
     prepend_function(loader,"find_apks",'if os.environ.get("FORJA_COMMON_DIR"):\n    return')
+    # Never artificially extend the splash for a Forja launch; actual
+    # initialization and error handling remain untouched.
+    presplash=sdk/"renpy/display/presplash.py"
+    prepend_function(presplash,"sleep",'if __import__("os").environ.get("FORJA_GAME_DIR"):\n    return')
     # Official SDK Python entrypoint, patched before its normal distribution step.
     entry=sdk/"renpy.py"
     prepend_function(entry, "path_to_gamedir", 'selected = os.environ.get("FORJA_GAME_DIR")\nif selected and os.path.isdir(selected):\n    return selected')
@@ -306,8 +333,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.5"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.5",numeric_version=7,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.6"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.6",numeric_version=8,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))
@@ -324,6 +351,9 @@ exec "$HERE/gradlew-original" "$@"
         names=set(z.namelist())
         if "lib/arm64-v8a/librenpython.so" not in names: raise RuntimeError("Native Ren'Py runtime missing")
         if "assets/private.mp3" not in names: raise RuntimeError("Ren'Py Python runtime missing")
+        for splash in ("android-presplash","android-downloading"):
+            if "assets/"+splash+".png" not in names or "assets/"+splash+".jpg" in names:
+                raise RuntimeError("Custom Forja splash missing or duplicated")
         if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io

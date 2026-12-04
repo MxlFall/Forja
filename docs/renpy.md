@@ -16,3 +16,6 @@ O diagnóstico real mostrou `Module _errorhandling could not be loaded`. O build
 
 ## v0.2.5 — controles e desempenho
 Controles flutuantes em screen Ren'Py, minimizáveis, 5 slots por jogo na página `forja`, com ações nativas FileSave/FileLoad e Quit. Em telas que suprimem overlays, os controles podem ficar ocultos. Perfil leve opcional (30 FPS, menos transições, menor cache); equilibrado é padrão. O perfil é selecionado em Visual Novel > engrenagem. Configurações gerais não contêm opções de emuladores. A árvore common já extraída é reutilizada; instala-se somente o novo script. Registra duração da preparação common em startup.txt. Ícone adaptativo com desenho existente e fundo creme. Testes em dispositivo necessários; nenhuma melhora de FPS/tempo foi medida ainda.
+
+## v0.2.6 — inicialização Forja
+Substitui android-presplash e android-downloading pela tela Forja gerada a partir do ícone existente. Elimina a espera mínima de presplash somente nas sessões Forja; não ignora o carregamento real de scripts. Mede preparação privada do motor quando o ponto de instrumentação estiver disponível. Continua reutilizando common e executando jogos sem cópia. O tempo real no aparelho precisa ser medido.
