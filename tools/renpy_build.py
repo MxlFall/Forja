@@ -97,7 +97,14 @@ def inject(project):
             if (sourceUri == null) {
                 allowedGame = game.getPath().startsWith(root.getPath()+File.separator);
             } else {
-                allowedGame = game.equals(com.mxlfall.forja.RenPyGames.resolveExternalGame(this,sourceUri));
+                // The runtime is a separate Gradle library; resolve the app helper at runtime.
+                try {
+                    Class<?> helper = Class.forName("com.mxlfall.forja.RenPyGames");
+                    java.lang.reflect.Method resolve = helper.getMethod("resolveExternalGame", android.content.Context.class, String.class);
+                    allowedGame = game.equals(resolve.invoke(null, this, sourceUri));
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException("Cannot resolve original game folder", e);
+                }
             }
             if (!allowedGame || !save.getPath().startsWith(root.getPath()+File.separator) || !game.isDirectory() || !save.isDirectory())
                 throw new IllegalStateException("Invalid Forja game path");
