@@ -371,6 +371,9 @@ def inject(project):
     if os.environ.get("FORJA_LEGACY_DIR"):
         from renpy_dual import install
         install(project,java[0],app)
+    if os.environ.get("FORJA_RGSS_LAB_DIR"):
+        from rpgm_integrated_lab import install as install_rgss_lab
+        install_rgss_lab(project,app)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text(("Ren'Py 7.8.7 official runtime: https://www.renpy.org/dl/7.8.7/ ; corresponding source tag 7.8.7.25031702.\n" if os.environ.get("FORJA_LEGACY_DIR") else "") + "Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
 def build():
@@ -479,7 +482,7 @@ exec "$HERE/gradlew-original" "$@"
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
     (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.3.0-alpha6"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.3.0-alpha6",numeric_version=25,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"android.json").write_text(json.dumps(dict(package=("com.mxlfall.forja.lab" if os.environ.get("FORJA_RGSS_LAB_DIR") else "com.mxlfall.forja"),name="Forja",icon_name="Forja",version="0.3.0-alpha6",numeric_version=25,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))

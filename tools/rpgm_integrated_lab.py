@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Stage and inject a multi-ABI RGSS test payload into the Ren'Py APK.
+Never used by the permanent-signing workflow. No arbitrary game launch.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+ABIS=("arm64-v8a","armeabi-v7a","x86_64")
+
+def stage(upstream, apk, output, abi):
+    if abi not in ABIS:raise RuntimeError("Unexpected ABI: "+abi)
+    upstream=pathlib.Path(upstream)
+    output=pathlib.Path(output)
+    output.mkdir(parents=True,exist_ok=False)
+    java=upstream/"app/src/main/java"
+    shutil.copytree(java/"com/forja/rgss/sdl",output/"java/com/forja/rgss/sdl")
+    dest=output/"java/com/hatkid/mkxpz"
+    dest.mkdir(parents=True)
+    shutil.copy2(ROOT/"runtime/rpgm/ForjaIntegratedLabActivity.java",dest/"MainActivity.java")
+    for name in ("ForjaSmokeActivity.java","ForjaRpgControls.java"):
+        shutil.copy2(java/"com/hatkid/mkxpz"/name,dest/name)
+    shutil.copytree(upstream/"app/src/main/assets/forja-smoke",output/"assets/forja-smoke")
+    shutil.copytree(upstream/"app/src/main/assets/forja-rpg-buttons",output/"assets/forja-rpg-buttons")
+    shutil.copy2(upstream/"LICENSE",output/"LICENSE.mkxp-z")
+    # Record the exact dependency revisions resolved by the upstream build.
+    import subprocess
+    source_info={"upstream":subprocess.check_output(["git","-C",str(upstream),"rev-parse","HEAD"],text=True).strip(),"dependencies":{}}
+    jni=upstream/"app/jni"
+    for child in sorted(jni.iterdir()):
+        if (child/".git").exists():
+            source_info["dependencies"][child.name]=subprocess.check_output(["git","-C",str(child),"rev-parse","HEAD"],text=True).strip()
+    source_info["declared"]=json.loads((upstream/"deps.json").read_text())
+    metadata=output/"metadata";metadata.mkdir()
+    (metadata/(abi+".json")).write_text(json.dumps(source_info,indent=2))
+    with zipfile.ZipFile(apk) as z:
+        names=[n for n in z.namelist() if re.fullmatch(r"lib/"+re.escape(abi)+r"/lib[\w.-]+\.so",n)]
+        if not {"lib/"+abi+"/"+name for name in ("libmkxp-z.so","libSDL2.so","libruby.so","libSDL2_image.so","libSDL2_ttf.so","libSDL2_sound.so","libopenal.so")}.issubset(names):
+            raise RuntimeError("Missing native RGSS payload")
+        for name in names:
+            target=output/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(z.read(name))
+    print("Staged isolated RGSS test payload for "+abi,flush=True)
+
+def merge(inputs,output):
+    """Merge only byte-identical shared files, never overwrite a conflicting binary."""
+    inputs=pathlib.Path(inputs)
+    output=pathlib.Path(output)
+    output.mkdir(parents=True,exist_ok=False)
+    for abi in ABIS:
+        source=inputs/("rgss-payload-"+abi)
+        if not (source/"lib"/abi/"libmkxp-z.so").is_file():
+            raise RuntimeError("Missing matrix payload for "+abi)
+        for item in sorted(source.rglob("*")):
+            if not item.is_file():continue
+            target=output/item.relative_to(source)
+            target.parent.mkdir(parents=True,exist_ok=True)
+            if target.exists():
+                if item.read_bytes()!=target.read_bytes():raise RuntimeError("Matrix shared file mismatch: "+str(target))
+            else:shutil.copy2(item,target)
+    print("Merged all three ABIs",flush=True)
+
+def install(project, app):
+    payload=pathlib.Path(os.environ["FORJA_RGSS_LAB_DIR"])
+    # Fail rather than overwrite any engine library, Java class or asset.
+    for src in (payload/"java").rglob("*.java"):
+        dest=app/"java"/src.relative_to(payload/"java")
+        if dest.exists():raise RuntimeError("Java collision: "+str(dest))
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(src,dest)
+    for src in (payload/"lib").glob("*/*.so"):
+        rel=src.relative_to(payload/"lib")
+        for root in project.rglob("jniLibs"):
+            if (root/rel).exists():raise RuntimeError("Native library collision: "+str(rel))
+        dest=app/"jniLibs"/rel
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(src,dest)
+    assets=app/"assets"
+    if (assets/"forja-smoke").exists():raise RuntimeError("Asset collision")
+    shutil.copytree(payload/"assets/forja-smoke",assets/"forja-smoke")
+    shutil.copytree(payload/"assets/forja-rpg-buttons",assets/"forja-rpg-buttons")
+    shutil.copy2(payload/"LICENSE.mkxp-z",assets/"LICENSE.mkxp-z")
+    manifest=app/"AndroidManifest.xml"
+    tree=ET.parse(manifest)
+    ns="{http://schemas.android.com/apk/res/android}"
+    application=tree.getroot().find("application")
+    ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.MainActivity",ns+"exported":"false",
+        ns+"process":":rgss",ns+"screenOrientation":"sensorLandscape",ns+"launchMode":"singleTask",
+        ns+"configChanges":"orientation|screenSize|keyboardHidden|keyboard|uiMode|screenLayout|smallestScreenSize",
+        ns+"theme":"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"})
+    # Only this lab activity is exported, and it accepts fixture numbers only.
+    ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaSmokeActivity",ns+"exported":"true"})
+    tree.write(manifest,encoding="utf-8",xml_declaration=True)
+    gradle=project/"app/build.gradle"
+    with gradle.open("a",encoding="utf-8") as out:
+        out.write("\nandroid { buildTypes { release { debuggable true } } }\n")
+
+def verify(apk,payload):
+    payload=pathlib.Path(payload)
+    with zipfile.ZipFile(apk) as z:
+        names=set(z.namelist())
+        required={"lib/"+abi+"/"+name for abi in ABIS for name in ("librenpython.so","librenpython7.so","libmkxp-z.so")}
+        required.update({"assets/forja-common.zip","assets/forja7/private.mp3","assets/forja-smoke/rgss1/Data/Scripts.rxdata","assets/forja-rpg-buttons/forja-oval.png","assets/forja-oval.png"})
+        if not required.issubset(names):raise RuntimeError("Missing VN or RGSS test assets: "+str(required-names))
+        libs={}
+        for src in (payload/"lib").glob("*/*.so"):
+            name="lib/"+src.relative_to(payload/"lib").as_posix()
+            if name not in names:raise RuntimeError("Missing RGSS library: "+name)
+            # Android Gradle may strip symbols; require a nonempty ELF.
+            content=z.read(name)
+            if not content.startswith(b"\x7fELF"):raise RuntimeError("Not ELF: "+name)
+            libs[name]=hashlib.sha256(content).hexdigest()
+        if z.read("assets/forja-rpg-buttons/forja-oval.png")!=z.read("assets/forja-oval.png") or z.read("assets/forja-oval.png")!=(ROOT/"forja-oval.png").read_bytes():
+            raise RuntimeError("Forja original oval PNG differs between engines")
+        report={"status":"combined APK packaged, not device-tested","rgss_abis":list(ABIS),"libraries":libs,"release":False,
+                "dependency_revisions":{abi:json.loads((payload/"metadata"/(abi+".json")).read_text()) for abi in ABIS}}
+        pathlib.Path("rpgm-combined-report.json").write_text(json.dumps(report,indent=2))
+        print(json.dumps(report,indent=2))
+
+if __name__=="__main__":
+    if sys.argv[1]=="stage":stage(*sys.argv[2:])
+    elif sys.argv[1]=="verify":verify(*sys.argv[2:])
+    elif sys.argv[1]=="merge":merge(*sys.argv[2:])
+    else:raise RuntimeError("Unknown command")

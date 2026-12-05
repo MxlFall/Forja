@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 APK="$1"
-PKG=com.hatkid.mkxpz.debug
+PKG="${2:-com.hatkid.mkxpz.debug}"
 mkdir -p rpgm-smoke-report
 adb install -r "$APK"
 failed=0
