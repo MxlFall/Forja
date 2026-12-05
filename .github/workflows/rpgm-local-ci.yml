@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: ["arm64-v8a","armeabi-v7a","x86_64"]
+        abi: ${{ fromJSON(contains(github.event.head_commit.message || '', '[x86-retest]') && '["x86_64"]' || '["arm64-v8a","armeabi-v7a","x86_64"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -140,9 +140,42 @@ jobs:
         run: |
           test -s "$RUNNER_TEMP/forja-combined-test.apk"
           rm -rf -- "$RUNNER_TEMP/forja-renpy-850" "$RUNNER_TEMP/forja-renpy7-build" "$RUNNER_TEMP/forja-legacy-payload" "$RUNNER_TEMP/forja-rgss-lab" "$RUNNER_TEMP/rgss-matrix"
-          rm -f -- "$RUNNER_TEMP/lab-aligned.apk"
+          rm -f -- "$RUNNER_TEMP/lab-aligned.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          # Only on a disposable GitHub-hosted runner, after the verified APK
+          # has been produced: the native compiler is no longer needed.
+          test "$RUNNER_OS" = Linux
+          test -n "$GITHUB_ACTIONS"
+          test -n "$ANDROID_HOME"
+          test "$(realpath "$ANDROID_HOME")" = /usr/local/lib/android/sdk
+          if test -d "$ANDROID_HOME/ndk/25.2.9519653"; then
+            du -sh "$ANDROID_HOME/ndk/25.2.9519653"
+            rm -rf -- "$ANDROID_HOME/ndk/25.2.9519653"
+          fi
+          test -s "$RUNNER_TEMP/forja-combined-test.apk"
           df -h "$HOME"
           echo "APK de laboratório preservado, sem upload."
+      - name: Preparar imagem Android e conferir espaço real
+        if: matrix.abi == 'x86_64'
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'build-tools;37.0.0' platform-tools 'platforms;android-30' emulator 'system-images;android-30;default;x86_64'
+          mkdir -p "$HOME/.android/avd"
+          # The image is already installed. Require 9 GiB free, above the
+          # 7372.80 MB userdata requirement seen in the failed run.
+          available=$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')
+          if (( available < 9*1024*1024 )); then
+            # These are rebuildable compiler caches on this runner only;
+            # there are no more Gradle steps after signing.
+            test "$HOME" = /home/runner
+            rm -rf -- "$HOME/.gradle/caches" "$HOME/.gradle/wrapper/dists"
+            available=$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')
+          fi
+          df -h "$HOME/.android/avd"
+          echo "Espaço após instalar imagem: ${available} KiB"
+          if (( available < 9*1024*1024 )); then
+            echo "::error::Espaço insuficiente para AVD antes da inicialização: ${available} KiB; mínimo de segurança 9437184 KiB."
+            exit 1
+          fi
       - name: Permitir KVM
         if: matrix.abi == 'x86_64'
         run: |
