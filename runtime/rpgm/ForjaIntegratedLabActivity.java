@@ -1,0 +1,42 @@
+package com.hatkid.mkxpz;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.content.Intent;
+import android.util.Log;
+import android.widget.RelativeLayout;
+import com.forja.rgss.sdl.SDLActivity;
+import java.io.File;
+import java.util.Locale;
+
+/** Minimal isolated bridge for synthetic fixtures in a disposable APK.
+ * Real-game support and Android-specific Ruby extensions are not enabled. */
+public final class MainActivity extends SDLActivity {
+    public static final String EXTRA_GAME_PATH="mkxpz.game_path", EXTRA_GAME_TITLE="mkxpz.game_title",
+        EXTRA_GAME_ID="mkxpz.game_id", EXTRA_RGSS="mkxpz.rgss", EXTRA_SCRIPTS="mkxpz.scripts";
+    private static String GAME_PATH;
+    @Override protected void onCreate(Bundle state){
+        try{
+            Intent i=getIntent();
+            int rgss=i.getIntExtra(EXTRA_RGSS,0);
+            if(rgss<1||rgss>3)throw new IllegalArgumentException("Invalid fixture generation");
+            File expected=new File(getFilesDir(),"forja-smoke/rgss"+rgss).getCanonicalFile();
+            File actual=new File(i.getStringExtra(EXTRA_GAME_PATH)).getCanonicalFile();
+            if(!expected.equals(actual)||!actual.isDirectory())throw new IllegalArgumentException("Not a synthetic fixture");
+            GAME_PATH=actual.getAbsolutePath();
+        }catch(Exception e){Log.e("ForjaRGSS","Invalid test launch",e);finish();return;}
+        super.onCreate(state);
+        if(mLayout!=null)new ForjaRpgControls(this,(RelativeLayout)mLayout);
+    }
+    @Override protected String[] getLibraries(){
+        return new String[]{"SDL2","SDL2_image","SDL2_ttf","SDL2_sound","openal","ruby","mkxp-z"};
+    }
+    public static native void nativeRequestQuit();
+    private static String getSystemLanguage(){return Locale.getDefault().toString();}
+    public static String getUserName(){return "Forja";}
+    public static byte[] bridge(String command,byte[] arg){return new byte[0];}
+    public static boolean hasVibrator(){return false;}
+    public static void vibrate(int ms){}
+    public static void vibrateStop(){}
+    public static boolean inMultiWindow(Activity a){return a.isInMultiWindowMode();}
+}

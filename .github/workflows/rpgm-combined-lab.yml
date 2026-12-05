@@ -1,0 +1,101 @@
+name: Forja alpha6 - laboratório APK combinado
+on:
+  workflow_dispatch:
+  push:
+    branches: [rpgm-alpha6-lab]
+permissions:
+  contents: read
+jobs:
+  combined:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: BookerRues9/mkxp-z-android-reworked
+          ref: 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
+          path: upstream-mkxp
+          persist-credentials: false
+      - name: Versões do candidato
+        working-directory: upstream-mkxp
+        run: python3 tools/deps.py ci-env >> "$GITHUB_ENV"
+      - name: Dependências do compilador
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config bison xxd wget git unzip python3
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.1'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools ndk;25.2.9519653 build-tools;36.0.0"
+          log-accepted-android-sdk-licenses: false
+      - name: Configurar NDK e SDK
+        run: |
+          NDK="$ANDROID_HOME/ndk/25.2.9519653"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ARCH=linux-x86_64" >> "$GITHUB_ENV"
+          echo "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+          PLATFORM=$(sdkmanager --list 2>/dev/null | grep -o "platforms;${ANDROID_PLATFORM}[^ |]*" | sort -uV | tail -1)
+          test -n "$PLATFORM"
+          sdkmanager --install "$PLATFORM"
+      - name: Testar roteamento de saves no Ruby
+        run: ruby tests/rpgm_saves_test.rb
+      - name: Compilar dependências x86_64
+        working-directory: upstream-mkxp/app/jni
+        run: |
+          bash get_deps.sh
+          make ABI=x86_64
+          (cd mkxp-z && sh make_xxd.sh)
+      - name: Preparar namespace SDL e jogos de teste
+        run: |
+          ruby tests/rpgm_fixture.rb "$RUNNER_TEMP/forja-rgss-fixtures"
+          python3 tools/rpgm_prepare.py upstream-mkxp x86_64
+          python3 tools/rpgm_smoke_prepare.py upstream-mkxp "$RUNNER_TEMP/forja-rgss-fixtures"
+      - name: Compilar APK descartável para emulador
+        working-directory: upstream-mkxp
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PmkxpAbis=x86_64 --no-daemon --stacktrace
+          APK=$(find app/build/outputs/apk/debug -name '*x86_64*.apk' -print -quit)
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/rpgm-smoke.apk"
+          unzip -p "$APK" lib/x86_64/libSDL2.so > "$RUNNER_TEMP/rpgm-sdl.so"
+          llvm-readelf -Ws "$RUNNER_TEMP/rpgm-sdl.so" > "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
+          grep -q Java_com_forja_rgss_sdl_SDLActivity "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
+          ! grep -q Java_org_libsdl_app_ "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
+      - name: Preparar payload RGSS isolado
+        run: |
+          python3 tools/rpgm_integrated_lab.py stage upstream-mkxp "$RUNNER_TEMP/rpgm-smoke.apk" "$RUNNER_TEMP/forja-rgss-lab"
+          rm -rf upstream-mkxp
+          echo "FORJA_RGSS_LAB_DIR=$RUNNER_TEMP/forja-rgss-lab" >> "$GITHUB_ENV"
+          echo "FORJA_LEGACY_DIR=$RUNNER_TEMP/forja-legacy-payload" >> "$GITHUB_ENV"
+      - name: Preparar SDKs RenPy
+        run: |
+          sdkmanager --install "platforms;android-34" "platforms;android-35" "platforms;android-36" "build-tools;34.0.0" "build-tools;35.0.0"
+          python3 -m pip install --user Pillow
+          python3 tools/renpy7_candidate.py
+      - name: Compilar APK descartável com os três motores
+        run: python3 tools/renpy_build.py
+      - name: Verificar composição e identidade do APK
+        run: |
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 tools/rpgm_integrated_lab.py verify "$APK" "$FORJA_RGSS_LAB_DIR"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > rpgm-combined-badging.txt
+          grep -q "package: name='com.mxlfall.forja.lab'" rpgm-combined-badging.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Forja-alpha6-combined-report
+          path: |
+            rpgm-combined-report.json
+            rpgm-combined-badging.txt
+            rpgm-isolation.json
+            renpy8-lint.txt
+            renpy7-build-report.json
+          if-no-files-found: warn
