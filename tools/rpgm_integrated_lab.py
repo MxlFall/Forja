@@ -13,7 +13,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-ABIS=("arm64-v8a","armeabi-v7a","x86_64")
+SUPPORTED_ABIS=("arm64-v8a","armeabi-v7a","x86_64")
+ABIS=tuple(os.environ.get("FORJA_RGSS_LAB_ABIS",",".join(SUPPORTED_ABIS)).split(","))
+if not ABIS or not set(ABIS).issubset(SUPPORTED_ABIS) or "x86_64" not in ABIS:raise RuntimeError("Invalid laboratory ABI set")
 
 def stage(upstream, apk, output, abi):
     if abi not in ABIS:raise RuntimeError("Unexpected ABI: "+abi)
@@ -67,7 +69,7 @@ def merge(inputs,output):
             if target.exists():
                 if item.read_bytes()!=target.read_bytes():raise RuntimeError("Matrix shared file mismatch: "+str(target))
             else:shutil.copy2(item,target)
-    print("Merged all three ABIs",flush=True)
+    print("Merged selected ABIs: "+", ".join(ABIS),flush=True)
 
 def install(project, app):
     payload=pathlib.Path(os.environ["FORJA_RGSS_LAB_DIR"])

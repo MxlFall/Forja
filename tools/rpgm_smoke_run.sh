@@ -7,13 +7,18 @@ mkdir -p rpgm-smoke-report
 adb install -r "$APK"
 if [ "$DIRECT" = 1 ]; then adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
 failed=0
+# Read the real application namespace observation; never infer success from OpenGL logs.
+observe(){
+  adb exec-out run-as "$PKG" cat files/forja-direct-observation.json 2>/dev/null > "rpgm-smoke-report/rgss$rgss-observation.json" || return 1
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get("rgss")==int(sys.argv[2]) and d.get(sys.argv[3]) is True else 1)' "rpgm-smoke-report/rgss$rgss-observation.json" "$rgss" "$1"
+}
 for rgss in 1 2 3; do
   adb shell am force-stop "$PKG"
   adb logcat -c
   dir="files/forja-smoke/rgss$rgss"
   savedir="files/forja-smoke/saves-rgss$rgss"
   if [ "$DIRECT" = 1 ]; then
-    adb shell run-as "$PKG" rm -f files/forja-direct-test.json
+    adb shell run-as "$PKG" rm -f files/forja-direct-test.json files/forja-direct-observation.json
     adb shell am start -W -n "$PKG/com.hatkid.mkxpz.ForjaDirectSmokeActivity" --ei rgss "$rgss"
     for attempt in $(seq 1 30); do
       if adb shell run-as "$PKG" cat files/forja-direct-test.json > "rpgm-smoke-report/rgss$rgss-paths.json" 2>/dev/null; then break; fi
@@ -28,14 +33,19 @@ for rgss in 1 2 3; do
   fi
   started=0
   for attempt in $(seq 1 45); do
-    if adb shell "run-as $PKG cat '$dir/forja-smoke-started.txt'" 2>/dev/null | grep -q 'graphics initialized'; then
+    if { [ "$DIRECT" = 1 ] && observe graphics; } || { [ "$DIRECT" = 0 ] && adb shell "run-as $PKG cat '$dir/forja-smoke-started.txt'" 2>/dev/null | grep -q 'graphics initialized'; }; then
       started=1; break
     fi
     sleep 2
   done
   saved=0
   case "$rgss" in 1) ext=rxdata;; 2) ext=rvdata;; 3) ext=rvdata2;; esac
-  if adb shell "run-as $PKG cat '$dir/forja-smoke-saves.txt'" 2>/dev/null | grep -q "save routing confirmed" && adb shell "run-as $PKG test -f '$savedir/Save01.$ext'" && ! adb shell "run-as $PKG test -f '$dir/Save01.$ext'"; then saved=1; fi
+  if [ "$DIRECT" = 1 ]; then
+    for attempt in $(seq 1 10); do
+      if observe saves; then saved=1;break;fi
+      sleep 1
+    done
+  elif adb shell "run-as $PKG cat '$dir/forja-smoke-saves.txt'" 2>/dev/null | grep -q "save routing confirmed" && adb shell "run-as $PKG test -f '$savedir/Save01.$ext'" && ! adb shell "run-as $PKG test -f '$dir/Save01.$ext'"; then saved=1; fi
   input=0
   menu=0
   capture=0
@@ -58,13 +68,19 @@ for rgss in 1 2 3; do
     fi
     if python3 tools/rpgm_touch.py "Forja OK" "rpgm-smoke-report/rgss$rgss-ok.xml"; then
       for attempt in $(seq 1 8); do
-        if adb shell "run-as $PKG cat '$dir/forja-smoke-input.txt'" 2>/dev/null | grep -q 'input received'; then input=1;break;fi
+        if { [ "$DIRECT" = 1 ] && observe touch; } || { [ "$DIRECT" = 0 ] && adb shell "run-as $PKG cat '$dir/forja-smoke-input.txt'" 2>/dev/null | grep -q 'input received'; }; then input=1;break;fi
         sleep 1
       done
     fi
   fi
+  if [ "$DIRECT" = 1 ]; then
+    observe graphics || true
+    cat "rpgm-smoke-report/rgss$rgss-observation.json" || true
+    adb shell "ls -la '$dir' '$savedir'" > "rpgm-smoke-report/rgss$rgss-shell-files.txt" 2>&1 || true
+  fi
+  adb exec-out screencap -p > "rpgm-smoke-report/rgss$rgss-final.png" || true
   adb logcat -d -v threadtime > "rpgm-smoke-report/rgss$rgss-logcat.txt"
-  if [ "$started" != 1 ]; then
+  if [ "$started" != 1 ] || [ "$saved" != 1 ] || [ "$input" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then
     echo "::group::RGSS$rgss startup diagnostics"
     grep -E 'ForjaRGSS|ForjaDirectSmoke|mkxp +:|SDL +:|AndroidRuntime|FATAL EXCEPTION|Fatal signal|mkxp-z|Unable to open|UnsatisfiedLinkError|dlopen' "rpgm-smoke-report/rgss$rgss-logcat.txt" | tail -n 100 || true
     echo "::endgroup::"

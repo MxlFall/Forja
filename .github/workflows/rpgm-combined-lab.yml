@@ -1,10 +1,17 @@
-name: Forja beta1 - laboratorio combinado ARM e x86
+name: Forja beta1 - laboratorio combinado (x86 primeiro)
 on:
   workflow_dispatch:
+    inputs:
+      all_abis:
+        description: "Validar ARM32 e ARM64 após aprovação do x86"
+        type: boolean
+        default: false
   push:
     branches: [rpgm-beta1-lab]
 permissions:
   contents: read
+env:
+  FORJA_RGSS_LAB_ABIS: ${{ inputs.all_abis && 'arm64-v8a,armeabi-v7a,x86_64' || 'x86_64' }}
 jobs:
   native:
     runs-on: ubuntu-24.04
@@ -12,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: [arm64-v8a, armeabi-v7a, x86_64]
+        abi: ${{ fromJSON(inputs.all_abis && '["arm64-v8a","armeabi-v7a","x86_64"]' || '["x86_64"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -99,7 +106,7 @@ jobs:
         with:
           packages: "platform-tools platforms;android-34 platforms;android-35 platforms;android-36 build-tools;34.0.0 build-tools;35.0.0 build-tools;36.0.0"
           log-accepted-android-sdk-licenses: false
-      - name: Combinar as três ABIs e preparar RenPy
+      - name: Combinar ABIs selecionadas e preparar RenPy
         run: |
           python3 tools/rpgm_integrated_lab.py merge "$RUNNER_TEMP/rgss-matrix" "$RUNNER_TEMP/forja-rgss-lab"
           echo "FORJA_RGSS_LAB_DIR=$RUNNER_TEMP/forja-rgss-lab" >> "$GITHUB_ENV"

@@ -19,11 +19,19 @@ public final class MainActivity extends SDLActivity {
     private File captureFolder;
     private boolean fixture=true;
     private int generation;
+    private File fixtureSaves;
+    private android.os.Handler probeHandler;
+    private String lastProbe="";
     File captureFolder(){return captureFolder;}
     boolean isFixture(){return fixture;}
     int generation(){return generation;}
     @Override protected void onCreate(Bundle state){
         try{
+            boolean rgssAvailable=false;
+            for(String abi:android.os.Build.SUPPORTED_ABIS){
+                if(new File(getApplicationInfo().nativeLibraryDir,"libmkxp-z.so").isFile()){rgssAvailable=true;break;}
+            }
+            if(!rgssAvailable)throw new IllegalStateException("Este APK de laboratório não contém RGSS para esta arquitetura.");
             Intent i=getIntent();
             if(i.hasExtra("forja_rgss_uri")){
                 org.json.JSONObject prepared=com.mxlfall.forja.RpgLabLaunch.prepare(this,i);
@@ -32,6 +40,7 @@ public final class MainActivity extends SDLActivity {
                 captureFolder=new File(prepared.getString("captures"));
                 fixture=prepared.getBoolean("fixture");
                 generation=prepared.getInt("rgss");
+                if(fixture)fixtureSaves=new File(prepared.getString("saves"));
             }else{
             int rgss=i.getIntExtra(EXTRA_RGSS,0);
             if(rgss<1||rgss>3)throw new IllegalArgumentException("Invalid fixture generation");
@@ -45,7 +54,48 @@ public final class MainActivity extends SDLActivity {
         }catch(Exception e){Log.e("ForjaRGSS","Invalid test launch",e);finish();return;}
         super.onCreate(state);
         if(mLayout!=null)new ForjaRpgControls(this,(RelativeLayout)mLayout);
+        if(fixtureSaves!=null){
+            probeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+            probeHandler.post(probe);
+        }
     }
+    // Only external synthetic fixtures use this probe. Read files from the
+    // real app's storage namespace, not adb run-as's potentially different
+    // FUSE mount. Publish observations into private cache for the test harness.
+    private String readMarker(String name){
+        File file=new File(GAME_PATH,name);
+        if(!file.isFile())return "";
+        try(java.io.FileInputStream in=new java.io.FileInputStream(file)){
+            byte[] bytes=new byte[4096];int n=in.read(bytes);
+            return n>0?new String(bytes,0,n,java.nio.charset.StandardCharsets.UTF_8):"";
+        }catch(java.io.IOException e){return "READ ERROR: "+e.getMessage();}
+    }
+    private final Runnable probe=new Runnable(){
+        @Override public void run(){
+            if(probeHandler==null||isFinishing())return;
+            try{
+                String ext=generation==1?"rxdata":generation==2?"rvdata":"rvdata2";
+                File target=new File(fixtureSaves,"Save01."+ext), original=new File(GAME_PATH,"Save01."+ext);
+                String graphics=readMarker("forja-smoke-started.txt"), saves=readMarker("forja-smoke-saves.txt"),
+                    input=readMarker("forja-smoke-input.txt"), error=readMarker("forja-smoke-error.txt");
+                org.json.JSONObject state=new org.json.JSONObject()
+                    .put("rgss",generation).put("graphics",graphics.contains("graphics initialized"))
+                    .put("touch",input.contains("input received"))
+                    .put("saves",saves.contains("save routing confirmed")&&target.isFile()&&target.length()>0&&!original.exists())
+                    .put("saveMarker",saves).put("destinationExists",target.isFile()).put("destinationBytes",target.length())
+                    .put("originalExists",original.exists()).put("error",error);
+                String value=state.toString();
+                if(!lastProbe.equals(value)){
+                    android.util.AtomicFile out=new android.util.AtomicFile(new File(getFilesDir(),"forja-direct-observation.json"));
+                    java.io.FileOutputStream stream=out.startWrite();
+                    try{stream.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));out.finishWrite(stream);}
+                    catch(java.io.IOException e){out.failWrite(stream);throw e;}
+                    lastProbe=value;Log.i("ForjaRGSS","Fixture observation: "+value);
+                }
+            }catch(Exception e){Log.e("ForjaRGSS","Fixture probe failed",e);}
+            if(probeHandler!=null)probeHandler.postDelayed(this,350);
+        }
+    };
     // The pinned mkxp-z SDL fork deliberately leaves onStart() idle.
     // Its upstream MainActivity calls resumeNativeThread() in onStart()
     // on API 24+, whereas SDLActivity.onResume() handles pre-24 devices.
@@ -58,6 +108,7 @@ public final class MainActivity extends SDLActivity {
         }
     }
     @Override protected void onDestroy(){
+        if(probeHandler!=null){probeHandler.removeCallbacks(probe);probeHandler=null;}
         super.onDestroy();
         // This activity lives exclusively in :rgss. Ruby cannot reliably
         // reinitialize in the same process after a game has exited.
