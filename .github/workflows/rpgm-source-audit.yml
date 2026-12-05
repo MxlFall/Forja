@@ -1,0 +1,36 @@
+name: Forja beta1 - auditoria de fontes RGSS
+on:
+  workflow_dispatch:
+  push:
+    branches: [rpgm-beta1-lab]
+    paths:
+      - 'tools/rpgm_source_audit.py'
+      - 'tools/rpgm-source-lock.json'
+      - '.github/workflows/rpgm-source-audit.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: BookerRues9/mkxp-z-android-reworked
+          ref: 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
+          path: upstream-mkxp
+          persist-credentials: false
+      - name: Validar script e baixar fontes
+        run: |
+          python3 -m py_compile tools/rpgm_source_audit.py
+          bash upstream-mkxp/app/jni/get_deps.sh
+      - name: Verificar revisões e listar avisos de licença
+        run: |
+          set -o pipefail
+          python3 tools/rpgm_source_audit.py audit upstream-mkxp | tee "$RUNNER_TEMP/rgss-source-audit.txt"
+          {
+            echo '## Inventário preliminar RGSS — não autoriza distribuição'
+            echo 'Verificação dos commits usados no teste aprovado 47489622730.'
+            echo 'Relatório integral nos logs desta etapa. Sem APK ou upload de artefatos.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -14,6 +14,7 @@ env:
   FORJA_RGSS_LAB_ABIS: ${{ (inputs.all_abis || contains(github.event.head_commit.message || '', '[all-abis]')) && 'arm64-v8a,armeabi-v7a,x86_64' || 'x86_64' }}
 jobs:
   native:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message || '', '[audit-only]')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -57,10 +58,14 @@ jobs:
           sdkmanager --install "$PLATFORM"
       - name: Testar roteamento de saves no Ruby
         run: ruby tests/rpgm_saves_test.rb
+      - name: Baixar fontes da ABI
+        working-directory: upstream-mkxp/app/jni
+        run: bash get_deps.sh
+      - name: Conferir revisões Git aprovadas antes de compilar
+        run: python3 tools/rpgm_source_audit.py verify upstream-mkxp
       - name: Compilar dependências da ABI
         working-directory: upstream-mkxp/app/jni
         run: |
-          bash get_deps.sh
           make ABI=${{ matrix.abi }}
           (cd mkxp-z && sh make_xxd.sh)
       - name: Preparar namespace SDL e jogos de teste
