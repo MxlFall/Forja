@@ -1,43 +1,49 @@
 package com.hatkid.mkxpz;
 
 import android.app.AlertDialog;
-import android.graphics.Color;
-import android.view.Gravity;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
-import android.view.View;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.RelativeLayout;
+import android.graphics.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
 import com.forja.rgss.sdl.SDLActivity;
+import java.io.*;
+import java.util.*;
 
-/** Prototype only, attached to synthetic games in the lab. */
+/** Laboratory UI for synthetic fixtures. Uses original Forja PNGs. */
 final class ForjaRpgControls {
     private final MainActivity activity;
     private final RelativeLayout overlay;
-    private final LinearLayout keys;
-    private final java.util.HashSet<Integer> pressed=new java.util.HashSet<>();
+    private final LinearLayout keys, actions, drawer;
+    private final HashSet<Integer> pressed=new HashSet<>();
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
-    private Button button(String label){
-        Button b=new Button(activity);
-        b.setText(label);b.setTextColor(Color.rgb(215,182,109));b.setTextSize(14);
-        b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
-        b.setPadding(0,0,0,0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xcc252525));
+    private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setGravity(Gravity.CENTER);return r;}
+    private LinearLayout col(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER_HORIZONTAL);return l;}
+    private RelativeLayout.LayoutParams position(int w,int h,int... rules){
+        RelativeLayout.LayoutParams p=new RelativeLayout.LayoutParams(w,h);
+        for(int rule:rules)p.addRule(rule);return p;
+    }
+    private ImageButton icon(String label,String name){
+        ImageButton b=new ImageButton(activity);b.setContentDescription("Forja "+label);
+        b.setBackgroundColor(Color.TRANSPARENT);b.setPadding(0,0,0,0);
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        try(InputStream in=activity.getAssets().open("forja-rpg-buttons/"+name)){
+            Bitmap bitmap=BitmapFactory.decodeStream(in);
+            if(bitmap==null)throw new IOException("Invalid button "+name);
+            b.setImageBitmap(bitmap);
+        }catch(IOException e){throw new IllegalStateException("Missing original Forja image: "+name,e);}
         return b;
     }
     private void release(int code){if(pressed.remove(code))SDLActivity.onNativeKeyUp(code);}
-    private void releaseAll(){for(Integer code:new java.util.ArrayList<>(pressed))release(code);}
-    private Button key(String label,int code){
-        Button b=button(label);
-        b.setContentDescription("Forja "+label);
+    private void releaseAll(){for(Integer code:new ArrayList<>(pressed))release(code);}
+    private ImageButton key(String label,String image,int code){
+        ImageButton b=icon(label,image);
         b.setOnTouchListener((v,e)->{
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
-                    if(pressed.add(code))SDLActivity.onNativeKeyDown(code);
-                    return true;
+                    if(pressed.add(code))SDLActivity.onNativeKeyDown(code);return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    release(code);return true;
+                    release(code);v.performClick();return true;
                 default:return true;
             }
         });
@@ -47,32 +53,78 @@ final class ForjaRpgControls {
         });
         return b;
     }
-    private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setGravity(Gravity.CENTER);return r;}
+    private void add(LinearLayout l,View v,int w,int h){l.addView(v,new LinearLayout.LayoutParams(dp(w),dp(h)));}
+    private void item(String label,Runnable click){
+        Button b=new Button(activity);b.setText(label);b.setAllCaps(false);b.setTextColor(0xffE9E3D8);
+        b.setBackgroundColor(0xff303030);b.setOnClickListener(v->click.run());drawer.addView(b,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private SurfaceView findSurface(View v){
+        if(v instanceof SurfaceView)return (SurfaceView)v;
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++){
+                SurfaceView found=findSurface(group.getChildAt(i));if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+    private void capture(){
+        if(Build.VERSION.SDK_INT<24){Toast.makeText(activity,"Captura requer Android 7+",Toast.LENGTH_SHORT).show();return;}
+        SurfaceView s=findSurface(activity.findViewById(android.R.id.content));
+        if(s==null||s.getWidth()<1||s.getHeight()<1)return;
+        Bitmap bitmap=Bitmap.createBitmap(s.getWidth(),s.getHeight(),Bitmap.Config.ARGB_8888);
+        try{
+            PixelCopy.request(s,bitmap,result->{
+                try{
+                    if(result!=PixelCopy.SUCCESS)throw new IOException("PixelCopy: "+result);
+                    File dir=new File(activity.getFilesDir(),"forja-smoke-captures");
+                    if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Capture directory");
+                    int generation=activity.getIntent().getIntExtra(MainActivity.EXTRA_RGSS,0);
+                    File dest=new File(dir,"rgss"+generation+".png");
+                    try(FileOutputStream out=new FileOutputStream(dest)){
+                        if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG encode");
+                    }
+                    Toast.makeText(activity,"Captura de teste salva",Toast.LENGTH_SHORT).show();
+                }catch(IOException e){android.util.Log.e("ForjaRGSS","Capture failed",e);}
+                finally{bitmap.recycle();}
+            },new Handler(Looper.getMainLooper()));
+        }catch(Exception e){bitmap.recycle();android.util.Log.e("ForjaRGSS","PixelCopy failed",e);}
+    }
     ForjaRpgControls(MainActivity a,RelativeLayout parent){
-        activity=a;
-        overlay=new RelativeLayout(a);
+        activity=a;overlay=new RelativeLayout(a);
         parent.addView(overlay,new RelativeLayout.LayoutParams(-1,-1));
-        keys=new LinearLayout(a);keys.setOrientation(LinearLayout.VERTICAL);
-        RelativeLayout.LayoutParams kp=new RelativeLayout.LayoutParams(-2,-2);
-        kp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);kp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-        kp.setMargins(dp(12),0,0,dp(10));overlay.addView(keys,kp);
-        LinearLayout top=row();keys.addView(top);top.addView(key("↑",KeyEvent.KEYCODE_DPAD_UP),new LinearLayout.LayoutParams(dp(48),dp(48)));
-        LinearLayout middle=row();keys.addView(middle);
-        middle.addView(key("←",KeyEvent.KEYCODE_DPAD_LEFT),new LinearLayout.LayoutParams(dp(48),dp(48)));
-        middle.addView(key("↓",KeyEvent.KEYCODE_DPAD_DOWN),new LinearLayout.LayoutParams(dp(48),dp(48)));
-        middle.addView(key("→",KeyEvent.KEYCODE_DPAD_RIGHT),new LinearLayout.LayoutParams(dp(48),dp(48)));
-        LinearLayout actions=row();actions.setOrientation(LinearLayout.VERTICAL);
-        RelativeLayout.LayoutParams ap=new RelativeLayout.LayoutParams(-2,-2);
-        ap.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);ap.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        ap.setMargins(0,0,dp(12),dp(10));overlay.addView(actions,ap);
-        actions.addView(key("OK",KeyEvent.KEYCODE_ENTER),new LinearLayout.LayoutParams(dp(66),dp(48)));
-        actions.addView(key("Voltar",KeyEvent.KEYCODE_ESCAPE),new LinearLayout.LayoutParams(dp(66),dp(48)));
-        Button menu=button("FORJA");menu.setContentDescription("Forja menu");
-        RelativeLayout.LayoutParams mp=new RelativeLayout.LayoutParams(dp(90),dp(42));mp.addRule(RelativeLayout.CENTER_HORIZONTAL);mp.addRule(RelativeLayout.ALIGN_PARENT_TOP);overlay.addView(menu,mp);
-        menu.setOnClickListener(v->{releaseAll();new AlertDialog.Builder(a).setTitle("Forja • RGSS (teste)")
-            .setItems(new String[]{keys.getVisibility()==View.VISIBLE?"Ocultar controles":"Mostrar controles","Sair do jogo"},(d,i)->{
-                if(i==0){int visibility=keys.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;keys.setVisibility(visibility);actions.setVisibility(visibility);}
-                else new AlertDialog.Builder(a).setMessage("Encerrar o teste?").setPositiveButton("Sair",(x,y)->MainActivity.nativeRequestQuit()).setNegativeButton("Cancelar",null).show();
-            }).setNegativeButton("Fechar",null).show();});
+        keys=col();actions=col();drawer=col();
+        RelativeLayout.LayoutParams kp=position(-2,-2,RelativeLayout.ALIGN_PARENT_BOTTOM,RelativeLayout.ALIGN_PARENT_LEFT);
+        kp.setMargins(dp(4),0,0,dp(4));overlay.addView(keys,kp);
+        LinearLayout top=row(),middle=row(),bottom=row();
+        keys.addView(top);keys.addView(middle);keys.addView(bottom);
+        add(top,key("Cima","up.png",KeyEvent.KEYCODE_DPAD_UP),42,42);
+        add(middle,key("Esquerda","left.png",KeyEvent.KEYCODE_DPAD_LEFT),42,42);
+        add(middle,new Space(a),42,42);
+        add(middle,key("Direita","right.png",KeyEvent.KEYCODE_DPAD_RIGHT),42,42);
+        add(bottom,key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),42,42);
+        RelativeLayout.LayoutParams ap=position(-2,-2,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_BOTTOM);
+        ap.setMargins(0,0,dp(4),dp(4));overlay.addView(actions,ap);
+        add(actions,key("OK","ok.png",KeyEvent.KEYCODE_ENTER),50,50);
+        add(actions,key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),66,29);
+        LinearLayout toolbar=row();
+        ImageButton camera=icon("Captura","capture.png"),menu=icon("Menu","forja-oval.png");
+        add(toolbar,camera,66,29);add(toolbar,menu,66,29);
+        RelativeLayout.LayoutParams tp=position(-2,-2,RelativeLayout.CENTER_HORIZONTAL,RelativeLayout.ALIGN_PARENT_TOP);
+        tp.topMargin=dp(4);overlay.addView(toolbar,tp);
+        drawer.setBackgroundColor(0xf5222222);drawer.setPadding(dp(6),dp(6),dp(6),dp(6));
+        overlay.addView(drawer,position(dp(220),-1,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_TOP));
+        drawer.setVisibility(View.GONE);
+        item("Ocultar / mostrar controles",()->{
+            releaseAll();
+            int visibility=keys.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;
+            keys.setVisibility(visibility);actions.setVisibility(visibility);drawer.setVisibility(View.GONE);
+        });
+        item("Sair do jogo",()->new AlertDialog.Builder(a).setMessage("Encerrar o teste?")
+            .setPositiveButton("Sair",(x,y)->MainActivity.nativeRequestQuit()).setNegativeButton("Cancelar",null).show());
+        item("Fechar",()->drawer.setVisibility(View.GONE));
+        menu.setOnClickListener(v->{releaseAll();drawer.setVisibility(drawer.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});
+        camera.setOnClickListener(v->{drawer.setVisibility(View.GONE);capture();});
+        toolbar.bringToFront();
     }
 }

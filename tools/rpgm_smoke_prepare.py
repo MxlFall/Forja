@@ -3,6 +3,8 @@
 import json
 import pathlib
 import shutil
+import io
+import zipfile
 import sys
 import xml.etree.ElementTree as ET
 
@@ -48,6 +50,20 @@ for version in (1,2,3):
     data["preloadScript"]=["forja-save-router.rb"]
     cfg.write_text(json.dumps(data))
 
+# Use the exact user-supplied PNGs, not a redrawn or circular approximation.
+repo=pathlib.Path(__file__).resolve().parents[1]
+buttons=app/"src/main/assets/forja-rpg-buttons"
+buttons.mkdir(parents=True,exist_ok=True)
+shutil.copy2(repo/"forja-oval.png",buttons/"forja-oval.png")
+with zipfile.ZipFile(repo/"Forja-recursos.zip") as archive:
+    with zipfile.ZipFile(io.BytesIO(archive.read("virtual-buttons.zip"))) as inner:
+        mapping={"up.png":"cursores_1/cima.png","down.png":"cursores_1/baixo.png",
+                 "left.png":"cursores_1/esquerda.png","right.png":"cursores_1/direita.png",
+                 "ok.png":"03_acao/ok.png","back.png":"02_funcoes/voltar.png",
+                 "capture.png":"02_funcoes/captura_de_tela.png"}
+        for name,entry in mapping.items():
+            (buttons/name).write_bytes(inner.read(entry))
+
 # An explicit test-only activity, accepting only a fixture number, never an
 # arbitrary path or external script. The upstream game Activity stays private.
 lab=java/"com/hatkid/mkxpz/ForjaSmokeActivity.java"
@@ -85,6 +101,7 @@ public final class ForjaSmokeActivity extends Activity {
             new File(game,"forja-smoke-saves.txt").delete();
             new File(game,"forja-smoke-started.txt").delete();
             new File(game,"forja-smoke-input.txt").delete();
+            new File(new File(getFilesDir(),"forja-smoke-captures"),"rgss"+rgss+".png").delete();
             Intent run=new Intent(this,MainActivity.class);
             run.putExtra(MainActivity.EXTRA_GAME_PATH,game.getAbsolutePath());
             run.putExtra(MainActivity.EXTRA_GAME_TITLE,"Forja smoke RGSS"+rgss);

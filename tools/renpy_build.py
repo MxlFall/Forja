@@ -521,6 +521,7 @@ exec "$HERE/gradlew-original" "$@"
             if not required.issubset(names):raise RuntimeError("Dual runtime payload missing: "+str(required-names))
         if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
         if z.read("assets/forja-controls.rpy")!=(ROOT/"runtime/forja_controls.rpy").read_bytes(): raise RuntimeError("Bundled controls differ from source")
+        if (ROOT/"forja-oval.png").is_file() and z.read("assets/forja-oval.png")!=(ROOT/"forja-oval.png").read_bytes(): raise RuntimeError("Bundled oval icon differs from original")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io
         with zipfile.ZipFile(io.BytesIO(z.read("assets/forja-common.zip"))) as common_archive:
