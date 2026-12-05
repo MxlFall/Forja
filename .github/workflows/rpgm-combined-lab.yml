@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 env:
-  FORJA_RGSS_LAB_ABIS: ${{ inputs.all_abis && 'arm64-v8a,armeabi-v7a,x86_64' || 'x86_64' }}
+  FORJA_RGSS_LAB_ABIS: ${{ (inputs.all_abis || contains(github.event.head_commit.message || '', '[all-abis]')) && 'arm64-v8a,armeabi-v7a,x86_64' || 'x86_64' }}
 jobs:
   native:
     runs-on: ubuntu-24.04
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: ${{ fromJSON(inputs.all_abis && '["arm64-v8a","armeabi-v7a","x86_64"]' || '["x86_64"]') }}
+        abi: ${{ fromJSON((inputs.all_abis || contains(github.event.head_commit.message || '', '[all-abis]')) && '["arm64-v8a","armeabi-v7a","x86_64"]' || '["x86_64"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -145,6 +145,7 @@ jobs:
             rpgm-combined-badging.txt
             renpy8-lint.txt
             renpy7-build-report.json
+          retention-days: 7
           if-no-files-found: warn
   smoke:
     needs: combined
@@ -177,4 +178,5 @@ jobs:
         with:
           name: Forja-beta1-combined-smoke-report
           path: rpgm-smoke-report/
+          retention-days: 7
           if-no-files-found: warn
