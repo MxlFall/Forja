@@ -19,7 +19,7 @@ class SubmoduleTests(unittest.TestCase):
         self.assertTrue(all(x["state"] == "optional_not_checked_out" for x in got.values()))
     def test_required_initialized(self):
         got = submodule_inventory("SDL2_ttf", self.status(self.required, " "), self.lock)
-        self.assertEqual(len(got), 2)
+        self.assertEqual(len(got), 3)
         self.assertTrue(all(x["state"] == "initialized" for x in got.values()))
     def test_required_uninitialized(self):
         with self.assertRaises(ValueError):
@@ -40,10 +40,27 @@ class SubmoduleTests(unittest.TestCase):
                 submodule_inventory("SDL2_image", self.status(self.optional, state), self.lock)
     def test_git_describe(self):
         rows = "".join(f" {sha} {path} (tag-v1)\n" for path,sha in self.required.items())
-        self.assertEqual(len(submodule_inventory("SDL2_ttf", rows, self.lock)), 2)
+        self.assertEqual(len(submodule_inventory("SDL2_ttf", rows, self.lock)), 3)
     def test_unknown_initialized(self):
-        got = submodule_inventory("other", " " + "1"*40 + " child\n", self.lock)
-        self.assertEqual(got["child"]["state"], "initialized")
+        with self.assertRaises(ValueError):
+            submodule_inventory("other", " " + "1"*40 + " child\n", self.lock)
+    def test_openssl_optional(self):
+        links = self.lock["optional_uninitialized_submodules"]["openssl"]
+        got = submodule_inventory("openssl", self.status(links, "-"), self.lock)
+        self.assertEqual(len(got), 11)
+        self.assertTrue(all(x["state"] == "optional_not_checked_out" for x in got.values()))
+    def test_optional_missing(self):
+        with self.assertRaises(ValueError):
+            submodule_inventory("openssl", "", self.lock)
+    def test_nested_required_missing(self):
+        links = {k:v for k,v in self.required.items() if "/subprojects/" not in k}
+        with self.assertRaises(ValueError):
+            submodule_inventory("SDL2_ttf", self.status(links, " "), self.lock)
+    def test_required_changed(self):
+        links = dict(self.required)
+        links[next(iter(links))] = "0"*40
+        with self.assertRaises(ValueError):
+            submodule_inventory("SDL2_ttf", self.status(links, " "), self.lock)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -54,6 +54,8 @@ def submodule_inventory(name, status, lock):
         state, revision, path = match.groups()
         if path in seen:
             raise ValueError("Duplicate submodule: " + name + ": " + path)
+        if path not in required and path not in optional:
+            raise ValueError("Unknown gitlink: " + name + ": " + path)
         if state in ("+", "U"):
             raise ValueError("Mismatched submodule: " + name + ": " + path)
         if state == "-" and optional.get(path) != revision:
@@ -66,6 +68,9 @@ def submodule_inventory(name, status, lock):
     for path in required:
         if seen.get(path, {}).get("state") != "initialized":
             raise ValueError("Required submodule missing: " + name + ": " + path)
+    for path in optional:
+        if path not in seen:
+            raise ValueError("Optional gitlink not inventoried: " + name + ": " + path)
     return seen
 
 def inspect(upstream, audit):
@@ -88,11 +93,17 @@ def inspect(upstream, audit):
               "verified_git_dependencies":actual, "unlocked_archives":lock["unlocked_archives"],
               "distribution_approved":False}
     report["submodules"] = {}
+    errors = []
     for name in expected_names:
         status = subprocess.check_output(["git", "-C", str(jni / name), "submodule", "status", "--recursive"], text=True)
-        found = submodule_inventory(name, status, lock)
-        if found:
-            report["submodules"][name] = found
+        try:
+            found = submodule_inventory(name, status, lock)
+            if found:
+                report["submodules"][name] = found
+        except ValueError as error:
+            errors.append(str(error) + "\nRaw status:\n" + status)
+    if errors:
+        raise ValueError("Submodule inventory failed:\n" + "\n".join(errors))
     if audit:
         report["notices"] = {"upstream":notices(upstream)}
         report["missing_notice_candidates"] = []
