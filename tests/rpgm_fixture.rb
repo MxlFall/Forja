@@ -10,6 +10,13 @@ out = File.expand_path(ARGV.fetch(0))
   FileUtils.mkdir_p(File.join(root, 'Data'))
   code = <<~RUBY
     # Forja RGSS#{version} smoke test
+    name = "Save01.#{extension}"
+    File.open(name, "wb") { |f| f.write("file route") }
+    raise "File read routing failed" unless File.binread(name) == "file route"
+    save_data([#{version}, "Forja"], name)
+    raise "RGSS save route failed" unless load_data(name) == [#{version}, "Forja"]
+    raise "Save lookup failed" unless FileTest.exist?(name) && Dir.glob("Save*.#{extension}").include?(name)
+    File.open("forja-smoke-saves.txt", "w") { |f| f.write("save routing confirmed") }
     sprite = Sprite.new
     sprite.bitmap = Bitmap.new(320, 160)
     sprite.bitmap.fill_rect(0, 0, 320, 160, Color.new(32, 32, 32))

@@ -34,6 +34,16 @@ final class RpgLaunchPlan {
             .put("JITEnable",false);
         // Upstream reads Game.ini and its Scripts field; encrypted archives
         // must be resolved by the engine, not by guessing or extracting here.
+        // Separate Forja metadata from mkxp-z configuration.
+        File saves=ForjaFolders.dir(home,"Saves"),slots=ForjaFolders.dir(home,"Slots");
+        JSONObject paths=new JSONObject()
+            .put("gameFolder",root.getAbsolutePath())
+            .put("saves",saves.getAbsolutePath())
+            .put("slots",slots.getAbsolutePath())
+            .put("rgssVersion",rgss)
+            .put("policy","standard-save-names-experimental")
+            .put("migration","manual-only");
+        GameData.write(GameData.safeChild(conf,"rgss-paths.json"),paths.toString(2));
         File dest=GameData.safeChild(conf,"rgss-launch.json");
         GameData.write(dest,config.toString(2));
         return dest;

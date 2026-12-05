@@ -38,6 +38,15 @@ shutil.move(str(src),str(dst))
 if not (dst/"SDLActivity.java").is_file():
     raise RuntimeError("Renamed SDL Java activity missing")
 shutil.copytree(fixtures,app/"src/main/assets/forja-smoke",dirs_exist_ok=True)
+save_router = pathlib.Path(__file__).resolve().parents[1]/"runtime/forja_rpg_saves.rb"
+for version in (1,2,3):
+    path=app/"src/main/assets/forja-smoke"/("rgss"+str(version))
+    code=save_router.read_text(encoding="utf-8")
+    (path/"forja-save-router.rb").write_text(code+"\nForjaRpgSaves.install(Dir.pwd, File.expand_path('../saves-rgss"+str(version)+"'), "+str(version)+")\n",encoding="utf-8")
+    cfg=path/"mkxp.json"
+    data=json.loads(cfg.read_text())
+    data["preloadScript"]=["forja-save-router.rb"]
+    cfg.write_text(json.dumps(data))
 
 # An explicit test-only activity, accepting only a fixture number, never an
 # arbitrary path or external script. The upstream game Activity stays private.
@@ -69,6 +78,11 @@ public final class ForjaSmokeActivity extends Activity {
         try{
             File game=new File(getFilesDir(),"forja-smoke/rgss"+rgss);
             extract("forja-smoke/rgss"+rgss,game);
+            File saves=new File(game.getParentFile(),"saves-rgss"+rgss);
+            if(!saves.isDirectory()&&!saves.mkdirs())throw new IOException("Cannot create saves");
+            String ext=rgss==1?"rxdata":rgss==2?"rvdata":"rvdata2";
+            new File(saves,"Save01."+ext).delete();
+            new File(game,"forja-smoke-saves.txt").delete();
             new File(game,"forja-smoke-started.txt").delete();
             new File(game,"forja-smoke-input.txt").delete();
             Intent run=new Intent(this,MainActivity.class);

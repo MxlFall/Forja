@@ -8,6 +8,8 @@ on:
       - 'tools/rpgm_smoke_prepare.py'
       - 'tools/rpgm_smoke_run.sh'
       - 'tests/rpgm_fixture.rb'
+      - 'runtime/forja_rpg_saves.rb'
+      - 'tests/rpgm_saves_test.rb'
 permissions:
   contents: read
 jobs:
@@ -49,6 +51,8 @@ jobs:
           PLATFORM=$(sdkmanager --list 2>/dev/null | grep -o "platforms;${ANDROID_PLATFORM}[^ |]*" | sort -uV | tail -1)
           test -n "$PLATFORM"
           sdkmanager --install "$PLATFORM"
+      - name: Testar roteamento de saves no Ruby
+        run: ruby tests/rpgm_saves_test.rb
       - name: Compilar dependências x86_64
         working-directory: upstream-mkxp/app/jni
         run: |
