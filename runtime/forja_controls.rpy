@@ -9,7 +9,8 @@ init 999 python:
         _forja_fps = _forja_cfg.get("fps", 0)
         _forja_cache = _forja_cfg.get("cache", 0)
         _forja_predict = _forja_cfg.get("predict", -1)
-        renpy.game.preferences.gl_framerate = _forja_fps if _forja_fps in (15, 20, 30, 60) else None
+        if _forja_fps in (15, 20, 30, 60):
+            renpy.game.preferences.gl_framerate = _forja_fps
         if _forja_cache in (64, 128, 160, 256):
             config.image_cache_size = None
             config.image_cache_size_mb = _forja_cache
@@ -17,6 +18,35 @@ init 999 python:
             config.predict_statements = _forja_predict
             if _forja_predict <= 2:
                 config.predict_screens = False
+
+        # Log only the first interaction, not each dialogue or frame.
+        # Keep this state outside the saved game; no gameplay or save changes.
+        def _forja_first_interaction(_done=[False]):
+            if _done[0]:
+                return
+            _done[0] = True
+            try:
+                import time
+                folder = _forja_os.environ.get("FORJA_LOG_DIR")
+                if not folder:
+                    return
+                started = float(_forja_os.environ.get("FORJA_LAUNCH_EPOCH", "") or 0)
+                elapsed = max(0, int((time.time() - started) * 1000)) if started else -1
+                rss = "indisponivel"
+                try:
+                    with open("/proc/self/status", "r") as status:
+                        for line in status:
+                            if line.startswith("VmRSS:"):
+                                rss = line.split(":", 1)[1].strip()
+                                break
+                except (IOError, OSError):
+                    pass
+                with open(_forja_os.path.join(folder, "startup.txt"), "a") as report:
+                    report.write("FORJA_READY: motor=%s; primeira_interacao_ms=%s; RSS=%s\n" % (renpy.version_only, elapsed, rss))
+                renpy.display.presplash.forja_progress("First interaction")
+            except Exception:
+                pass
+        config.interact_callbacks.append(_forja_first_interaction)
 
         _forja_images = {}
         _forja_root = _forja_os.environ.get("FORJA_BUTTON_DIR", "")
@@ -33,7 +63,7 @@ init 999 python:
                 try:
                     with open(_forja_os.path.join(_forja_root, _forja_rel), "rb") as _forja_in:
                         _forja_images[_forja_key] = im.Data(_forja_in.read(), "forja-" + _forja_key + ".png")
-                except (OSError, ValueError):
+                except (IOError, OSError, ValueError):
                     pass
 
         def _forja_capture():
@@ -60,7 +90,7 @@ init 999 python:
             try:
                 with open(path, "r", encoding="utf-8") as stream:
                     fallback.update(_forja_json.load(stream))
-            except (OSError, ValueError, TypeError):
+            except (IOError, OSError, ValueError, TypeError):
                 pass
             return fallback
 
@@ -77,7 +107,7 @@ init 999 python:
                 _forja_os.replace(temp, path)
                 renpy.hide_screen("forja_runtime_settings")
                 renpy.notify("Configuração salva. Aplicada na próxima execução.")
-            except (OSError, ValueError, TypeError):
+            except (IOError, OSError, ValueError, TypeError):
                 renpy.notify("Falha ao gravar a configuração.")
 
 screen forja_image_button(key_name, label, cmd, bw, bh, font_size):

@@ -153,6 +153,8 @@ def inject(project):
             nativeSetEnv("ANDROID_PUBLIC", logs.getPath());
             nativeSetEnv("ANDROID_OLD_PUBLIC", logs.getPath());
             nativeSetEnv("FORJA_LOG_DIR", logs.getPath());
+            String launchEpoch = getIntent().getStringExtra("forja_launch_epoch");
+            nativeSetEnv("FORJA_LAUNCH_EPOCH", launchEpoch == null ? "" : launchEpoch);
             long commonStart = android.os.SystemClock.elapsedRealtime();
             File common = installForjaCommon();
             installForjaControls(common);
@@ -196,7 +198,7 @@ def inject(project):
     # Never use the original game's directory as an extraction destination.
     helper=r'''
     private void installForjaControls(File common) throws java.io.IOException {
-        File marker = new File(common, ".forja-controls-029");
+        File marker = new File(common, ".forja-controls-216");
         File target = new File(common, "zz_forja_controls.rpy");
         if (marker.isFile() && target.isFile()) return;
         File temp = new File(common, "zz_forja_controls.tmp");
@@ -342,8 +344,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>17",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.15"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>18",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.16"',s)
     gradle.write_text(s)
     if os.environ.get("FORJA_LEGACY_DIR"):
         from renpy_dual import install
@@ -403,28 +405,8 @@ def build():
     replace_once(savelocation,'os.path.getmtime(os.path.join(self.directory, fn))','os.path.getmtime(self.filename(slotname))')
     # Send actual phase progress via a small atomically replaced file.
     # Do not run filesystem IO for every script: throttle to 0.5 seconds.
-    progress_code = '''\n\n_forja_last_progress = 0.0
-def forja_progress(kind, done=-1, total=0):
-    import os
-    global _forja_last_progress
-    folder = os.environ.get("FORJA_LOG_DIR")
-    if not folder:
-        return
-    now = time.monotonic()
-    if done >= 0 and done < total and now - _forja_last_progress < 0.5:
-        return
-    _forja_last_progress = now
-    percent = min(100, max(0, int(done * 100 / total))) if total > 0 else -1
-    labels = {"Loading script...": "Carregando scripts", "Analyzing screens...": "Analisando telas", "Loading script": "Scripts carregados", "Early init": "Preparando scripts", "Loading error handling": "Carregando scripts", "Running init code": "Inicializando recursos", "Creating interface object": "Preparando interface", "Loading save slot metadata": "Lendo salvamentos", "Loading persistent": "Lendo progresso", "Loading analysis data": "Lendo cache", "Analyze and compile ATL": "Preparando animações", "Analyze screens": "Analisando telas", "Save screen analysis": "Salvando cache de telas", "Save pyanalysis": "Salvando cache de scripts", "Save bytecode": "Salvando scripts compilados", "Initial gc": "Organizando memória", "Init translation": "Preparando traduções", "Cleaning cache": "Organizando cache"}
-    try:
-        temp = os.path.join(folder, "progress.tmp")
-        with open(temp, "w", encoding="utf-8") as out:
-            out.write(str(percent) + "\\n" + labels.get(kind, "Inicializando jogo...") + "\\n")
-        os.replace(temp, os.path.join(folder, "progress.txt"))
-    except OSError:
-        pass
-'''
-    with presplash.open("a",encoding="utf-8") as out: out.write(progress_code)
+    from forja_progress import PROGRESS
+    with presplash.open("a",encoding="utf-8") as out: out.write(PROGRESS)
     prepend_function(presplash,"progress",'forja_progress(kind, done, total)')
     main_module=sdk/"renpy/main.py"
     prepend_function(main_module,"log_clock",'import renpy.display.presplash\nrenpy.display.presplash.forja_progress(s)')
@@ -475,8 +457,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.15"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.15",numeric_version=17,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.16"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.16",numeric_version=18,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))

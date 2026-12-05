@@ -74,7 +74,7 @@ public class ForjaLegacyActivity extends PythonSDLActivity {
     # Shared activity chooses independent data and common resources.
     replace_once(java,'unpackData("private", getFilesDir());','''File forjaPrivate = getFilesDir();
         if (this instanceof ForjaLegacyActivity) {
-            forjaPrivate = new File(getFilesDir(),"forja-private-7.8.7-r1");
+            forjaPrivate = new File(getFilesDir(),"forja-private-7.8.7-r2");
             if (!forjaPrivate.isDirectory() && !forjaPrivate.mkdirs()) throw new IllegalStateException("Cannot create legacy runtime");
             File marker = new File(forjaPrivate,".ready");
             if (!marker.isFile()) {

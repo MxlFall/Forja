@@ -68,21 +68,11 @@ if legacy_dir:
     replace_once(loader, "if renpy.android:\n    import android.apk", 'if renpy.android and not os.environ.get("FORJA_COMMON_DIR"):\n    import android.apk')
     presplash = sdk / "renpy/display/presplash.py"
     prepend_function(presplash, "sleep", 'if os.environ.get("FORJA_GAME_DIR"):\n    return')
+    from forja_progress import PROGRESS
     with presplash.open("a", encoding="utf-8") as out:
-        out.write('''\n\ndef forja_progress(kind, done=-1, total=0):
-    folder = os.environ.get("FORJA_LOG_DIR")
-    if not folder:
-        return
-    percent = int(done * 100.0 / total) if total > 0 else -1
-    try:
-        temp = os.path.join(folder, "progress.tmp")
-        with open(temp, "w") as out:
-            out.write(str(percent) + "\\nInicializando Ren'Py 7...\\n")
-        os.rename(temp, os.path.join(folder, "progress.txt"))
-    except (IOError, OSError):
-        pass
-''')
+        out.write(PROGRESS)
     prepend_function(presplash, "progress", "forja_progress(kind, done, total)")
+    prepend_function(sdk/"renpy/main.py", "log_clock", "import renpy.display.presplash\nrenpy.display.presplash.forja_progress(s)")
     location = sdk / "renpy/savelocation.py"
     replace_once(location, 'return os.path.join(self.directory, renpy.exports.fsencode(slotname + renpy.savegame_suffix))', '''directory = self.directory
         slotdir = os.environ.get("FORJA_SLOT_DIR")

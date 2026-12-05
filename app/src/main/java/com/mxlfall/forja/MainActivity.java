@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
     private final HashSet<String> coverAttempts=new HashSet<>();
     private final android.util.LruCache<String,android.graphics.Bitmap> artworkCache=new android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){@Override protected int sizeOf(String key,android.graphics.Bitmap value){return value.getByteCount();}};
     private boolean scanning=false;
+    private long launchStarted=0;
     private TextView importProgress;
     private boolean launchedEngine=false;
     private boolean managedScanned=false;
@@ -51,7 +52,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text("v0.2.15",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{TextView version=text("v0.2.16",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -70,7 +71,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja v0.2.15  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.2.16  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -203,6 +204,7 @@ public class MainActivity extends Activity {
     private void playRenPy(Game g,String override){
         if(scanning){toast("Tarefa em andamento.");return;}
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        launchStarted=System.currentTimeMillis();
         scanning=true;importStatus="Abrindo pasta original...";render();
         new Thread(()->{
             try{
@@ -254,6 +256,8 @@ public class MainActivity extends Activity {
             i.setClassName(getPackageName(),legacy?"org.renpy.android.ForjaLegacyActivity":"org.renpy.android.PythonSDLActivity");
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("forja_game_dir",p.game.getAbsolutePath());
+            i.putExtra("forja_launch_epoch",Double.toString((launchStarted>0?launchStarted:System.currentTimeMillis())/1000.0));
+            launchStarted=0;
             i.putExtra("forja_save_dir",saveDir.getAbsolutePath());
             RenPyConfig effective=GameData.effective(this,game);
             if(game==null)effective.gamepad=true;
@@ -268,12 +272,17 @@ public class MainActivity extends Activity {
             if(p.sourceUri!=null)i.putExtra("forja_source_uri",p.sourceUri);
             stage="Abrir atividade Ren’Py";
             try(java.io.FileWriter out=new java.io.FileWriter(new java.io.File(logs,"startup.txt"),true)){
-                out.write("Forja: motor solicitado="+(legacy?"7.8.7":"8.5.0")+"\n");
+                ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();
+                ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);
+                out.write("Forja: motor solicitado="+(legacy?"7.8.7":"8.5.0")+"\nRAM total MiB="+(memory.totalMem/1048576)+"; livre estimada MiB="+(memory.availMem/1048576)+"; lowMemory="+memory.lowMemory+"\n");
             }
             launchedEngine=true;
+            artworkCache.evictAll();
             startActivity(i);
         }catch(Exception e){launchedEngine=false;showLaunchFailure(stage,e);}
     }
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)artworkCache.evictAll();}
+    @Override public void onLowMemory(){super.onLowMemory();artworkCache.evictAll();}
     @Override protected void onResume(){
         super.onResume();
         if(!bundledArtChecked&&!scanning){
@@ -285,7 +294,7 @@ public class MainActivity extends Activity {
             scanManaged(null,false);
         }
         if(launchedEngine){
-            launchedEngine=false;
+            launchedEngine=false;render();
             String report=engineReport(false);
             if(!report.isEmpty())showEngineReport(report);
         }
@@ -363,7 +372,7 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.15").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.2.16").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
@@ -483,12 +492,15 @@ public class MainActivity extends Activity {
         LinearLayout form=column();form.setPadding(dp(18),dp(8),dp(18),dp(12));
         ScrollView sc=new ScrollView(this);sc.addView(form);
         form.addView(text(game==null?"Padrão para jogos sem configuração própria.":"Cópia independente das opções gerais. Alterações não afetam outros jogos.",13,fg));
+        ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mem);
+        long ram=mem.totalMem/1048576;
+        form.addView(text("RAM detectada: "+ram+" MiB. "+(ram<=3072?"Para aparelhos com pouca memória, experimente Máxima estabilidade (64 MiB, 20 FPS).":"Comece com Otimizado se houver travamentos."),12,gold));
         final int[] fps={0,15,20,30,60},cache={0,64,128,160,256},predict={-1,0,2,8,16,32};
         Spinner f=configSpinner(form,"Limite de FPS",new String[]{"Padrão do motor","15 FPS","20 FPS","30 FPS","60 FPS"},fps,c.fps);
         Spinner k=configSpinner(form,"Cache de imagens",new String[]{"Padrão do jogo","64 MiB","128 MiB","160 MiB","256 MiB"},cache,c.cache);
         Spinner p=configSpinner(form,"Pré-carregamento de scripts/imagens",new String[]{"Padrão do jogo","Desativado","2 etapas","8 etapas","16 etapas","32 etapas"},predict,c.predict);
         CheckBox low=configCheck(form,"Economizar memória",c.lowMemory),reduce=configCheck(form,"Reduzir transições",c.reduceTransitions),pad=configCheck(form,"Mostrar gamepad ao iniciar",c.gamepad);
-        form.addView(action("Aplicar perfil predefinido",()->new AlertDialog.Builder(this).setTitle("Perfil de animações").setItems(new String[]{"Normal","Otimizado","Máxima estabilidade"},(d,w)->{
+        form.addView(action("Aplicar perfil predefinido",()->new AlertDialog.Builder(this).setTitle("Perfil de animações").setItems(new String[]{"Normal — motor original","Otimizado — 128 MiB, 30 FPS","Máxima estabilidade — 64 MiB, 20 FPS"},(d,w)->{
             RenPyConfig v=RenPyConfig.preset(w);
             for(int i=0;i<fps.length;i++)if(fps[i]==v.fps)f.setSelection(i);
             for(int i=0;i<cache.length;i++)if(cache[i]==v.cache)k.setSelection(i);

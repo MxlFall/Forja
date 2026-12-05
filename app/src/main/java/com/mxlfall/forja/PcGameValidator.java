@@ -17,7 +17,14 @@ final class PcGameValidator {
         return files==null?new File[0]:files;
     }
     static File child(File folder,String name){
-        for(File file:files(folder))if(file.getName().equalsIgnoreCase(name))return file;
+        if(folder==null||!safe(folder)||!folder.isDirectory())return null;
+        File exact=new File(folder,name);
+        if(exact.exists()&&safe(exact))return exact;
+        // Fast path for standard names; only list once when casing differs.
+        String[] names=folder.list();
+        if(names!=null)for(String candidate:names)if(candidate.equalsIgnoreCase(name)){
+            File f=new File(folder,candidate);if(safe(f))return f;
+        }
         return null;
     }
     static File directory(File folder,String name){
@@ -80,10 +87,11 @@ final class PcGameValidator {
     static boolean renpyContent(File content,boolean engine){
         boolean options=namedScript(content,"options"),screens=namedScript(content,"screens"),gui=namedScript(content,"gui");
         boolean entry=namedScript(content,"script"),archive=false,other=false;
+        if(entry&&options&&(screens||gui))return true;
         int scripts=0;
         for(File f:files(content)){
             String n=f.getName().toLowerCase(Locale.ROOT);
-            if(n.endsWith(".rpa")&&rpa(f))archive=true;
+            if(n.endsWith(".rpa")&&rpa(f)){archive=true;if(engine)return true;}
             if(script(f)){
                 scripts++;
                 if(!n.matches("(options|screens|gui)\\.rpyc?")){other=true;if(!entry&&startsGame(f))entry=true;}
