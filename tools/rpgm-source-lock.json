@@ -17,10 +17,7 @@
     "ruby": "5c1364a2f9a1ae601a8c5a62095290a1796d2e27",
     "uchardet": "ae6302a016088ad07177f86d417b20010053632b"
   },
-  "unlocked_archives": {
-    "libiconv": "1.18"
-  },
-  "status": "partial; GPL review and corresponding source not completed",
+  "status": "source revisions and archive digest locked; license review and corresponding source pending",
   "optional_uninitialized_submodules": {
     "SDL2_image": {
       "external/dav1d": "527d4cb4442b6fafdbd92b60b0dc09647c4f4dfe",
@@ -51,6 +48,22 @@
       "external/freetype": "12c5e620858bd503731091e9371d06c0a3e7c967",
       "external/harfbuzz": "e18e66409d0136cc8f8b05aac791f84314520676",
       "external/freetype/subprojects/dlg": "72dfcc858c040c54a6a0b88fcb7e70ee186d3167"
+    }
+  },
+  "archives": {
+    "libiconv": {
+      "version": "1.18",
+      "file": "libiconv-1.18.tar.gz",
+      "sha256": "3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8",
+      "bytes": 5822590,
+      "urls": [
+        "https://ftp.gnu.org/gnu/libiconv/libiconv-1.18.tar.gz",
+        "https://ftpmirror.gnu.org/libiconv/libiconv-1.18.tar.gz"
+      ],
+      "references": [
+        "https://github.com/macports/macports-ports/blob/a393aeeb96eec86beba798192d9058a55a135111/textproc/libiconv/Portfile",
+        "https://github.com/Homebrew/homebrew-core/blob/8b1b4c8e42bb52e1de38acd9f3194a7a21175d1e/Formula/lib/libiconv.rb"
+      ]
     }
   }
 }

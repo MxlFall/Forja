@@ -23,6 +23,13 @@ def compare(expected, actual):
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
+def verify_archive(path, spec):
+    if not path.is_file() or path.is_symlink():
+        raise ValueError("Missing source archive: " + str(path))
+    if path.stat().st_size != spec["bytes"] or sha(path) != spec["sha256"]:
+        raise ValueError("Source archive checksum or size mismatch: " + str(path))
+    return {"version":spec["version"],"file":spec["file"],"sha256":spec["sha256"],"bytes":spec["bytes"]}
+
 def notices(path):
     # Root notices and first-level docs, plus notices under common license directories.
     # These are leads for review, not a complete list of embedded obligations.
@@ -80,8 +87,10 @@ def inspect(upstream, audit):
     expected_names = sorted(lock["git_dependencies"])
     actual_names = sorted(k for k,v in declared.items() if "repo" in v)
     compare(expected_names, actual_names)
-    compare(lock["unlocked_archives"], {k:v["version"] for k,v in declared.items() if "repo" not in v})
+    compare({k:v["version"] for k,v in lock["archives"].items()}, {k:v["version"] for k,v in declared.items() if "repo" not in v})
     jni = upstream / "app/jni"
+    archive_report = {name:verify_archive(jni / ".forja-source-archives" / spec["file"], spec)
+                      for name,spec in lock["archives"].items()}
     actual = {}
     for name in expected_names:
         folder = jni / name
@@ -90,7 +99,7 @@ def inspect(upstream, audit):
         actual[name] = git(folder, "rev-parse", "HEAD")
     compare(lock["git_dependencies"], actual)
     report = {"reference_run":lock["reference_run"], "upstream":lock["upstream"],
-              "verified_git_dependencies":actual, "unlocked_archives":lock["unlocked_archives"],
+              "verified_git_dependencies":actual, "verified_archives":archive_report,
               "distribution_approved":False}
     report["submodules"] = {}
     errors = []
@@ -116,14 +125,13 @@ def inspect(upstream, audit):
             if not found:
                 report["missing_notice_candidates"].append(name)
         report["pending"] = [
-            "Pin and verify libiconv archive SHA-256.",
             "Review actual linked/embedded code and complete notice inventory.",
             "Determine GPL/LGPL obligations and compatible licensing for combined application.",
             "Provide exact corresponding source and reproducible build scripts before distribution.",
             "Run ARM device tests and Ren'Py regression."
         ]
     print(json.dumps(report, indent=2, sort_keys=True))
-    print("Verified 13 Git source revisions; release remains blocked.", flush=True)
+    print("Verified 13 Git source revisions and libiconv archive; release remains blocked.", flush=True)
 
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] not in ("verify", "audit"):

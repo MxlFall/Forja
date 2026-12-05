@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
+import hashlib
 import json
+import tempfile
 import pathlib
 import sys
 import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
-from rpgm_source_audit import LOCK, submodule_inventory
+from rpgm_source_audit import LOCK, submodule_inventory, verify_archive
 
 class SubmoduleTests(unittest.TestCase):
     def setUp(self):
@@ -61,6 +63,23 @@ class SubmoduleTests(unittest.TestCase):
         links[next(iter(links))] = "0"*40
         with self.assertRaises(ValueError):
             submodule_inventory("SDL2_ttf", self.status(links, " "), self.lock)
+
+class ArchiveTests(unittest.TestCase):
+    def test_archive_integrity(self):
+        payload = b"source archive test"
+        spec = {"version":"test","file":"test.tar.gz","bytes":len(payload),"sha256":hashlib.sha256(payload).hexdigest()}
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp) / spec["file"]
+            with self.assertRaises(ValueError):
+                verify_archive(path,spec)
+            path.write_bytes(payload)
+            self.assertEqual(verify_archive(path,spec)["sha256"],spec["sha256"])
+            path.write_bytes(b"x"*len(payload))
+            with self.assertRaises(ValueError):
+                verify_archive(path,spec)
+            path.write_bytes(payload+b"x")
+            with self.assertRaises(ValueError):
+                verify_archive(path,spec)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

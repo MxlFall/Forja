@@ -58,6 +58,8 @@ jobs:
           sdkmanager --install "$PLATFORM"
       - name: Testar roteamento de saves no Ruby
         run: ruby tests/rpgm_saves_test.rb
+      - name: Baixar e verificar arquivo fonte libiconv
+        run: bash tools/rpgm_fetch_iconv.sh upstream-mkxp
       - name: Baixar fontes da ABI
         working-directory: upstream-mkxp/app/jni
         run: bash get_deps.sh

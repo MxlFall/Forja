@@ -5,6 +5,7 @@ on:
     branches: [rpgm-beta1-lab]
     paths:
       - 'tools/rpgm_source_audit.py'
+      - 'tools/rpgm_fetch_iconv.sh'
       - 'tools/rpgm-source-lock.json'
       - 'tests/rpgm_source_audit_test.py'
       - '.github/workflows/rpgm-source-audit.yml'
@@ -26,6 +27,8 @@ jobs:
         run: |
           python3 -m py_compile tools/rpgm_source_audit.py
           python3 tests/rpgm_source_audit_test.py
+          bash -n tools/rpgm_fetch_iconv.sh
+          bash tools/rpgm_fetch_iconv.sh upstream-mkxp
           bash upstream-mkxp/app/jni/get_deps.sh
       - name: Verificar revisões e listar avisos de licença
         run: |
