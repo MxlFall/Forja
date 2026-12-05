@@ -24,6 +24,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private long sequence=0;
     private long lastState=-1;
     private JSONObject state=new JSONObject();
+    private String renderedSlots="";
     private final Runnable tick=new Runnable(){
         @Override public void run(){
             if(!isAttachedToWindow())return;
@@ -36,7 +37,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
                         state=new JSONObject(line);lastState=modified;
                         virtualW=state.optInt("width",0);virtualH=state.optInt("height",0);
                         ready=true;updateSize(getWidth(),getHeight());updateVisibility();
-                        if(opened&&!mode.isEmpty())renderMenu();
+                        if(opened&&!mode.isEmpty()&&!slotSignature().equals(renderedSlots))renderMenu();
                     }
                 }catch(Exception ignored){}
             }
@@ -129,7 +130,12 @@ public final class ForjaEdgeControls extends RelativeLayout {
         b.setBackgroundColor(0x332f2f2f);b.setPadding(dp(6),dp(5),dp(6),dp(5));b.setMinHeight(dp(42));b.setEnabled(enabled);
         b.setOnClickListener(v->click.run());menu.addView(b,new LinearLayout.LayoutParams(-1,-2));
     }
+    private String slotSignature(){
+        JSONArray slots=state.optJSONArray("slots");
+        return slots==null?"":slots.toString();
+    }
     private void renderMenu(){
+        renderedSlots=slotSignature();
         menu.removeAllViews();menu.addView(title("FORJA"));
         if(!mode.isEmpty()){
             menu.addView(title(mode.equals("save")?"Salvar slot":"Carregar slot"));

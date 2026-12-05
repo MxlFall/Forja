@@ -19,6 +19,11 @@ public final class MainActivity extends SDLActivity {
     private File captureFolder;
     private boolean fixture=true;
     private int generation;
+    private int controlSize=100,controlOpacity=100;
+    private boolean controlVisible=true;
+    int controlSize(){return controlSize;}
+    int controlOpacity(){return controlOpacity;}
+    boolean controlVisible(){return controlVisible;}
     private File fixtureSaves;
     private android.os.Handler probeHandler;
     private String lastProbe="";
@@ -40,6 +45,7 @@ public final class MainActivity extends SDLActivity {
                 captureFolder=new File(prepared.getString("captures"));
                 fixture=prepared.getBoolean("fixture");
                 generation=prepared.getInt("rgss");
+                controlSize=prepared.getInt("controlSize");controlOpacity=prepared.getInt("controlOpacity");controlVisible=prepared.getBoolean("controlVisible");
                 if(fixture)fixtureSaves=new File(prepared.getString("saves"));
             }else{
             int rgss=i.getIntExtra(EXTRA_RGSS,0);

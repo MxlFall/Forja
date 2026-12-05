@@ -57,7 +57,10 @@ public final class RpgLabLaunch {
         File launcher=new File(session,"launcher.json");
         GameData.write(launcher,config.toString());
         File captures=fixture?ForjaFolders.dir(c.getFilesDir(),"forja-smoke-captures"):ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela");
-        JSONObject result=new JSONObject().put("game",original.getAbsolutePath()).put("saves",saves.getAbsolutePath())
+        RpgControlSettings controls=RpgControlSettings.DEFAULT;
+        if(!fixture)try{controls=RpgControlSettingsStore.read(home);}catch(Exception e){android.util.Log.w("ForjaRGSS","Invalid overlay settings; using defaults without rewriting",e);}
+        JSONObject result=new JSONObject().put("controlSize",controls.sizePercent).put("controlOpacity",controls.opacityPercent)
+            .put("controlVisible",controls.visibleInitially).put("game",original.getAbsolutePath()).put("saves",saves.getAbsolutePath())
             .put("slots",slots.getAbsolutePath()).put("rgss",rgss).put("launcher",launcher.getAbsolutePath())
             .put("captures",captures.getAbsolutePath()).put("fixture",fixture);
         if(fixture)GameData.write(new File(c.getFilesDir(),"forja-direct-test.json"),result.toString());

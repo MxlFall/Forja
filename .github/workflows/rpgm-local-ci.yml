@@ -1,0 +1,172 @@
+name: Forja beta1 - integração e testes sem artefatos
+on:
+  push:
+    branches: [rpgm-beta1-lab]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FORJA_RGSS_LAB_ABIS: arm64-v8a,armeabi-v7a,x86_64
+jobs:
+  test:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[local-ci]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: ["arm64-v8a","armeabi-v7a","x86_64"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: BookerRues9/mkxp-z-android-reworked
+          ref: 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
+          path: upstream-mkxp
+          persist-credentials: false
+      - name: Versões do candidato
+        working-directory: upstream-mkxp
+        run: python3 tools/deps.py ci-env >> "$GITHUB_ENV"
+      - name: Dependências do compilador
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config bison xxd wget git unzip python3
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.1'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools ndk;25.2.9519653 build-tools;36.0.0"
+          log-accepted-android-sdk-licenses: false
+      - name: Configurar NDK e SDK
+        run: |
+          NDK="$ANDROID_HOME/ndk/25.2.9519653"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ARCH=linux-x86_64" >> "$GITHUB_ENV"
+          echo "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+          PLATFORM=$(sdkmanager --list 2>/dev/null | grep -o "platforms;${ANDROID_PLATFORM}[^ |]*" | sort -uV | tail -1)
+          test -n "$PLATFORM"
+          sdkmanager --install "$PLATFORM"
+      - name: Testar roteamento de saves no Ruby
+        run: ruby tests/rpgm_saves_test.rb
+      - name: Baixar e verificar arquivo fonte libiconv
+        run: bash tools/rpgm_fetch_iconv.sh upstream-mkxp
+      - name: Baixar fontes da ABI
+        working-directory: upstream-mkxp/app/jni
+        run: bash get_deps.sh
+      - name: Conferir revisões Git aprovadas antes de compilar
+        run: python3 tools/rpgm_source_audit.py verify upstream-mkxp
+      - name: Compilar dependências da ABI
+        working-directory: upstream-mkxp/app/jni
+        run: |
+          make ABI=${{ matrix.abi }}
+          (cd mkxp-z && sh make_xxd.sh)
+      - name: Preparar namespace SDL e jogos de teste
+        run: |
+          ruby tests/rpgm_fixture.rb "$RUNNER_TEMP/forja-rgss-fixtures"
+          python3 tools/rpgm_prepare.py upstream-mkxp ${{ matrix.abi }}
+          python3 tools/rpgm_smoke_prepare.py upstream-mkxp "$RUNNER_TEMP/forja-rgss-fixtures"
+      - name: Compilar APK descartável da ABI
+        working-directory: upstream-mkxp
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PmkxpAbis=${{ matrix.abi }} --no-daemon --stacktrace
+          APK=$(find app/build/outputs/apk/debug -name '*${{ matrix.abi }}*.apk' -print -quit)
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/rpgm-smoke.apk"
+          unzip -p "$APK" lib/${{ matrix.abi }}/libSDL2.so > "$RUNNER_TEMP/rpgm-sdl.so"
+          llvm-readelf -Ws "$RUNNER_TEMP/rpgm-sdl.so" > "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
+          grep -q Java_com_forja_rgss_sdl_SDLActivity "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
+          ! grep -q Java_org_libsdl_app_ "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
+      - name: Preparar payload privado da ABI e verificar ELF
+        run: |
+          python3 tools/rpgm_integrated_lab.py stage upstream-mkxp "$RUNNER_TEMP/rpgm-smoke.apk" "$RUNNER_TEMP/rgss-matrix/rgss-payload-${{ matrix.abi }}" ${{ matrix.abi }}
+          echo "RGSS ${{ matrix.abi }}: compilação, símbolos JNI e payload aprovados."
+      - name: Testar modelo de controles e cópias de saves
+        run: |
+          mkdir -p "$RUNNER_TEMP/forja-java-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-java-tests" app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java tests/RpgSaveCopiesTest.java app/src/main/java/com/mxlfall/forja/RpgControlSettings.java tests/RpgControlSettingsTest.java
+          java -cp "$RUNNER_TEMP/forja-java-tests" com.mxlfall.forja.RpgSaveCopiesTest
+          java -cp "$RUNNER_TEMP/forja-java-tests" com.mxlfall.forja.RpgControlSettingsTest
+      - name: Liberar somente o checkout descartável do motor nativo
+        if: matrix.abi == 'x86_64'
+        run: |
+          test "$GITHUB_WORKSPACE" != /
+          test -f "$GITHUB_WORKSPACE/upstream-mkxp/app/jni/get_deps.sh"
+          rm -rf -- "$GITHUB_WORKSPACE/upstream-mkxp"
+          rm -f -- "$RUNNER_TEMP/rpgm-smoke.apk" "$RUNNER_TEMP/rpgm-sdl.so"
+          echo "FORJA_RGSS_LAB_ABIS=x86_64" >> "$GITHUB_ENV"
+          df -h "$HOME"
+      - uses: android-actions/setup-android@v3
+        if: matrix.abi == 'x86_64'
+        with:
+          packages: "platform-tools platforms;android-34 platforms;android-35 platforms;android-36 build-tools;34.0.0 build-tools;35.0.0 build-tools;36.0.0"
+          log-accepted-android-sdk-licenses: false
+      - name: Combinar ABIs selecionadas e preparar RenPy
+        if: matrix.abi == 'x86_64'
+        run: |
+          python3 tools/rpgm_integrated_lab.py merge "$RUNNER_TEMP/rgss-matrix" "$RUNNER_TEMP/forja-rgss-lab"
+          echo "FORJA_RGSS_LAB_DIR=$RUNNER_TEMP/forja-rgss-lab" >> "$GITHUB_ENV"
+          echo "FORJA_LEGACY_DIR=$RUNNER_TEMP/forja-legacy-payload" >> "$GITHUB_ENV"
+          python3 -m pip install --user Pillow
+      - name: Preparar RenPy 7
+        if: matrix.abi == 'x86_64'
+        run: python3 tools/renpy7_candidate.py
+      - name: Compilar APK combinado descartável
+        if: matrix.abi == 'x86_64'
+        run: python3 tools/renpy_build.py
+      - name: Verificar motores e ícones originais
+        if: matrix.abi == 'x86_64'
+        run: |
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 tools/rpgm_integrated_lab.py verify "$APK" "$FORJA_RGSS_LAB_DIR"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > rpgm-combined-badging.txt
+          grep -q "package: name='com.mxlfall.forja.lab'" rpgm-combined-badging.txt
+      - name: Assinatura descartável exclusiva do laboratório
+        if: matrix.abi == 'x86_64'
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/lab.jks" -storepass android -keypass android -alias lab -keyalg RSA -keysize 2048 -validity 7 -dname "CN=Forja Lab"
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/lab-aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/lab.jks" --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/forja-combined-test.apk" "$RUNNER_TEMP/lab-aligned.apk"
+          "$TOOLS/apksigner" verify "$RUNNER_TEMP/forja-combined-test.apk"
+          rm -f "$RUNNER_TEMP/lab.jks"
+      - name: Liberar espaço de compilação antes de iniciar Android virtual
+        if: matrix.abi == 'x86_64'
+        run: |
+          test -s "$RUNNER_TEMP/forja-combined-test.apk"
+          rm -rf -- "$RUNNER_TEMP/forja-renpy-850" "$RUNNER_TEMP/forja-renpy7-build" "$RUNNER_TEMP/forja-legacy-payload" "$RUNNER_TEMP/forja-rgss-lab" "$RUNNER_TEMP/rgss-matrix"
+          rm -f -- "$RUNNER_TEMP/lab-aligned.apk"
+          df -h "$HOME"
+          echo "APK de laboratório preservado, sem upload."
+      - name: Permitir KVM
+        if: matrix.abi == 'x86_64'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          df -h "$HOME"
+      - name: Testar RGSS no mesmo APK que RenPy
+        if: matrix.abi == 'x86_64'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -partition-size 2048 -no-metrics
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: bash tools/rpgm_smoke_run.sh "$RUNNER_TEMP/forja-combined-test.apk" com.mxlfall.forja.lab 1
+      - name: Resumo da execução local
+        if: always()
+        run: |
+          if test -f rpgm-smoke-report/results.txt; then
+            cat rpgm-smoke-report/results.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if test -f rpgm-combined-report.json; then
+            echo "APK x86 combinado verificado; execução ARM física não testada." >> "$GITHUB_STEP_SUMMARY"
+          fi
