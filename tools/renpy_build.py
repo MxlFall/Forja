@@ -198,7 +198,7 @@ def inject(project):
     # Never use the original game's directory as an extraction destination.
     helper=r'''
     private void installForjaControls(File common) throws java.io.IOException {
-        File marker = new File(common, ".forja-controls-216");
+        File marker = new File(common, ".forja-controls-217");
         File target = new File(common, "zz_forja_controls.rpy");
         if (marker.isFile() && target.isFile()) return;
         File temp = new File(common, "zz_forja_controls.tmp");
@@ -344,8 +344,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>18",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.16"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>19",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.2.17"',s)
     gradle.write_text(s)
     if os.environ.get("FORJA_LEGACY_DIR"):
         from renpy_dual import install
@@ -457,11 +457,24 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.16"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.16",numeric_version=18,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.2.17"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.2.17",numeric_version=19,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))
+    # Check the actual shared screen source with the modern SDK as well.
+    # Independent synthetic project: it is never included in the released APK.
+    lint_project=work/"ForjaControlsLint"
+    (lint_project/"game").mkdir(parents=True,exist_ok=True)
+    shutil.copy2(ROOT/"runtime/forja_controls.rpy",lint_project/"game/zz_forja_controls.rpy")
+    (lint_project/"game/script.rpy").write_text(
+        'define config.name = "Forja controls lint"\ninit -999 python:\n    import os\n    os.environ["FORJA_GAME_DIR"] = config.gamedir\nlabel start:\n    "Teste de controles"\n    return\n',encoding="utf-8")
+    with (ROOT/"renpy8-lint.txt").open("w",encoding="utf-8") as report:
+        run("bash",sdk/"renpy.sh",lint_project,"lint",env=env,stdout=report,stderr=subprocess.STDOUT)
+    lint=(ROOT/"renpy8-lint.txt").read_text(encoding="utf-8",errors="replace")
+    print(lint,flush=True)
+    if re.search(r"(?im)^.*(?:has no property|is not a known|is not a keyword argument|is not defined|not a valid|could not parse|is not a screen|traceback \(most recent call last\)|exception:).*$",lint):
+        raise RuntimeError("Ren'Py 8 controls lint reported compatibility issues")
     output=work/"output";output.mkdir(exist_ok=True)
     # RAPT uses the temporary key only for the intermediate APK. The workflow
     # replaces that signature with the permanent Forja key, then verifies it.
@@ -486,6 +499,7 @@ exec "$HERE/gradlew-original" "$@"
             required={"assets/forja7/private.mp3","assets/forja7/common.zip","assets/forja7/controls.rpy","lib/arm64-v8a/librenpython7.so","lib/armeabi-v7a/librenpython7.so"}
             if not required.issubset(names):raise RuntimeError("Dual runtime payload missing: "+str(required-names))
         if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
+        if z.read("assets/forja-controls.rpy")!=(ROOT/"runtime/forja_controls.rpy").read_bytes(): raise RuntimeError("Bundled controls differ from source")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io
         with zipfile.ZipFile(io.BytesIO(z.read("assets/forja-common.zip"))) as common_archive:

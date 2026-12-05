@@ -76,7 +76,7 @@ init 999 python:
             try:
                 name = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8] + ".png"
                 path = _forja_os.path.join(folder, name)
-                if renpy.screenshot(path):
+                if renpy.screenshot(path) and _forja_os.path.isfile(path) and _forja_os.path.getsize(path) > 0:
                     renpy.notify("Captura salva em .Forja/Capturas de Tela")
                 else:
                     renpy.notify("Não foi possível salvar a captura.")
@@ -196,10 +196,17 @@ screen forja_runtime_controls():
                         if slots_mode:
                             text ("Salvar slot" if slots_mode == "save" else "Carregar slot") color "#D7B66D" size unit
                             for slot in range(1, 6):
-                                if slots_mode == "save":
-                                    textbutton ("Slot %02d" % slot) text_size unit action FileSave("forja-%d" % slot, slot=True, confirm=True)
-                                else:
-                                    textbutton ("Slot %02d" % slot) text_size unit action FileLoad("forja-%d" % slot, slot=True, confirm=True)
+                                $ slot_name = "forja-%d" % slot
+                                $ occupied = FileLoadable(slot_name, slot=True)
+                                $ stamp = FileTime(slot_name, format="%d/%m/%Y %H:%M", empty="Vazio", slot=True)
+                                vbox:
+                                    spacing 2
+                                    if slots_mode == "save":
+                                        textbutton ("Slot %02d — %s" % (slot, "Ocupado" if occupied else "Vazio")) text_size unit action FileSave(slot_name, slot=True, confirm=True)
+                                    else:
+                                        textbutton ("Slot %02d — %s" % (slot, "Ocupado" if occupied else "Vazio")) text_size unit sensitive occupied action FileLoad(slot_name, slot=True, confirm=True)
+                                    if occupied:
+                                        text stamp size int(unit*0.8) color "#C6C0B5"
                             textbutton "Voltar" text_size unit action SetScreenVariable("slots_mode", "")
                         else:
                             textbutton ("Ocultar controles" if gamepad else "Mostrar controles") text_size unit action [SetScreenVariable("gamepad", not gamepad), SetScreenVariable("expanded", False)]
@@ -212,6 +219,7 @@ screen forja_runtime_controls():
                             textbutton "Configurações gerais":
                                 text_size unit
                                 action [SetScreenVariable("expanded", False), Show("forja_runtime_settings", scope="general")]
+                            text ("Ren’Py " + renpy.version_only) color "#C6C0B5" size int(unit*0.8)
                             textbutton "Sair do jogo" text_size unit action Quit(confirm=True)
 
 screen forja_runtime_settings(scope):

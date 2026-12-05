@@ -107,6 +107,10 @@ public final class RenPyGames {
             +"    \"Forja: Ren'Py [actual] iniciou corretamente.\"\n"
             +"    menu:\n"
             +"        \"Continuar\":\n"
+            +"            python:\n"
+            +"                if logdir:\n"
+            +"                    with open(os.path.join(logdir, 'startup.txt'), 'a') as out:\n"
+            +"                        out.write('FORJA_SELFTEST: dialogue_choice_completed\\n')\n"
             +"            \"Teste de dialogo e escolha concluido.\"\n"
             +"    \"Abra o menu Forja e teste os controles, slots e capturas.\"\n"
             +"    return\n";
