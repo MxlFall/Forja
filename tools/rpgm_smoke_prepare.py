@@ -97,6 +97,21 @@ public final class ForjaSmokeActivity extends Activity {
     }
 }
 ''',encoding="utf-8")
+# Replace only the synthetic test's overlay; retain the upstream real-game UI.
+control_source=pathlib.Path(__file__).resolve().parents[1]/"runtime/rpgm/ForjaRpgControls.java"
+shutil.copy2(control_source,java/"com/hatkid/mkxpz/ForjaRpgControls.java")
+activity=java/"com/hatkid/mkxpz/MainActivity.java"
+source=activity.read_text(encoding="utf-8")
+anchor="        handleIntentAction(getIntent());"
+if source.count(anchor)!=1:
+    raise RuntimeError("Game activity hook changed")
+source=source.replace(anchor,'''        if (mGameId.startsWith("forja-smoke-")) {
+            mTouch.setVisibility(android.view.View.GONE);
+            if(mMenuButton != null)mMenuButton.setVisibility(android.view.View.GONE);
+            new ForjaRpgControls(this,(RelativeLayout)mLayout);
+        }
+'''+anchor,1)
+activity.write_text(source,encoding="utf-8")
 manifest=app/"src/main/AndroidManifest.xml"
 tree=ET.parse(manifest)
 ns="{http://schemas.android.com/apk/res/android}"

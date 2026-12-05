@@ -21,6 +21,11 @@ module ForjaRpgSaves
       end
       true
     end
+    # Used by the host tests before deleting their temporary trees.
+    # Production uses one game per process.
+    def deactivate
+      @game = @saves = @extension = nil
+    end
     def destination(path)
       return nil unless @game && path.is_a?(String)
       # No traversal, other subdirectories or absolute path outside game.

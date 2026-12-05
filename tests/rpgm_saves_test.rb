@@ -44,6 +44,9 @@ Dir.mktmpdir('forja-rgss-') do |base|
     # Read via a pre-opened IO? Route intentionally applies to absolute original
     # path too; inspect disk via a separate subprocess, not the patched File API.
     check(IO.popen(["cat",original], &:read) == "original must remain", "original overwritten")
+    ForjaRpgSaves.deactivate
   end
+ensure
+  ForjaRpgSaves.deactivate
 end
 puts "RGSS standard-save routing tests passed (host Ruby)."

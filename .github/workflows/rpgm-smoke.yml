@@ -9,6 +9,7 @@ on:
       - 'tools/rpgm_smoke_run.sh'
       - 'tests/rpgm_fixture.rb'
       - 'runtime/forja_rpg_saves.rb'
+      - 'runtime/rpgm/ForjaRpgControls.java'
       - 'tests/rpgm_saves_test.rb'
 permissions:
   contents: read
@@ -76,6 +77,11 @@ jobs:
           llvm-readelf -Ws "$RUNNER_TEMP/rpgm-sdl.so" > "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
           grep -q Java_com_forja_rgss_sdl_SDLActivity "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
           ! grep -q Java_org_libsdl_app_ "$RUNNER_TEMP/rpgm-sdl-symbols.txt"
+      - name: Liberar espaço para Android virtual
+        run: |
+          rm -rf upstream-mkxp
+          df -h "$HOME"
+          test "$(df -Pk "$HOME" | awk 'NR==2 {print $4}')" -ge 4194304
       - name: Permitir KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -87,7 +93,10 @@ jobs:
           api-level: 30
           arch: x86_64
           target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -partition-size 2048 -no-metrics
+          disk-size: 2048M
+          ram-size: 2048M
+          emulator-boot-timeout: 600
           disable-animations: true
           script: bash tools/rpgm_smoke_run.sh "$RUNNER_TEMP/rpgm-smoke.apk"
       - uses: actions/upload-artifact@v4
