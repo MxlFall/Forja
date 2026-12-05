@@ -455,7 +455,46 @@ public class MainActivity extends Activity {
             .setPositiveButton("Executar",(d,w)->{
                 try{artworkCache.evictAll();startActivity(RpgLabLaunch.intent(this,g.name,g.uri,false));}
                 catch(Exception e){toast("Não foi possível iniciar o motor: "+e.getMessage());}
-            }).setNegativeButton("Cancelar",null).show();
+            }).setNeutralButton("Cópias dos saves",(d,w)->rpgSaveCopies(g)).setNegativeButton("Cancelar",null).show();
+    }
+    private void rpgSaveCopies(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        rpgCopyTask(g,null,false);
+    }
+    private void rpgCopyTask(Game g,String selected,boolean create){
+        if(scanning)return;
+        scanning=true;importStatus="Verificando cópias dos saves...";render();
+        new Thread(()->{
+            try{
+                java.io.File original=RenPyGames.resolveExternalFolder(this,g.uri).getCanonicalFile();
+                int version=RpgLaunchPlan.generation(PcGameValidator.rpg(original));
+                if(version==0)throw new java.io.IOException("Apenas XP, VX e VX Ace.");
+                java.io.File home=GameData.ensure(this,g).getCanonicalFile();
+                String o=original.getPath(),h=home.getPath();
+                if(o.equals(h)||o.startsWith(h+java.io.File.separator)||h.startsWith(o+java.io.File.separator))throw new java.io.IOException("Dados e jogo precisam ficar separados.");
+                java.io.File saves=ForjaFolders.dir(home,"Saves"),slots=ForjaFolders.dir(home,"Slots");
+                String result=create?"Cópia criada em "+RpgSaveCopies.create(saves,slots,version).getAbsolutePath():selected!=null?"Recuperação criada em "+RpgSaveCopies.recover(slots,selected,version).getAbsolutePath():null;
+                java.io.File[] copies=RpgSaveCopies.list(slots);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    scanning=false;render();
+                    if(result!=null){
+                        new AlertDialog.Builder(this).setTitle("Cópia verificada").setMessage(result+"\n\nOs saves ativos e o jogo original não foram substituídos.").setPositiveButton("OK",(d,w)->rpgSaveCopies(g)).show();
+                        return;
+                    }
+                    String[] labels=new String[copies.length];
+                    java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance();
+                    for(int n=0;n<copies.length;n++)labels[n]=format.format(new java.util.Date(copies[n].lastModified()))+" • "+copies[n].getName().substring(5,13);
+                    AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Cópias dos saves • "+g.name)
+                        .setPositiveButton("Criar cópia",(d,w)->rpgCopyTask(g,null,true)).setNegativeButton("Fechar",null);
+                    if(copies.length==0)dialog.setMessage("Nenhuma cópia. Salve pelo menu do jogo e encerre antes de criar.");
+                    else dialog.setItems(labels,(d,n)->new AlertDialog.Builder(this).setTitle("Recuperar cópia")
+                        .setMessage("Verificar e extrair esta cópia em uma pasta nova dentro de Slots? Nenhum save ativo será substituído. Não é um save state.")
+                        .setPositiveButton("Recuperar",(x,y)->rpgCopyTask(g,copies[n].getName(),false)).setNegativeButton("Cancelar",null).show());
+                    dialog.show();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
+        },"forja-rpg-copies").start();
     }
     private void rpgDetails(Game g){
         if(scanning){toast("Tarefa em andamento.");return;}
