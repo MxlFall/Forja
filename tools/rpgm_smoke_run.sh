@@ -64,6 +64,11 @@ for rgss in 1 2 3; do
     fi
   fi
   adb logcat -d -v threadtime > "rpgm-smoke-report/rgss$rgss-logcat.txt"
+  if [ "$started" != 1 ]; then
+    echo "::group::RGSS$rgss startup diagnostics"
+    grep -E 'ForjaRGSS|ForjaDirectSmoke|SDL +:|AndroidRuntime|FATAL EXCEPTION|Fatal signal|mkxp-z|Unable to open|UnsatisfiedLinkError|dlopen' "rpgm-smoke-report/rgss$rgss-logcat.txt" | tail -n 100 || true
+    echo "::endgroup::"
+  fi
   printf 'RGSS%s graphics=%s touch=%s saves=%s menu=%s capture=%s\n' "$rgss" "$started" "$input" "$saved" "$menu" "$capture" | tee -a rpgm-smoke-report/results.txt
   if [ "$started" != 1 ] || [ "$input" != 1 ] || [ "$saved" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then failed=1; fi
 done

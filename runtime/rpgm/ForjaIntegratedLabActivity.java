@@ -46,6 +46,23 @@ public final class MainActivity extends SDLActivity {
         super.onCreate(state);
         if(mLayout!=null)new ForjaRpgControls(this,(RelativeLayout)mLayout);
     }
+    // The pinned mkxp-z SDL fork deliberately leaves onStart() idle.
+    // Its upstream MainActivity calls resumeNativeThread() in onStart()
+    // on API 24+, whereas SDLActivity.onResume() handles pre-24 devices.
+    // Without this handoff the surface and JNI load, but SDLThread never starts.
+    @Override protected void onStart(){
+        super.onStart();
+        if(GAME_PATH!=null && mLayout!=null && mHasMultiWindow){
+            Log.i("ForjaRGSS","Starting/resuming SDL native thread for RGSS"+generation);
+            resumeNativeThread();
+        }
+    }
+    @Override protected void onDestroy(){
+        super.onDestroy();
+        // This activity lives exclusively in :rgss. Ruby cannot reliably
+        // reinitialize in the same process after a game has exited.
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
     @Override protected String[] getArguments(){return launcher==null?new String[0]:new String[]{"--conf="+launcher};}
     @Override protected String[] getLibraries(){
         return new String[]{"SDL2","SDL2_image","SDL2_ttf","SDL2_sound","openal","ruby","mkxp-z"};
