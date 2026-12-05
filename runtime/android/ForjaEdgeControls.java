@@ -155,7 +155,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private final class IconButton extends View {
         private final Bitmap image;
         private final String label;
-        private final boolean oval,isForge;
+        private final boolean oval,isForge,originalOval;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         IconButton(String text,String path,boolean capsule,String command){
             super(host);label=text;oval=capsule;isForge=text.equals("Forja");
@@ -165,6 +165,14 @@ public final class ForjaEdgeControls extends RelativeLayout {
                 BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=2;
                 bitmap=BitmapFactory.decodeFile(new File(artwork,path).getPath(),opts);
             }
+            boolean exact=false;
+            if(isForge){
+                try(java.io.InputStream in=host.getAssets().open("forja-oval.png")){
+                    Bitmap original=BitmapFactory.decodeStream(in);
+                    if(original!=null){bitmap=original;exact=true;}
+                }catch(IOException ignored){}
+            }
+            originalOval=exact;
             image=bitmap;
             if(command!=null)setOnClickListener(v->{if(command.equals("capture")){opened=false;updateVisibility();}send(command);});
         }
@@ -172,7 +180,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
             super.onDraw(canvas);
             float w=getWidth(),h=getHeight();
             paint.setAlpha(225);
-            if(image!=null&&!isForge){canvas.drawBitmap(image,null,new RectF(0,0,w,h),paint);return;}
+            if(image!=null&&(!isForge||originalOval)){canvas.drawBitmap(image,null,new RectF(0,0,w,h),paint);return;}
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1.4f)));paint.setColor(0xddeeeeee);
             float r=oval?h/2:dp(3);
             canvas.drawRoundRect(new RectF(dp(2),dp(2),w-dp(2),h-dp(2)),r,r,paint);

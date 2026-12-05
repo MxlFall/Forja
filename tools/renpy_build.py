@@ -109,6 +109,14 @@ def inject(project):
     common_zip=pathlib.Path(os.environ["FORJA_COMMON_ZIP"])
     shutil.copy2(common_zip,app/"assets"/"forja-common.zip")
     shutil.copy2(ROOT/"runtime/forja_controls.rpy",app/"assets"/"forja-controls.rpy")
+    oval=ROOT/"forja-oval.png"
+    if oval.is_file():
+        from PIL import Image
+        with Image.open(oval) as icon:
+            if icon.size != (512,224) or icon.mode != "RGBA": raise RuntimeError("Invalid Forja oval asset")
+        shutil.copy2(oval,app/"assets"/"forja-oval.png")
+    else:
+        print("Forja oval original not uploaded; retaining fallback",flush=True)
     java=list(project.rglob("PythonSDLActivity.java"))
     if len(java)!=1: raise RuntimeError("Expected one runtime activity source")
     needle='nativeSetEnv("ANDROID_APK", apkFilePath);'
