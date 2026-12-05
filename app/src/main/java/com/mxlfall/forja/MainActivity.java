@@ -457,6 +457,54 @@ public class MainActivity extends Activity {
                 catch(Exception e){toast("Não foi possível iniciar o motor: "+e.getMessage());}
             }).setNeutralButton("Cópias dos saves",(d,w)->rpgSaveCopies(g)).setNegativeButton("Cancelar",null).show();
     }
+    private void rpgControlsConfig(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        scanning=true;importStatus="Lendo configuração dos controles...";render();
+        new Thread(()->{
+            try{
+                java.io.File original=RenPyGames.resolveExternalFolder(this,g.uri).getCanonicalFile();
+                if(RpgLaunchPlan.generation(PcGameValidator.rpg(original))==0)throw new java.io.IOException("Apenas XP, VX e VX Ace.");
+                java.io.File home=GameData.ensure(this,g).getCanonicalFile();
+                String o=original.getPath(),h=home.getPath();
+                if(o.equals(h)||o.startsWith(h+java.io.File.separator)||h.startsWith(o+java.io.File.separator))throw new java.io.IOException("Dados e jogo precisam ficar separados.");
+                RpgControlSettings value;boolean invalid=false;
+                try{value=RpgLabLaunch.readControls(home);}catch(Exception e){value=RpgControlSettings.DEFAULT;invalid=true;}
+                final RpgControlSettings current=value;final boolean damaged=invalid;
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    scanning=false;render();
+                    android.widget.LinearLayout panel=new android.widget.LinearLayout(this);
+                    panel.setOrientation(android.widget.LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(8),dp(18),dp(8));
+                    android.widget.TextView sizeLabel=new android.widget.TextView(this);sizeLabel.setText("Tamanho dos controles");
+                    panel.addView(sizeLabel);
+                    android.widget.Spinner size=new android.widget.Spinner(this);
+                    String[] sizeLabels={"Pequeno (80%)","Normal (100%)","Grande (120%)"};
+                    android.widget.ArrayAdapter<String> sa=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,sizeLabels);
+                    size.setAdapter(sa);size.setSelection(current.sizePercent==80?0:current.sizePercent==120?2:1);panel.addView(size);
+                    android.widget.TextView opacityLabel=new android.widget.TextView(this);opacityLabel.setText("Opacidade dos controles");panel.addView(opacityLabel);
+                    android.widget.Spinner opacity=new android.widget.Spinner(this);
+                    android.widget.ArrayAdapter<String> oa=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"50%","75%","100%"});
+                    opacity.setAdapter(oa);opacity.setSelection(current.opacityPercent==50?0:current.opacityPercent==75?1:2);panel.addView(opacity);
+                    android.widget.CheckBox visible=new android.widget.CheckBox(this);visible.setText("Mostrar controles ao iniciar");visible.setChecked(current.visibleInitially);panel.addView(visible);
+                    android.widget.TextView note=new android.widget.TextView(this);note.setText((damaged?"Configuração anterior inválida. Salvar substituirá somente esta configuração.\n\n":"")+"Aplicado na próxima execução. O botão Forja e a captura continuam visíveis.");panel.addView(note);
+                    new AlertDialog.Builder(this).setTitle("Controles • "+g.name).setView(panel)
+                        .setPositiveButton("Salvar",(d,w)->saveRpgControls(home,new RpgControlSettings(new int[]{80,100,120}[size.getSelectedItemPosition()],new int[]{50,75,100}[opacity.getSelectedItemPosition()],visible.isChecked())))
+                        .setNeutralButton("Padrão",(d,w)->saveRpgControls(home,RpgControlSettings.DEFAULT))
+                        .setNegativeButton("Cancelar",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
+        },"forja-rgss-settings").start();
+    }
+    private void saveRpgControls(java.io.File home,RpgControlSettings settings){
+        if(scanning)return;
+        scanning=true;importStatus="Salvando configuração dos controles...";render();
+        new Thread(()->{
+            try{RpgLabLaunch.writeControls(home,settings);
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast("Configuração salva para a próxima execução.");}});
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
+        },"forja-rgss-settings-write").start();
+    }
     private void rpgSaveCopies(Game g){
         if(scanning){toast("Tarefa em andamento.");return;}
         rpgCopyTask(g,null,false);
@@ -564,7 +612,7 @@ public class MainActivity extends Activity {
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
         if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7 (experimental)");}}
-        if("RPG Maker".equals(g.system)){items.add("Preparar pasta de dados");items.add("Preparar configuração RGSS");items.add("Vincular dados existentes");}
+        if("RPG Maker".equals(g.system)){items.add("Preparar pasta de dados");items.add("Preparar configuração RGSS");items.add("Configuração dos controles RGSS");items.add("Cópias dos saves");items.add("Vincular dados existentes");}
         items.add("Escolher capa");if(PcGameValidator.pc(g.system))items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");items.add("Remover da biblioteca");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
             String choice=items.get(w);
@@ -575,7 +623,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Cancelar",null).show();
             }else if(choice.equals("Motor do jogo"))chooseEngine(g);else if(choice.equals("Executar com Ren’Py 7 (experimental)")){
                 new AlertDialog.Builder(this).setTitle("Ren’Py 7 experimental").setMessage("Os saves do motor 7 ficam separados. O motor pode recompilar scripts na pasta original; use uma cópia de teste do jogo.").setPositiveButton("Executar",(a,b)->playRenPy(g,RenPyEngineChoice.LEGACY)).setNegativeButton("Cancelar",null).show();
-            }else if(choice.equals("Preparar configuração RGSS"))prepareRpgLaunch(g);else if(choice.equals("Preparar pasta de dados"))prepareRpgData(g);else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else if(choice.equals("Remover da biblioteca"))confirmRemove(g);else details(g);
+            }else if(choice.equals("Configuração dos controles RGSS"))rpgControlsConfig(g);else if(choice.equals("Cópias dos saves"))rpgSaveCopies(g);else if(choice.equals("Preparar configuração RGSS"))prepareRpgLaunch(g);else if(choice.equals("Preparar pasta de dados"))prepareRpgData(g);else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else if(choice.equals("Remover da biblioteca"))confirmRemove(g);else details(g);
         }).show();
     }
     private void confirmRemove(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage("Remover somente da biblioteca? Os arquivos do jogo e os dados salvos serão mantidos. Uma nova busca pode adicioná-lo novamente.").setPositiveButton("Remover",(d,w)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show();}

@@ -1,10 +1,12 @@
-name: Forja - teste leve de copias RGSS
+name: Forja - testes leves de dados e controles RGSS
 on:
   push:
     branches: [rpgm-v030-preparacao]
     paths:
       - 'app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java'
       - 'tests/RpgSaveCopiesTest.java'
+      - 'app/src/main/java/com/mxlfall/forja/RpgControlSettings.java'
+      - 'tests/RpgControlSettingsTest.java'
       - '.github/workflows/rpgm-copies-host.yml'
 permissions:
   contents: read
@@ -17,5 +19,6 @@ jobs:
       - name: Compilar e testar copias sem artefatos
         run: |
           mkdir -p "$RUNNER_TEMP/forja-copies"
-          javac -d "$RUNNER_TEMP/forja-copies" app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java tests/RpgSaveCopiesTest.java
+          javac -d "$RUNNER_TEMP/forja-copies" app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java tests/RpgSaveCopiesTest.java app/src/main/java/com/mxlfall/forja/RpgControlSettings.java tests/RpgControlSettingsTest.java
           java -cp "$RUNNER_TEMP/forja-copies" com.mxlfall.forja.RpgSaveCopiesTest
+          java -cp "$RUNNER_TEMP/forja-copies" com.mxlfall.forja.RpgControlSettingsTest

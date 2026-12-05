@@ -23,6 +23,17 @@ public final class RpgLabLaunch {
         for(byte b:bytes){int v=b&255;hex.append("0123456789abcdef".charAt(v>>>4)).append("0123456789abcdef".charAt(v&15));}
         return "[\""+hex+"\"].pack(\"H*\").force_encoding(\"UTF-8\")";
     }
+    static File controlFile(File home)throws IOException{
+        return GameData.safeChild(ForjaFolders.dir(home,"Confs"),"rgss-controls-v1.txt");
+    }
+    static RpgControlSettings readControls(File home)throws IOException{
+        File f=controlFile(home);
+        if(!f.exists())return RpgControlSettings.DEFAULT;
+        return RpgControlSettings.decode(GameData.read(f,128));
+    }
+    static void writeControls(File home,RpgControlSettings settings)throws IOException{
+        GameData.write(controlFile(home),settings.encode());
+    }
     public static JSONObject prepare(Context c,Intent i)throws Exception{
         String source=i.getStringExtra("forja_rgss_uri"),title=i.getStringExtra("forja_rgss_title");
         if(source==null||title==null||title.trim().isEmpty())throw new IOException("Selecione um jogo local.");
@@ -57,7 +68,10 @@ public final class RpgLabLaunch {
         File launcher=new File(session,"launcher.json");
         GameData.write(launcher,config.toString());
         File captures=fixture?ForjaFolders.dir(c.getFilesDir(),"forja-smoke-captures"):ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela");
-        JSONObject result=new JSONObject().put("game",original.getAbsolutePath()).put("saves",saves.getAbsolutePath())
+        RpgControlSettings controls=RpgControlSettings.DEFAULT;
+        if(!fixture)try{controls=readControls(home);}catch(Exception e){android.util.Log.w("ForjaRGSS","Invalid overlay settings; using defaults without rewriting",e);}
+        JSONObject result=new JSONObject().put("controlSize",controls.sizePercent).put("controlOpacity",controls.opacityPercent)
+            .put("controlVisible",controls.visibleInitially).put("game",original.getAbsolutePath()).put("saves",saves.getAbsolutePath())
             .put("slots",slots.getAbsolutePath()).put("rgss",rgss).put("launcher",launcher.getAbsolutePath())
             .put("captures",captures.getAbsolutePath()).put("fixture",fixture);
         if(fixture)GameData.write(new File(c.getFilesDir(),"forja-direct-test.json"),result.toString());

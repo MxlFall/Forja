@@ -15,6 +15,24 @@ final class ForjaRpgControls {
     private final RelativeLayout overlay;
     private final LinearLayout keys, actions, drawer;
     private final HashSet<Integer> pressed=new HashSet<>();
+    private int controlSize=100,controlOpacity=100;
+    private boolean controlVisible=true;
+    // The isolated upstream fixture has no Forja library settings. Keep its
+    // defaults and avoid adding an application-class dependency to that APK.
+    private void loadControlSettings(){
+        try{
+            java.lang.reflect.Method size=activity.getClass().getDeclaredMethod("controlSize");
+            java.lang.reflect.Method opacity=activity.getClass().getDeclaredMethod("controlOpacity");
+            java.lang.reflect.Method visible=activity.getClass().getDeclaredMethod("controlVisible");
+            size.setAccessible(true);opacity.setAccessible(true);visible.setAccessible(true);
+            int s=(Integer)size.invoke(activity),o=(Integer)opacity.invoke(activity);
+            boolean v=(Boolean)visible.invoke(activity);
+            if((s==80||s==100||s==120)&&(o==50||o==75||o==100)){controlSize=s;controlOpacity=o;controlVisible=v;}
+        }catch(NoSuchMethodException ignored){}catch(ReflectiveOperationException e){android.util.Log.w("ForjaRGSS","Overlay defaults",e);}
+    }
+    private void addControl(LinearLayout l,View v,int w,int h){
+        add(l,v,Math.round(w*controlSize/100f),Math.round(h*controlSize/100f));
+    }
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setGravity(Gravity.CENTER);return r;}
     private LinearLayout col(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER_HORIZONTAL);return l;}
@@ -98,22 +116,22 @@ final class ForjaRpgControls {
         }catch(Exception e){bitmap.recycle();android.util.Log.e("ForjaRGSS","PixelCopy failed",e);}
     }
     ForjaRpgControls(MainActivity a,RelativeLayout parent){
-        activity=a;overlay=new RelativeLayout(a);
+        activity=a;loadControlSettings();overlay=new RelativeLayout(a);
         parent.addView(overlay,new RelativeLayout.LayoutParams(-1,-1));
         keys=col();actions=col();drawer=col();
         RelativeLayout.LayoutParams kp=position(-2,-2,RelativeLayout.ALIGN_PARENT_BOTTOM,RelativeLayout.ALIGN_PARENT_LEFT);
         kp.setMargins(dp(4),0,0,dp(4));overlay.addView(keys,kp);
         LinearLayout top=row(),middle=row(),bottom=row();
         keys.addView(top);keys.addView(middle);keys.addView(bottom);
-        add(top,key("Cima","up.png",KeyEvent.KEYCODE_DPAD_UP),42,42);
-        add(middle,key("Esquerda","left.png",KeyEvent.KEYCODE_DPAD_LEFT),42,42);
-        add(middle,new Space(a),42,42);
-        add(middle,key("Direita","right.png",KeyEvent.KEYCODE_DPAD_RIGHT),42,42);
-        add(bottom,key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),42,42);
+        addControl(top,key("Cima","up.png",KeyEvent.KEYCODE_DPAD_UP),42,42);
+        addControl(middle,key("Esquerda","left.png",KeyEvent.KEYCODE_DPAD_LEFT),42,42);
+        addControl(middle,new Space(a),42,42);
+        addControl(middle,key("Direita","right.png",KeyEvent.KEYCODE_DPAD_RIGHT),42,42);
+        addControl(bottom,key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),42,42);
         RelativeLayout.LayoutParams ap=position(-2,-2,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_BOTTOM);
         ap.setMargins(0,0,dp(4),dp(4));overlay.addView(actions,ap);
-        add(actions,key("OK","ok.png",KeyEvent.KEYCODE_ENTER),50,50);
-        add(actions,key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),66,29);
+        addControl(actions,key("OK","ok.png",KeyEvent.KEYCODE_ENTER),50,50);
+        addControl(actions,key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),66,29);
         LinearLayout toolbar=row();
         ImageButton camera=icon("Captura","capture.png"),menu=icon("Menu","forja-oval.png");
         add(toolbar,camera,66,29);add(toolbar,menu,66,29);
@@ -127,11 +145,14 @@ final class ForjaRpgControls {
             int visibility=keys.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;
             keys.setVisibility(visibility);actions.setVisibility(visibility);drawer.setVisibility(View.GONE);
         });
-        item("Sair do jogo",()->new AlertDialog.Builder(a).setMessage("Encerrar o teste?")
+        item("Sair do jogo",()->new AlertDialog.Builder(a).setMessage("Encerrar o jogo?")
             .setPositiveButton("Sair",(x,y)->MainActivity.nativeRequestQuit()).setNegativeButton("Cancelar",null).show());
         item("Fechar",()->drawer.setVisibility(View.GONE));
         menu.setOnClickListener(v->{releaseAll();drawer.setVisibility(drawer.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});
         camera.setOnClickListener(v->{drawer.setVisibility(View.GONE);capture();});
+        keys.setAlpha(controlOpacity/100f);actions.setAlpha(controlOpacity/100f);
+        if(!controlVisible){keys.setVisibility(View.GONE);actions.setVisibility(View.GONE);}
+        // Menu/capture always remain accessible, even at zero gameplay controls.
         toolbar.bringToFront();
     }
 }
