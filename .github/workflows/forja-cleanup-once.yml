@@ -1,0 +1,61 @@
+name: Forja - limpeza pontual de artefatos autorizada
+on:
+  push:
+    branches: [forja-cleanup-20261205]
+    paths: ['.github/workflows/forja-cleanup-once.yml']
+permissions:
+  actions: write
+  contents: none
+jobs:
+  cleanup:
+    if: github.repository == 'MxlFall/Forja'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Excluir somente artefatos antigos inventariados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          base = "https://api.github.com/repos/MxlFall/Forja"
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+          planned = json.loads('''[[15920371626,"rgss-payload-x86_64",47489622730,14386494],[15920242950,"forja-combined-internal-apk",47489622730,126241886],[15917318331,"rgss-payload-x86_64",47483244544,14385067],[15917259704,"forja-combined-internal-apk",47483244544,152499733],[15917113770,"rgss-payload-arm64-v8a",47483244544,14272740],[15916794333,"rgss-payload-armeabi-v7a",47483244544,12211945],[15916437113,"forja-combined-internal-apk",47479844016,152500796],[15915952459,"rgss-payload-x86_64",47479844016,14384406],[15915922348,"rgss-payload-armeabi-v7a",47479844016,12211560],[15915574618,"rgss-payload-arm64-v8a",47479844016,14272165],[15915105239,"rgss-payload-arm64-v8a",47476327599,14271847],[15914891372,"forja-combined-internal-apk",47476327599,152497391],[15914675004,"rgss-payload-x86_64",47476327599,14383854],[15914321945,"forja-combined-internal-apk",47474366014,152491390],[15914151430,"rgss-payload-arm64-v8a",47474366014,14269599],[15913596593,"rgss-payload-armeabi-v7a",47474366014,12209057],[15913533963,"rgss-payload-armeabi-v7a",47476327599,12211093],[15913387477,"rgss-payload-x86_64",47474366014,14381973],[15913317291,"RGSS-internal-test-apk",47474034690,16333754],[15912245041,"Forja-v0.3.0-alpha6-assinado",47470755948,104600659],[15911809281,"Forja-v0.3.0-alpha6-assinado",47472872569,104601929],[15909990803,"Forja-v0.3.0-alpha4-assinado",47466041821,104593217],[15909278421,"Forja-v0.3.0-alpha5-assinado",47466861968,104594286],[15908653691,"Forja-v0.3.0-alpha3-assinado",47464228325,104594044],[15905549836,"Forja-v0.3.0-alpha2-assinado",47460680114,104591831],[15904897392,"Forja-v0.3.0-alpha1-assinado",47456070119,104590976],[15902910864,"Forja-v0.2.16-assinado",47451352615,104588421],[15902171292,"Forja-v0.2.15-assinado",47449724957,104584797],[15902160181,"Forja-v0.2.14-assinado",47448329754,104583370],[15901993790,"Forja-dual-experimental",47451352605,104588236],[15898766386,"Forja-v0.2.12-assinado",47440682969,69285747],[15898527843,"Forja-v0.2.13-assinado",47443577712,69288480],[15898209750,"Forja-dual-experimental",47445181140,104582139],[15898149652,"Forja-v0.2.13-assinado",47445181057,69287847],[15897695198,"Forja-v0.2.12-assinado",47439403609,69284747],[15896466083,"Forja-v0.2.11-assinado",47436819041,69283990],[15895039280,"Forja-v0.2.11-assinado",47435352157,54892055],[15892749745,"Forja-v0.2.10-assinado",47432455950,54889708],[15889127098,"Forja-v0.2.9-assinado",47423541055,54885701],[15883228966,"Forja-v0.2.8-assinado",47413916864,54880214],[15862361004,"Forja-v0.2.7-assinado",47375811131,54872288],[15858184846,"Forja-v0.2.6-assinado",47372856004,54868598],[15848179962,"Forja-v0.2.5-assinado",47352311756,54963596],[15817731875,"Forja-v0.2.4-assinado",47285267919,54959642],[15816067178,"Forja-v0.2.3-assinado",47281069307,52347181],[15813868674,"Forja-v0.2.1-assinado",47278482167,52343966],[15813522055,"Forja-v0.2-assinado",47275844575,52340670]]''')
+          protected = {15913003835,15912777988,15904072214}
+          def request(path, method="GET"):
+              req = urllib.request.Request(base+path, headers=headers, method=method)
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.load(resp) if method == "GET" else resp.status
+          eligible = []
+          for aid,name,rid,size in planned:
+              assert aid not in protected
+              try:
+                  item = request(f"/actions/artifacts/{aid}")
+              except urllib.error.HTTPError as e:
+                  if e.code == 404:
+                      print("Already absent:", aid); continue
+                  raise
+              assert item["id"] == aid and item["name"] == name and item["size_in_bytes"] == size
+              assert item["workflow_run"]["id"] == rid
+              run = request(f"/actions/runs/{rid}")
+              if run["status"] != "completed":
+                  print("Skipping active run:", rid); continue
+              eligible.append((aid,name,size))
+          print("Validated",len(eligible),"disposable artifacts, bytes",sum(x[2] for x in eligible))
+          freed = 0
+          deleted = 0
+          for aid,name,size in eligible:
+              try:
+                  status = request(f"/actions/artifacts/{aid}", "DELETE")
+                  assert status == 204
+                  deleted += 1
+                  freed += size
+                  print("Deleted", aid, name, size)
+              except urllib.error.HTTPError as e:
+                  if e.code == 404: continue
+                  raise
+          print("Removed",deleted,"artifacts;",freed,"bytes")
+          for aid in protected:
+              item = request(f"/actions/artifacts/{aid}")
+              print("Protected:", item["id"], item["name"])
+          PY
