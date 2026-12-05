@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text("v0.2.17",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{TextView version=text("v0.3.0-alpha1",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja v0.2.17  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.3.0-alpha1  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -407,15 +407,40 @@ public class MainActivity extends Activity {
         if(legacy&&!legacyAvailable()){toast("Motor 7 não disponível.");return;}
         try{launchEngine(RenPyGames.selfTest(this,legacy),null,legacy);}catch(Exception e){showLaunchFailure("Preparar teste interno",e);}
     }
-    private void details(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage(g.system+"\n\n"+g.uri+"\n\nA execução será habilitada quando o motor correspondente for integrado.").setPositiveButton("Fechar",null).setNegativeButton("Remover da biblioteca",(d,w)->new AlertDialog.Builder(this).setMessage("Remover somente da biblioteca? O arquivo original será mantido.").setPositiveButton("Remover",(a,b)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show()).show();}
+    private void details(Game g){
+        if("RPG Maker".equals(g.system)){rpgDetails(g);return;}
+        new AlertDialog.Builder(this).setTitle(g.name).setMessage(g.system+"\n\n"+g.uri+"\n\n"+("Visual Novel".equals(g.system)?"Motores Ren’Py 7/8 disponíveis.":"Motor ainda não integrado.")).setPositiveButton("Fechar",null).setNegativeButton("Remover da biblioteca",(d,w)->new AlertDialog.Builder(this).setMessage("Remover somente da biblioteca? O arquivo original será mantido.").setPositiveButton("Remover",(a,b)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show()).show();}
+    private void rpgDetails(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        scanning=true;importStatus="Identificando RPG Maker...";render();
+        new Thread(()->{
+            String report;
+            try{
+                java.io.File folder=RenPyGames.resolveExternalFolder(this,g.uri);
+                String type=PcGameValidator.rpg(folder);
+                String version=type.isEmpty()?"Pasta não reconhecida":type;
+                String family=type.equals("RPG Maker XP")?"RGSS1":type.equals("RPG Maker VX")?"RGSS2":type.equals("RPG Maker VX Ace")?"RGSS3":type.equals("RPG Maker MV")||type.equals("RPG Maker MZ")?"JavaScript":type.equals("RPG Maker 2000/2003")?"RPG_RT":"Desconhecido";
+                report="Motor identificado: "+version+"\nFamília: "+family+"\nPasta: "+folder.getAbsolutePath()+"\n\n"+(type.isEmpty()?PcGameValidator.requirements("RPG Maker"):"Reconhecimento disponível. Execução ainda em desenvolvimento.");
+            }catch(Exception e){report="Não foi possível identificar: "+e.getMessage();}
+            final String result=report;
+            runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
+                scanning=false;render();
+                new AlertDialog.Builder(this).setTitle(g.name).setMessage(result).setPositiveButton("OK",null).show();
+            }});
+        },"forja-rpg-details").start();
+    }
     private void options(){new AlertDialog.Builder(this).setTitle("Opções").setItems(new String[]{"Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas","Configurações do emulador"},(d,w)->{if(w==0){EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();}else if(w==1){filter="";render();}else if(w==2)importMenu();else if(w==3)scanMenu();else emulatorSettings();}).show();}
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.2.17").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.3.0-alpha1").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
+        if("RPG Maker".equals(system)){
+            new AlertDialog.Builder(this).setTitle("Configurações • RPG Maker").setMessage("Reconhecimento de XP, VX, VX Ace, MV, MZ e 2000/2003 disponível.\n\nMotor RGSS em laboratório nativo (ARM 32/64 bits). Nenhum jogo RPG Maker é executado neste APK.").setPositiveButton("OK",null).show();return;
+        }
         if(!"Visual Novel".equals(system)){
             new AlertDialog.Builder(this).setTitle("Configurações • "+system).setMessage("Motor ainda não integrado.").setPositiveButton("OK",null).show();return;
         }

@@ -1,0 +1,71 @@
+name: Forja RPG Maker - laboratorio nativo
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rpgm-lab.yml'
+      - 'tools/rpgm_audit.py'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [armeabi-v7a, arm64-v8a]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout do candidato de código aberto
+        uses: actions/checkout@v4
+        with:
+          repository: BookerRues9/mkxp-z-android-reworked
+          ref: 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
+          path: upstream-mkxp
+          persist-credentials: false
+      - name: Registrar versões e origem
+        working-directory: upstream-mkxp
+        run: |
+          git rev-parse HEAD
+          python3 tools/deps.py ci-env >> "$GITHUB_ENV"
+      - name: Dependências do compilador
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential cmake autoconf automake libtool pkg-config bison xxd wget git unzip python3
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.1'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools ndk;25.2.9519653"
+          log-accepted-android-sdk-licenses: false
+      - name: Configurar NDK
+        run: |
+          NDK="$ANDROID_HOME/ndk/25.2.9519653"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ARCH=linux-x86_64" >> "$GITHUB_ENV"
+          echo "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Compilar Ruby e dependências nativas
+        working-directory: upstream-mkxp/app/jni
+        run: |
+          bash get_deps.sh
+          make ABI=${{ matrix.abi }}
+          (cd mkxp-z && sh make_xxd.sh)
+      - name: Compilar motor RGSS para Android
+        working-directory: upstream-mkxp/app
+        run: |
+          "$ANDROID_NDK_HOME/ndk-build" APP_ABI=${{ matrix.abi }} -j2
+      - name: Auditar bibliotecas e dependências
+        run: python3 tools/rpgm_audit.py upstream-mkxp ${{ matrix.abi }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RPGM-audit-${{ matrix.abi }}
+          path: rpgm-audit-*.json
+          if-no-files-found: warn
