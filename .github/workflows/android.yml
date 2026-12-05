@@ -8,20 +8,10 @@ on:
 permissions:
   contents: read
 jobs:
-  storage:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Verificar cota antes de compilar
-        run: printf 'Forja quota probe\n' > "$RUNNER_TEMP/forja-quota.txt"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: forja-quota-probe-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/forja-quota.txt
-          retention-days: 1
-          if-no-files-found: error
   build:
-    needs: storage
+    permissions:
+      contents: write
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - name: Validar presença dos secrets
@@ -99,25 +89,28 @@ jobs:
           mkdir -p dist
           "$TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.3.0-alpha7-assinado.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.3.0-alpha7-assinado.apk
+          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.3.0-alpha7-assinado.apk | tee "$RUNNER_TEMP/forja-signature.txt"
+          expected="30e4c5cc13875f9ab1decf7a8adc7016be1ad3d7e61b8635cd6b4625b94d57dd"
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/forja-signature.txt")
+          test "$actual" = "$expected" || { echo "::error::Certificado diferente da alpha6; publicação bloqueada."; exit 1; }
+          "$TOOLS/aapt" dump badging dist/Forja-v0.3.0-alpha7-assinado.apk | grep -F "package: name='com.mxlfall.forja' versionCode='26' versionName='0.3.0-alpha7'"
+          (cd dist && sha256sum Forja-v0.3.0-alpha7-assinado.apk > SHA256SUMS.txt)
+          echo "Certificado permanente, pacote e versão confirmados."
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - name: Publicar APK assinado
+      - name: Publicar candidato assinado como release privada em rascunho
         if: steps.sign.outputs.signed == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Forja-v0.3.0-alpha7-assinado
-          path: dist/Forja-v0.3.0-alpha7-assinado.apk
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: Publicar relatórios de validação dos controles
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Forja-v0.3.0-alpha7-validacao
-          path: |
-            renpy7-lint.txt
-            renpy8-lint.txt
-            renpy7-build-report.json
-          retention-days: 7
-          if-no-files-found: warn
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$GH_REPO" = MxlFall/Forja
+          test "$(gh api "repos/$GH_REPO" --jq '.private')" = true
+          TAG="v0.3.0-alpha7-candidato-${GITHUB_SHA:0:8}"
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "::error::Release já existe; não será sobrescrita."
+            exit 1
+          fi
+          gh release create "$TAG" dist/Forja-v0.3.0-alpha7-assinado.apk dist/SHA256SUMS.txt --repo "$GH_REPO" --target "$GITHUB_SHA" --draft --prerelease --title "Forja v0.3.0-alpha7 — candidato assinado" --notes "APK candidato com Ren'Py 7/8, preparação de configurações e cópias de saves RGSS. Não executa RPG Maker. Certificado permanente comparado com alpha6. Testes físicos pendentes. Distribuição restrita ao repositório privado."
+          echo "APK assinado e checksum enviados ao rascunho privado." >> "$GITHUB_STEP_SUMMARY"
