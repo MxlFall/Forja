@@ -80,7 +80,9 @@ module ForjaRpgSaves
     def glob(pattern, *args, **kwargs, &block)
       redirected = kwargs.empty? && ForjaRpgSaves.glob_pattern(pattern)
       return super(pattern, *args, **kwargs, &block) unless redirected
-      names = super(pattern, *args, base: redirected)
+      # Explicitly suppress implicit block forwarding: collect/filter first,
+      # then yield only the routed filenames, preserving Dir.glob semantics.
+      names = super(pattern, *args, base: redirected, &nil)
       names.select! { |name| ForjaRpgSaves.destination(name) }
       if block
         names.each(&block)

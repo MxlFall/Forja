@@ -37,8 +37,11 @@ Dir.mktmpdir('forja-rgss-') do |base|
       check(Dir.glob("Save*.#{ext}") == [name], "glob routing with literal [ID] directory")
       check(Dir.glob("Save[0-9]*.#{ext}") == [name], "numeric glob routing")
       found=[]
-      Dir.glob("Save*.#{ext}") { |entry| found << entry }
-      check(found == [name], "glob block routing")
+      result = Dir.glob("Save*.#{ext}") { |entry| found << entry }
+      check(found == [name] && result.nil?, "glob block routing and return")
+      found.clear
+      result = Dir.glob("Save[0-9]*.#{ext}") { |entry| found << entry }
+      check(found == [name] && result.nil?, "numeric glob block routing and return")
       check(File.binread("Actors.#{ext}") == "asset", "asset altered")
       save_data([version],name)
       check(load_data(name)==[version], "RGSS marshal route")
