@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/rpgm-lab.yml'
       - 'tools/rpgm_audit.py'
+      - 'tools/rpgm_prepare.py'
+      - 'tests/rpgm_fixture.rb'
 permissions:
   contents: read
 jobs:
@@ -57,15 +59,21 @@ jobs:
           bash get_deps.sh
           make ABI=${{ matrix.abi }}
           (cd mkxp-z && sh make_xxd.sh)
+      - name: Corrigir caminhos dos módulos e verificar dependências
+        run: python3 tools/rpgm_prepare.py upstream-mkxp ${{ matrix.abi }}
+      - name: Gerar jogos sintéticos RGSS
+        run: ruby tests/rpgm_fixture.rb "$RUNNER_TEMP/forja-rgss-fixtures"
       - name: Compilar motor RGSS para Android
         working-directory: upstream-mkxp/app
         run: |
-          "$ANDROID_NDK_HOME/ndk-build" APP_ABI=${{ matrix.abi }} -j2
+          "$ANDROID_NDK_HOME/ndk-build" NDK_PROJECT_PATH="$PWD" APP_BUILD_SCRIPT="$PWD/jni/Android.mk" NDK_APPLICATION_MK="$PWD/jni/Application.mk" APP_ABI=${{ matrix.abi }} -j2
       - name: Auditar bibliotecas e dependências
         run: python3 tools/rpgm_audit.py upstream-mkxp ${{ matrix.abi }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: RPGM-audit-${{ matrix.abi }}
-          path: rpgm-audit-*.json
+          path: |
+            rpgm-audit-*.json
+            rpgm-paths-*.json
           if-no-files-found: warn

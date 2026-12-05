@@ -15,3 +15,6 @@ O port documenta XP/VX/VX Ace, usa SDL2, Ruby 3.1 modificado, OpenAL e NDK r25c.
 
 ## APK principal
 v0.3.0-alpha1 mantém os dois motores VN e acrescenta identificação detalhada de RPG Maker na biblioteca (tipo e família). Não executa RPG Maker ainda. Não incorpora binários do JoiPlay ou do candidato GPL. Testes no Moto E7 continuam necessários.
+
+## v0.3.0-alpha2
+A execução 47456070110 compilou Ruby/dependências em ambas as ABIs, mas o ndk-build falhou ao resolver OpenAL em jni/openal/jni/build-ABI/lib. O patch do laboratório fixa raiz absoluta para makefiles customizados, valida as bibliotecas no prefixo antes do ndk-build e registra hashes. Gera três fixtures próprias de scripts compactados RGSS1/2/3 em Ruby para futura execução; só testa serialização nesta fase. O APK principal amplia a busca local de capas aos RPG Maker (nomes convencionais e ícones MV/MZ), cria Confs/Saves/Slots sob demanda e permite vincular dados existentes. Não move nem redireciona saves do RPG Maker ainda. A compilação e execução do mkxp-z continuam pendentes; nenhum binário GPL é distribuído. A decisão de licenciamento continua aberta.

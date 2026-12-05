@@ -21,8 +21,10 @@ final class GameArtwork {
     static Bitmap find(Context c,Game g){
         if(!RenPyGames.hasStorageAccess(c))return null;
         try{
-            File game=RenPyGames.resolveExternalGame(c,g.uri);
-            File root="game".equalsIgnoreCase(game.getName())&&game.getParentFile()!=null?game.getParentFile():game;
+            boolean rpg="RPG Maker".equals(g.system);
+            File game=rpg?RenPyGames.resolveExternalFolder(c,g.uri):RenPyGames.resolveExternalGame(c,g.uri);
+            if(rpg&&!PcGameValidator.valid(game,g.system))return null;
+            File root=!rpg&&"game".equalsIgnoreCase(game.getName())&&game.getParentFile()!=null?game.getParentFile():game;
             // Explicit artwork in the central cover directory takes precedence.
             File local=new File(ForjaFolders.root(),".Dados/Capas");
             String[] titles={g.name,root.getName()};
@@ -33,6 +35,13 @@ final class GameArtwork {
             // Prefer actual covers over application icons; do not pick arbitrary CGs.
             for(String name:NAMES)for(File base:new File[]{root,game,new File(game,"gui")}){
                 for(String ext:EXT){Bitmap image=probe(base,name+ext);if(image!=null)return image;}
+            }
+            if(rpg){
+                // Only conventional app icons, not arbitrary title screens or CGs.
+                for(String relative:new String[]{"icon/icon.png","www/icon/icon.png","img/system/Icon.png","www/img/system/Icon.png"}){
+                    Bitmap image=probe(root,relative);if(image!=null)return image;
+                }
+                return null;
             }
             // Ren'Py projects may declare an explicit config.window_icon.
             for(String filename:new String[]{"options.rpy","gui.rpy"}){
