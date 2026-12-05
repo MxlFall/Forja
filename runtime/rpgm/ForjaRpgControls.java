@@ -78,13 +78,20 @@ final class ForjaRpgControls {
                 try{
                     if(result!=PixelCopy.SUCCESS)throw new IOException("PixelCopy: "+result);
                     File dir=new File(activity.getFilesDir(),"forja-smoke-captures");
-                    if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Capture directory");
+                    boolean isTest=true;
                     int generation=activity.getIntent().getIntExtra(MainActivity.EXTRA_RGSS,0);
-                    File dest=new File(dir,"rgss"+generation+".png");
+                    try{
+                        java.lang.reflect.Method folder=activity.getClass().getDeclaredMethod("captureFolder");
+                        folder.setAccessible(true);dir=(File)folder.invoke(activity);
+                        java.lang.reflect.Method fixture=activity.getClass().getDeclaredMethod("isFixture");fixture.setAccessible(true);isTest=(Boolean)fixture.invoke(activity);
+                        java.lang.reflect.Method gen=activity.getClass().getDeclaredMethod("generation");gen.setAccessible(true);generation=(Integer)gen.invoke(activity);
+                    }catch(NoSuchMethodException ignored){}catch(ReflectiveOperationException e){throw new IOException(e);}
+                    if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Capture directory");
+                    File dest=new File(dir,isTest?"rgss"+generation+".png":new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+"-"+UUID.randomUUID().toString().substring(0,8)+".png");
                     try(FileOutputStream out=new FileOutputStream(dest)){
                         if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG encode");
                     }
-                    Toast.makeText(activity,"Captura de teste salva",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity,isTest?"Captura de teste salva":"Captura salva em .Forja/Capturas de Tela",Toast.LENGTH_SHORT).show();
                 }catch(IOException e){android.util.Log.e("ForjaRGSS","Capture failed",e);}
                 finally{bitmap.recycle();}
             },new Handler(Looper.getMainLooper()));

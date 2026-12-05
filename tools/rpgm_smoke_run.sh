@@ -2,24 +2,40 @@
 set -euo pipefail
 APK="$1"
 PKG="${2:-com.hatkid.mkxpz.debug}"
+DIRECT="${3:-0}"
 mkdir -p rpgm-smoke-report
 adb install -r "$APK"
+if [ "$DIRECT" = 1 ]; then adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
 failed=0
 for rgss in 1 2 3; do
   adb shell am force-stop "$PKG"
   adb logcat -c
-  adb shell am start -W -n "$PKG/com.hatkid.mkxpz.ForjaSmokeActivity" --ei rgss "$rgss"
   dir="files/forja-smoke/rgss$rgss"
+  savedir="files/forja-smoke/saves-rgss$rgss"
+  if [ "$DIRECT" = 1 ]; then
+    adb shell run-as "$PKG" rm -f files/forja-direct-test.json
+    adb shell am start -W -n "$PKG/com.hatkid.mkxpz.ForjaDirectSmokeActivity" --ei rgss "$rgss"
+    for attempt in $(seq 1 30); do
+      if adb shell run-as "$PKG" cat files/forja-direct-test.json > "rpgm-smoke-report/rgss$rgss-paths.json" 2>/dev/null; then break; fi
+      sleep 1
+    done
+    if ! dir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["game"])' "rpgm-smoke-report/rgss$rgss-paths.json"); then
+      adb logcat -d > "rpgm-smoke-report/rgss$rgss-logcat.txt";failed=1;continue
+    fi
+    savedir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["saves"])' "rpgm-smoke-report/rgss$rgss-paths.json")
+  else
+    adb shell am start -W -n "$PKG/com.hatkid.mkxpz.ForjaSmokeActivity" --ei rgss "$rgss"
+  fi
   started=0
   for attempt in $(seq 1 45); do
-    if adb shell run-as "$PKG" cat "$dir/forja-smoke-started.txt" 2>/dev/null | grep -q 'graphics initialized'; then
+    if adb shell "run-as $PKG cat '$dir/forja-smoke-started.txt'" 2>/dev/null | grep -q 'graphics initialized'; then
       started=1; break
     fi
     sleep 2
   done
   saved=0
   case "$rgss" in 1) ext=rxdata;; 2) ext=rvdata;; 3) ext=rvdata2;; esac
-  if adb shell run-as "$PKG" cat "$dir/forja-smoke-saves.txt" 2>/dev/null | grep -q "save routing confirmed" && adb shell run-as "$PKG" test -f "files/forja-smoke/saves-rgss$rgss/Save01.$ext" && ! adb shell run-as "$PKG" test -f "$dir/Save01.$ext"; then saved=1; fi
+  if adb shell "run-as $PKG cat '$dir/forja-smoke-saves.txt'" 2>/dev/null | grep -q "save routing confirmed" && adb shell "run-as $PKG test -f '$savedir/Save01.$ext'" && ! adb shell "run-as $PKG test -f '$dir/Save01.$ext'"; then saved=1; fi
   input=0
   menu=0
   capture=0
@@ -42,7 +58,7 @@ for rgss in 1 2 3; do
     fi
     if python3 tools/rpgm_touch.py "Forja OK" "rpgm-smoke-report/rgss$rgss-ok.xml"; then
       for attempt in $(seq 1 8); do
-        if adb shell run-as "$PKG" cat "$dir/forja-smoke-input.txt" 2>/dev/null | grep -q 'input received'; then input=1;break;fi
+        if adb shell "run-as $PKG cat '$dir/forja-smoke-input.txt'" 2>/dev/null | grep -q 'input received'; then input=1;break;fi
         sleep 1
       done
     fi

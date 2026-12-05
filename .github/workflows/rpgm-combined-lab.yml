@@ -164,7 +164,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -partition-size 2048 -no-metrics
           emulator-boot-timeout: 600
           disable-animations: true
-          script: bash tools/rpgm_smoke_run.sh "$RUNNER_TEMP/rgss-test/forja-combined-test.apk" com.mxlfall.forja.lab
+          script: bash tools/rpgm_smoke_run.sh "$RUNNER_TEMP/rgss-test/forja-combined-test.apk" com.mxlfall.forja.lab 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

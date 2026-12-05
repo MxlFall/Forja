@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
             if(n%3==0)r=gridRow();
             boolean vn="Visual Novel".equals(g.system);
             android.graphics.Bitmap image=cover(g);if(image==null){queueAutoCover(g);image=artwork(g.system,false);}
-            LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 8.5":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else details(g);});
+            LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 8.5":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
             card.setOnLongClickListener(v->{gameOptions(g);return true;});
             TextView more=action("⋮",()->gameOptions(g));more.setContentDescription("Opções de "+g.name);card.addView(more,new LinearLayout.LayoutParams(-1,dp(36)));
             addCell(r,card);n++;
@@ -447,6 +447,15 @@ public class MainActivity extends Activity {
                 }});
             }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
         },"forja-rpg-data").start();
+    }
+    private void openRpgLab(Game g){
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        new AlertDialog.Builder(this).setTitle("RPG Maker • laboratório")
+            .setMessage("XP, VX e VX Ace experimentais. Use jogos de teste. O motor executa scripts na pasta original e sistemas personalizados podem escrever fora de Saves. Não use dados importantes sem backup.")
+            .setPositiveButton("Executar",(d,w)->{
+                try{artworkCache.evictAll();startActivity(RpgLabLaunch.intent(this,g.name,g.uri,false));}
+                catch(Exception e){toast("Não foi possível iniciar o motor: "+e.getMessage());}
+            }).setNegativeButton("Cancelar",null).show();
     }
     private void rpgDetails(Game g){
         if(scanning){toast("Tarefa em andamento.");return;}

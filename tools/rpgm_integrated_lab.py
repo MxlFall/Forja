@@ -30,6 +30,7 @@ def stage(upstream, apk, output, abi):
     shutil.copytree(upstream/"app/src/main/assets/forja-smoke",output/"assets/forja-smoke")
     shutil.copytree(upstream/"app/src/main/assets/forja-rpg-buttons",output/"assets/forja-rpg-buttons")
     shutil.copy2(upstream/"LICENSE",output/"LICENSE.mkxp-z")
+    shutil.copy2(ROOT/"runtime/forja_rpg_saves.rb",output/"assets/forja-rpg-save-router.rb")
     # Record the exact dependency revisions resolved by the upstream build.
     import subprocess
     source_info={"upstream":subprocess.check_output(["git","-C",str(upstream),"rev-parse","HEAD"],text=True).strip(),"dependencies":{}}
@@ -83,10 +84,12 @@ def install(project, app):
         dest=app/"jniLibs"/rel
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(src,dest)
+    shutil.copy2(ROOT/"runtime/rpgm/ForjaDirectSmokeActivity.java",app/"java/com/hatkid/mkxpz/ForjaDirectSmokeActivity.java")
     assets=app/"assets"
     if (assets/"forja-smoke").exists():raise RuntimeError("Asset collision")
     shutil.copytree(payload/"assets/forja-smoke",assets/"forja-smoke")
     shutil.copytree(payload/"assets/forja-rpg-buttons",assets/"forja-rpg-buttons")
+    shutil.copy2(payload/"assets/forja-rpg-save-router.rb",assets/"forja-rpg-save-router.rb")
     shutil.copy2(payload/"LICENSE.mkxp-z",assets/"LICENSE.mkxp-z")
     manifest=app/"AndroidManifest.xml"
     tree=ET.parse(manifest)
@@ -98,6 +101,7 @@ def install(project, app):
         ns+"theme":"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"})
     # Only this lab activity is exported, and it accepts fixture numbers only.
     ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaSmokeActivity",ns+"exported":"true"})
+    ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaDirectSmokeActivity",ns+"exported":"true"})
     tree.write(manifest,encoding="utf-8",xml_declaration=True)
     gradle=project/"app/build.gradle"
     with gradle.open("a",encoding="utf-8") as out:

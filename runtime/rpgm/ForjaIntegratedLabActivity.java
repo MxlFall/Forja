@@ -15,19 +15,38 @@ public final class MainActivity extends SDLActivity {
     public static final String EXTRA_GAME_PATH="mkxpz.game_path", EXTRA_GAME_TITLE="mkxpz.game_title",
         EXTRA_GAME_ID="mkxpz.game_id", EXTRA_RGSS="mkxpz.rgss", EXTRA_SCRIPTS="mkxpz.scripts";
     private static String GAME_PATH;
+    private String launcher;
+    private File captureFolder;
+    private boolean fixture=true;
+    private int generation;
+    File captureFolder(){return captureFolder;}
+    boolean isFixture(){return fixture;}
+    int generation(){return generation;}
     @Override protected void onCreate(Bundle state){
         try{
             Intent i=getIntent();
+            if(i.hasExtra("forja_rgss_uri")){
+                org.json.JSONObject prepared=com.mxlfall.forja.RpgLabLaunch.prepare(this,i);
+                GAME_PATH=prepared.getString("game");
+                launcher=prepared.getString("launcher");
+                captureFolder=new File(prepared.getString("captures"));
+                fixture=prepared.getBoolean("fixture");
+                generation=prepared.getInt("rgss");
+            }else{
             int rgss=i.getIntExtra(EXTRA_RGSS,0);
             if(rgss<1||rgss>3)throw new IllegalArgumentException("Invalid fixture generation");
             File expected=new File(getFilesDir(),"forja-smoke/rgss"+rgss).getCanonicalFile();
             File actual=new File(i.getStringExtra(EXTRA_GAME_PATH)).getCanonicalFile();
             if(!expected.equals(actual)||!actual.isDirectory())throw new IllegalArgumentException("Not a synthetic fixture");
             GAME_PATH=actual.getAbsolutePath();
+            generation=rgss;
+            captureFolder=new File(getFilesDir(),"forja-smoke-captures");
+            }
         }catch(Exception e){Log.e("ForjaRGSS","Invalid test launch",e);finish();return;}
         super.onCreate(state);
         if(mLayout!=null)new ForjaRpgControls(this,(RelativeLayout)mLayout);
     }
+    @Override protected String[] getArguments(){return launcher==null?new String[0]:new String[]{"--conf="+launcher};}
     @Override protected String[] getLibraries(){
         return new String[]{"SDL2","SDL2_image","SDL2_ttf","SDL2_sound","openal","ruby","mkxp-z"};
     }

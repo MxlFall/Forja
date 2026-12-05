@@ -1,0 +1,66 @@
+package com.mxlfall.forja;
+
+import android.content.Context;
+import android.content.Intent;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
+
+/** Only compiled on the beta1 laboratory branch. No exported real-game activity. */
+public final class RpgLabLaunch {
+    private RpgLabLaunch(){}
+    public static Intent intent(Context c,String name,String uri,boolean fixture){
+        Intent i=new Intent();
+        i.setClassName(c,"com.hatkid.mkxpz.MainActivity");
+        i.putExtra("forja_rgss_uri",uri);
+        i.putExtra("forja_rgss_title",name);
+        i.putExtra("forja_direct_fixture",fixture);
+        return i;
+    }
+    private static String rubyPath(File file)throws IOException{
+        byte[] bytes=file.getCanonicalPath().getBytes(StandardCharsets.UTF_8);
+        StringBuilder hex=new StringBuilder(bytes.length*2);
+        for(byte b:bytes){int v=b&255;hex.append("0123456789abcdef".charAt(v>>>4)).append("0123456789abcdef".charAt(v&15));}
+        return "[\""+hex+"\"].pack(\"H*\").force_encoding(\"UTF-8\")";
+    }
+    public static JSONObject prepare(Context c,Intent i)throws Exception{
+        String source=i.getStringExtra("forja_rgss_uri"),title=i.getStringExtra("forja_rgss_title");
+        if(source==null||title==null||title.trim().isEmpty())throw new IOException("Selecione um jogo local.");
+        Game g=new Game(title,"RPG Maker",source);
+        File original=RenPyGames.resolveExternalFolder(c,source).getCanonicalFile();
+        int rgss=RpgLaunchPlan.generation(PcGameValidator.rpg(original));
+        if(rgss==0)throw new IOException("Somente XP, VX e VX Ace são aceitos por este laboratório.");
+        boolean fixture=i.getBooleanExtra("forja_direct_fixture",false);
+        if(fixture){
+            File expected=new File(android.os.Environment.getExternalStorageDirectory(),"Documents/Forja-Lab-fixtures").getCanonicalFile();
+            if(!original.getPath().startsWith(expected.getPath()+File.separator))throw new IOException("Pasta de teste inválida.");
+        }
+        File home=GameData.ensure(c,g).getCanonicalFile();
+        File saves=ForjaFolders.dir(home,"Saves").getCanonicalFile();
+        File slots=ForjaFolders.dir(home,"Slots").getCanonicalFile();
+        if(original.equals(home)||home.getPath().startsWith(original.getPath()+File.separator)||original.getPath().startsWith(home.getPath()+File.separator))
+            throw new IOException("Os dados precisam ficar separados da pasta do jogo.");
+        // Generate launcher-only files in private cache; never modify Game.ini/mkxp.json.
+        File session=new File(c.getCacheDir(),"rgss-session-"+java.util.UUID.randomUUID());
+        if(!session.mkdirs())throw new IOException("Não foi possível preparar a sessão.");
+        File preload=new File(session,"forja-save-router.rb");
+        try(InputStream in=c.getAssets().open("forja-rpg-save-router.rb");OutputStream out=new FileOutputStream(preload)){
+            byte[] buffer=new byte[8192];int n;
+            while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+            String install="\nForjaRpgSaves.install("+rubyPath(original)+", "+rubyPath(saves)+", "+rgss+")\n";
+            out.write(install.getBytes(StandardCharsets.UTF_8));
+        }
+        JSONObject config=new JSONObject().put("rgssVersion",rgss).put("gameFolder",original.getAbsolutePath())
+            .put("gameTitle",title).put("execName","Game").put("fixedAspectRatio",true)
+            .put("allowSymlinks",false).put("enableSettings",false).put("JITEnable",false)
+            .put("preloadScript",new org.json.JSONArray().put(preload.getAbsolutePath()));
+        File launcher=new File(session,"launcher.json");
+        GameData.write(launcher,config.toString());
+        File captures=fixture?ForjaFolders.dir(c.getFilesDir(),"forja-smoke-captures"):ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela");
+        JSONObject result=new JSONObject().put("game",original.getAbsolutePath()).put("saves",saves.getAbsolutePath())
+            .put("slots",slots.getAbsolutePath()).put("rgss",rgss).put("launcher",launcher.getAbsolutePath())
+            .put("captures",captures.getAbsolutePath()).put("fixture",fixture);
+        if(fixture)GameData.write(new File(c.getFilesDir(),"forja-direct-test.json"),result.toString());
+        return result;
+    }
+}
