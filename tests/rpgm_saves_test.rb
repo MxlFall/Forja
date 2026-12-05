@@ -19,7 +19,8 @@ end
 Dir.mktmpdir('forja-rgss-') do |base|
   [ [1,'rxdata'],[2,'rvdata'],[3,'rvdata2'] ].each do |version, ext|
     game = File.join(base,"game#{version}")
-    saves = File.join(base,"saves#{version}")
+    # Replicate the actual Forja storage layout: spaces, accents and [ID].
+    saves = File.join(base,"- Dados dos Jogos","Jogo de Teste #{version} [a1b2c3d4]","Saves")
     FileUtils.mkdir_p([game,saves])
     name = "Save01.#{ext}"
     original = File.join(game,name)
@@ -33,7 +34,11 @@ Dir.mktmpdir('forja-rgss-') do |base|
       check(FileTest.exist?(name), "redirected save missing")
       check(File.binread(name) == "new save", "read routing")
       check(File.binread(File.join(saves,name)) == "new save", "destination wrong")
-      check(Dir.glob("Save*.#{ext}") == [name], "glob routing")
+      check(Dir.glob("Save*.#{ext}") == [name], "glob routing with literal [ID] directory")
+      check(Dir.glob("Save[0-9]*.#{ext}") == [name], "numeric glob routing")
+      found=[]
+      Dir.glob("Save*.#{ext}") { |entry| found << entry }
+      check(found == [name], "glob block routing")
       check(File.binread("Actors.#{ext}") == "asset", "asset altered")
       save_data([version],name)
       check(load_data(name)==[version], "RGSS marshal route")

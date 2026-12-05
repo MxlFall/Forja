@@ -46,7 +46,9 @@ module ForjaRpgSaves
       return nil unless @game && pattern.is_a?(String)
       return nil unless File.realpath(Dir.pwd) == @game
       return nil unless ["Save*.#{@extension}", "Save[0-9]*.#{@extension}"].include?(pattern)
-      File.join(@saves, pattern)
+      # Keep the directory literal: Forja data names contain [ID], which
+      # Ruby would interpret as a character class in an absolute glob.
+      @saves
     end
   end
   module FileMethods
@@ -78,7 +80,7 @@ module ForjaRpgSaves
     def glob(pattern, *args, **kwargs, &block)
       redirected = kwargs.empty? && ForjaRpgSaves.glob_pattern(pattern)
       return super(pattern, *args, **kwargs, &block) unless redirected
-      names = super(redirected, *args).map { |path| File.basename(path) }
+      names = super(pattern, *args, base: redirected)
       names.select! { |name| ForjaRpgSaves.destination(name) }
       if block
         names.each(&block)
