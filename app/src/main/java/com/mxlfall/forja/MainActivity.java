@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text("v0.3.0-alpha6",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{TextView version=text("v0.3.0-alpha7",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja v0.3.0-alpha6  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja v0.3.0-alpha7  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -448,6 +448,94 @@ public class MainActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
         },"forja-rpg-data").start();
     }
+    private void rpgControlsConfig(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        scanning=true;importStatus="Lendo configuração dos controles...";render();
+        new Thread(()->{
+            try{
+                java.io.File original=RenPyGames.resolveExternalFolder(this,g.uri).getCanonicalFile();
+                if(RpgLaunchPlan.generation(PcGameValidator.rpg(original))==0)throw new java.io.IOException("Apenas XP, VX e VX Ace.");
+                java.io.File home=GameData.ensure(this,g).getCanonicalFile();
+                String o=original.getPath(),h=home.getPath();
+                if(o.equals(h)||o.startsWith(h+java.io.File.separator)||h.startsWith(o+java.io.File.separator))throw new java.io.IOException("Dados e jogo precisam ficar separados.");
+                RpgControlSettings value;boolean invalid=false;
+                try{value=RpgControlSettingsStore.read(home);}catch(Exception e){value=RpgControlSettings.DEFAULT;invalid=true;}
+                final RpgControlSettings current=value;final boolean damaged=invalid;
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    scanning=false;render();
+                    android.widget.LinearLayout panel=new android.widget.LinearLayout(this);
+                    panel.setOrientation(android.widget.LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(8),dp(18),dp(8));
+                    android.widget.TextView sizeLabel=new android.widget.TextView(this);sizeLabel.setText("Tamanho dos controles");
+                    panel.addView(sizeLabel);
+                    android.widget.Spinner size=new android.widget.Spinner(this);
+                    String[] sizeLabels={"Pequeno (80%)","Normal (100%)","Grande (120%)"};
+                    android.widget.ArrayAdapter<String> sa=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,sizeLabels);
+                    size.setAdapter(sa);size.setSelection(current.sizePercent==80?0:current.sizePercent==120?2:1);panel.addView(size);
+                    android.widget.TextView opacityLabel=new android.widget.TextView(this);opacityLabel.setText("Opacidade dos controles");panel.addView(opacityLabel);
+                    android.widget.Spinner opacity=new android.widget.Spinner(this);
+                    android.widget.ArrayAdapter<String> oa=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"50%","75%","100%"});
+                    opacity.setAdapter(oa);opacity.setSelection(current.opacityPercent==50?0:current.opacityPercent==75?1:2);panel.addView(opacity);
+                    android.widget.CheckBox visible=new android.widget.CheckBox(this);visible.setText("Mostrar controles ao iniciar");visible.setChecked(current.visibleInitially);panel.addView(visible);
+                    android.widget.TextView note=new android.widget.TextView(this);note.setText((damaged?"Configuração anterior inválida. Salvar substituirá somente esta configuração.\n\n":"")+"Preferências preparadas para o futuro motor RGSS. A execução RPG Maker ainda está em laboratório.");panel.addView(note);
+                    new AlertDialog.Builder(this).setTitle("Controles • "+g.name).setView(panel)
+                        .setPositiveButton("Salvar",(d,w)->saveRpgControls(home,new RpgControlSettings(new int[]{80,100,120}[size.getSelectedItemPosition()],new int[]{50,75,100}[opacity.getSelectedItemPosition()],visible.isChecked())))
+                        .setNeutralButton("Padrão",(d,w)->saveRpgControls(home,RpgControlSettings.DEFAULT))
+                        .setNegativeButton("Cancelar",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
+        },"forja-rgss-settings").start();
+    }
+    private void saveRpgControls(java.io.File home,RpgControlSettings settings){
+        if(scanning)return;
+        scanning=true;importStatus="Salvando configuração dos controles...";render();
+        new Thread(()->{
+            try{RpgControlSettingsStore.write(home,settings);
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast("Preferências RGSS preparadas.");}});
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
+        },"forja-rgss-settings-write").start();
+    }
+    private void rpgSaveCopies(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        rpgCopyTask(g,null,false);
+    }
+    private void rpgCopyTask(Game g,String selected,boolean create){
+        if(scanning)return;
+        scanning=true;importStatus="Verificando cópias dos saves...";render();
+        new Thread(()->{
+            try{
+                java.io.File original=RenPyGames.resolveExternalFolder(this,g.uri).getCanonicalFile();
+                int version=RpgLaunchPlan.generation(PcGameValidator.rpg(original));
+                if(version==0)throw new java.io.IOException("Apenas XP, VX e VX Ace.");
+                java.io.File home=GameData.ensure(this,g).getCanonicalFile();
+                String o=original.getPath(),h=home.getPath();
+                if(o.equals(h)||o.startsWith(h+java.io.File.separator)||h.startsWith(o+java.io.File.separator))throw new java.io.IOException("Dados e jogo precisam ficar separados.");
+                java.io.File saves=ForjaFolders.dir(home,"Saves"),slots=ForjaFolders.dir(home,"Slots");
+                String result=create?"Cópia criada em "+RpgSaveCopies.create(saves,slots,version).getAbsolutePath():selected!=null?"Recuperação criada em "+RpgSaveCopies.recover(slots,selected,version).getAbsolutePath():null;
+                java.io.File[] copies=RpgSaveCopies.list(slots);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    scanning=false;render();
+                    if(result!=null){
+                        new AlertDialog.Builder(this).setTitle("Cópia verificada").setMessage(result+"\n\nOs saves ativos e o jogo original não foram substituídos.").setPositiveButton("OK",(d,w)->rpgSaveCopies(g)).show();
+                        return;
+                    }
+                    String[] labels=new String[copies.length];
+                    java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance();
+                    for(int n=0;n<copies.length;n++)labels[n]=format.format(new java.util.Date(copies[n].lastModified()))+" • "+copies[n].getName().substring(5,13);
+                    AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Cópias dos saves • "+g.name)
+                        .setPositiveButton("Criar cópia",(d,w)->rpgCopyTask(g,null,true)).setNegativeButton("Fechar",null);
+                    if(copies.length==0)dialog.setMessage("Nenhuma cópia. A pasta Saves deve conter salvamentos convencionais do jogo. Esta versão ainda não executa RGSS.");
+                    else dialog.setItems(labels,(d,n)->new AlertDialog.Builder(this).setTitle("Recuperar cópia")
+                        .setMessage("Verificar e extrair esta cópia em uma pasta nova dentro de Slots? Nenhum save ativo será substituído. Não é um save state.")
+                        .setPositiveButton("Recuperar",(x,y)->rpgCopyTask(g,copies[n].getName(),false)).setNegativeButton("Cancelar",null).show());
+                    dialog.show();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage()==null?e.toString():e.getMessage());}});}
+        },"forja-rpg-copies").start();
+    }
     private void rpgDetails(Game g){
         if(scanning){toast("Tarefa em andamento.");return;}
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
@@ -472,7 +560,7 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.3.0-alpha6").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja v0.3.0-alpha7").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){
@@ -516,7 +604,7 @@ public class MainActivity extends Activity {
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
         if(vn){items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7 (experimental)");}}
-        if("RPG Maker".equals(g.system)){items.add("Preparar pasta de dados");items.add("Preparar configuração RGSS");items.add("Vincular dados existentes");}
+        if("RPG Maker".equals(g.system)){items.add("Preparar pasta de dados");items.add("Preparar configuração RGSS");items.add("Preferências dos controles RGSS");items.add("Cópias dos saves");items.add("Vincular dados existentes");}
         items.add("Escolher capa");if(PcGameValidator.pc(g.system))items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");items.add("Remover da biblioteca");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
             String choice=items.get(w);
@@ -527,7 +615,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Cancelar",null).show();
             }else if(choice.equals("Motor do jogo"))chooseEngine(g);else if(choice.equals("Executar com Ren’Py 7 (experimental)")){
                 new AlertDialog.Builder(this).setTitle("Ren’Py 7 experimental").setMessage("Os saves do motor 7 ficam separados. O motor pode recompilar scripts na pasta original; use uma cópia de teste do jogo.").setPositiveButton("Executar",(a,b)->playRenPy(g,RenPyEngineChoice.LEGACY)).setNegativeButton("Cancelar",null).show();
-            }else if(choice.equals("Preparar configuração RGSS"))prepareRpgLaunch(g);else if(choice.equals("Preparar pasta de dados"))prepareRpgData(g);else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else if(choice.equals("Remover da biblioteca"))confirmRemove(g);else details(g);
+            }else if(choice.equals("Preferências dos controles RGSS"))rpgControlsConfig(g);else if(choice.equals("Cópias dos saves"))rpgSaveCopies(g);else if(choice.equals("Preparar configuração RGSS"))prepareRpgLaunch(g);else if(choice.equals("Preparar pasta de dados"))prepareRpgData(g);else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else if(choice.equals("Remover da biblioteca"))confirmRemove(g);else details(g);
         }).show();
     }
     private void confirmRemove(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage("Remover somente da biblioteca? Os arquivos do jogo e os dados salvos serão mantidos. Uma nova busca pode adicioná-lo novamente.").setPositiveButton("Remover",(d,w)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show();}
