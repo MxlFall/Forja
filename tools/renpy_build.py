@@ -153,6 +153,9 @@ def inject(project):
             nativeSetEnv("ANDROID_PUBLIC", logs.getPath());
             nativeSetEnv("ANDROID_OLD_PUBLIC", logs.getPath());
             nativeSetEnv("FORJA_LOG_DIR", logs.getPath());
+            forjaUiDir = new File(getCacheDir(),"forja-ui-"+java.util.UUID.randomUUID().toString());
+            if (forjaUiDir.mkdirs()) nativeSetEnv("FORJA_UI_DIR",forjaUiDir.getAbsolutePath());
+            else { forjaUiDir=null; nativeSetEnv("FORJA_UI_DIR",""); }
             String launchEpoch = getIntent().getStringExtra("forja_launch_epoch");
             nativeSetEnv("FORJA_LAUNCH_EPOCH", launchEpoch == null ? "" : launchEpoch);
             long commonStart = android.os.SystemClock.elapsedRealtime();
@@ -178,6 +181,7 @@ def inject(project):
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
 '''
     replace_once(java[0],needle,needle+code)
+    shutil.copy2(ROOT/"runtime/android/ForjaEdgeControls.java",java[0].with_name("ForjaEdgeControls.java"))
     # Measure native private-data preparation separately from common extraction.
     unpack='unpackData("private", getFilesDir());'
     if java[0].read_text().count(unpack)==1:
@@ -198,7 +202,7 @@ def inject(project):
     # Never use the original game's directory as an extraction destination.
     helper=r'''
     private void installForjaControls(File common) throws java.io.IOException {
-        File marker = new File(common, ".forja-controls-217");
+        File marker = new File(common, ".forja-controls-306");
         File target = new File(common, "zz_forja_controls.rpy");
         if (marker.isFile() && target.isFile()) return;
         File temp = new File(common, "zz_forja_controls.tmp");
@@ -259,6 +263,15 @@ def inject(project):
     # Show native progress over the existing branded splash. Polling is
     # bounded to twice per second; percentages refer to the current stage.
     ui=r'''
+    private File forjaUiDir;
+    private ForjaEdgeControls forjaEdge;
+    private void showForjaEdge() {
+        if (forjaEdge != null || forjaUiDir == null || mLayout == null) return;
+        boolean show=false;
+        try { show=new org.json.JSONObject(getIntent().getStringExtra("forja_config")).optBoolean("gamepad"); } catch(Exception ignored) {}
+        forjaEdge=new ForjaEdgeControls(this,forjaUiDir,getIntent().getStringExtra("forja_buttons"),show);
+        mLayout.addView(forjaEdge,new android.widget.RelativeLayout.LayoutParams(-1,-1));
+    }
     private android.widget.LinearLayout forjaLoading;
     private android.widget.TextView forjaLoadingText;
     private android.widget.ProgressBar forjaLoadingBar;
@@ -320,7 +333,7 @@ def inject(project):
     insert=src.rfind("}")
     java[0].write_text(src[:insert]+ui+src[insert:])
     replace_once(java[0],"mLayout.addView(mPresplash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.FILL_PARENT, ViewGroup.LayoutParams.FILL_PARENT));","mLayout.addView(mPresplash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.FILL_PARENT, ViewGroup.LayoutParams.FILL_PARENT));\n            showForjaLoading();")
-    replace_once(java[0],"if (mActivity.mPresplash != null) {","mActivity.hideForjaLoading();\n                if (mActivity.mPresplash != null) {")
+    replace_once(java[0],"if (mActivity.mPresplash != null) {","mActivity.hideForjaLoading();\n                mActivity.showForjaEdge();\n                if (mActivity.mPresplash != null) {")
     # Record uncaught Java exceptions from the separate SDL process.
     activity_source=java[0].read_text()
     anchor=re.search(r'(?m)^([ \t]*)(?:protected|public) void onCreate\(Bundle [^)]+\)\s*\{',activity_source)
@@ -344,8 +357,8 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>24",s)
-    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.3.0-alpha5"',s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>25",s)
+    s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",r'\g<1>"0.3.0-alpha6"',s)
     gradle.write_text(s)
     if os.environ.get("FORJA_LEGACY_DIR"):
         from renpy_dual import install
@@ -457,8 +470,8 @@ exec "$HERE/gradlew-original" "$@"
     wrapper.chmod(0o755)
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
-    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.3.0-alpha5"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.3.0-alpha5",numeric_version=24,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "0.3.0-alpha6"\nlabel start:\n    "Forja runtime"\n    return\n')
+    (project/"android.json").write_text(json.dumps(dict(package="com.mxlfall.forja",name="Forja",icon_name="Forja",version="0.3.0-alpha6",numeric_version=25,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))

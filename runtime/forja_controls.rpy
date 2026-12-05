@@ -58,7 +58,7 @@ init 999 python:
             "menu":"02_funcoes/menu.png", "hide":"02_funcoes/ocultar.png",
             "show":"02_funcoes/mostrar.png", "forja":"11_forja/forja.png"
         }
-        if _forja_root:
+        if _forja_root and not _forja_os.environ.get("FORJA_UI_DIR"):
             for _forja_key, _forja_rel in _forja_files.items():
                 try:
                     with open(_forja_os.path.join(_forja_root, _forja_rel), "rb") as _forja_in:
@@ -109,6 +109,74 @@ init 999 python:
                 renpy.notify("Configuração salva. Aplicada na próxima execução.")
             except (IOError, OSError, ValueError, TypeError):
                 renpy.notify("Falha ao gravar a configuração.")
+
+
+        # Android overlay occupies the physical window, not the game's virtual canvas.
+        _forja_bridge = _forja_os.environ.get("FORJA_UI_DIR", "")
+        if _forja_bridge:
+            config.always_shown_screens.append("forja_edge_bridge")
+            config.overlay_screens.remove("forja_runtime_controls")
+
+        def _forja_write_state():
+            if not _forja_bridge:
+                return
+            try:
+                slots = []
+                for slot in range(1, 6):
+                    name = "forja-%d" % slot
+                    slots.append({"occupied":bool(FileLoadable(name, slot=True)), "time":FileTime(name, format="%d/%m/%Y %H:%M", empty="", slot=True)})
+                path = _forja_os.path.join(_forja_bridge, "state.json")
+                gamepath = _forja_os.environ.get("FORJA_GAME_CONFIG_PATH", "")
+                data = {"width":config.screen_width, "height":config.screen_height, "version":renpy.version_only,
+                        "gameConfig":bool(gamepath), "hasConfig":_forja_os.path.isfile(gamepath), "slots":slots}
+                with open(path+".tmp", "w") as stream:
+                    _forja_json.dump(data, stream, ensure_ascii=True)
+                _forja_os.rename(path+".tmp", path)
+            except Exception:
+                pass
+
+        def _forja_poll_bridge(_initialized=[False]):
+            if not _forja_bridge:
+                return
+            if not _initialized[0]:
+                _forja_write_state()
+                _initialized[0] = True
+            try:
+                names = sorted(n for n in _forja_os.listdir(_forja_bridge) if n.endswith(".cmd"))
+                if not names:
+                    return
+                path = _forja_os.path.join(_forja_bridge, names[0])
+                with open(path, "r") as stream:
+                    command = stream.read(64).strip()
+                _forja_os.unlink(path)
+                events = {"up":["focus_up","bar_up","viewport_uparrow"], "down":["focus_down","bar_down","viewport_downarrow"],
+                          "left":["focus_left","bar_left","viewport_leftarrow"], "right":["focus_right","bar_right","viewport_rightarrow"],
+                          "ok":["dismiss","button_select"], "advance":"dismiss", "back":"rollback", "menu":"game_menu"}
+                if command in events:
+                    return QueueEvent(events[command])()
+                if command == "capture":
+                    return _forja_capture()
+                if command == "slots":
+                    _forja_write_state()
+                elif command == "config_general":
+                    return Show("forja_runtime_settings", scope="general")()
+                elif command == "config_game" and _forja_os.environ.get("FORJA_GAME_CONFIG_PATH"):
+                    return Show("forja_runtime_settings", scope="game")()
+                elif command == "quit":
+                    return Quit(confirm=True)()
+                elif command in ["save:%d" % i for i in range(1,6)]:
+                    return FileSave("forja-"+command[-1], slot=True, confirm=True)()
+                elif command in ["load:%d" % i for i in range(1,6)]:
+                    return FileLoad("forja-"+command[-1], slot=True, confirm=True)()
+            except Exception:
+                try:
+                    renpy.notify("Comando Forja indisponível.")
+                except Exception:
+                    pass
+
+screen forja_edge_bridge():
+    zorder 95
+    timer 0.20 repeat True action Function(_forja_poll_bridge, _update_screens=False)
 
 screen forja_image_button(key_name, label, cmd, bw, bh, font_size):
     if key_name in _forja_images:
