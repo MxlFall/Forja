@@ -8,7 +8,7 @@ import sys
 
 root = pathlib.Path(sys.argv[1]).resolve()
 abi = sys.argv[2]
-assert abi in ("arm64-v8a", "armeabi-v7a")
+assert abi in ("arm64-v8a", "armeabi-v7a", "x86_64")
 commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
 assert commit == "88d16d3fbce67e74a0d219e2ab9e81588184b1a2", "Unexpected upstream revision"
 jni = root / "app/jni"
