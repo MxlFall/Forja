@@ -38,6 +38,36 @@ def notices(path):
                 result[rel.as_posix()] = sha(f)
     return dict(sorted(result.items()))
 
+def submodule_inventory(name, status, lock):
+    """Accept only explicitly documented, unused gitlinks when uninitialized."""
+    optional = lock.get("optional_uninitialized_submodules", {}).get(name, {})
+    required = lock.get("required_submodules", {}).get(name, {})
+    seen = {}
+    for row in status.splitlines():
+        if not row.strip():
+            continue
+        # git status prefixes a space for an initialized matching checkout.
+        # Never strip it before interpreting the state.
+        match = re.fullmatch(r"([ +U-])([0-9a-f]{40}) (.+?)(?: \([^()]*\))?", row)
+        if not match:
+            raise ValueError("Malformed submodule status: " + name + ": " + row)
+        state, revision, path = match.groups()
+        if path in seen:
+            raise ValueError("Duplicate submodule: " + name + ": " + path)
+        if state in ("+", "U"):
+            raise ValueError("Mismatched submodule: " + name + ": " + path)
+        if state == "-" and optional.get(path) != revision:
+            raise ValueError("Unresolved required or unknown submodule: " + name + ": " + path)
+        if path in required and required[path] != revision:
+            raise ValueError("Required gitlink changed: " + name + ": " + path)
+        if path in optional and optional[path] != revision:
+            raise ValueError("Optional gitlink changed: " + name + ": " + path)
+        seen[path] = {"revision": revision, "state": "optional_not_checked_out" if state == "-" else "initialized"}
+    for path in required:
+        if seen.get(path, {}).get("state") != "initialized":
+            raise ValueError("Required submodule missing: " + name + ": " + path)
+    return seen
+
 def inspect(upstream, audit):
     lock = json.loads(LOCK.read_text())
     declared = json.loads((upstream / "deps.json").read_text())["native"]
@@ -57,9 +87,14 @@ def inspect(upstream, audit):
     report = {"reference_run":lock["reference_run"], "upstream":lock["upstream"],
               "verified_git_dependencies":actual, "unlocked_archives":lock["unlocked_archives"],
               "distribution_approved":False}
+    report["submodules"] = {}
+    for name in expected_names:
+        status = subprocess.check_output(["git", "-C", str(jni / name), "submodule", "status", "--recursive"], text=True)
+        found = submodule_inventory(name, status, lock)
+        if found:
+            report["submodules"][name] = found
     if audit:
         report["notices"] = {"upstream":notices(upstream)}
-        report["submodules"] = {}
         report["missing_notice_candidates"] = []
         for name in sorted(declared):
             folder = jni / name
@@ -69,14 +104,6 @@ def inspect(upstream, audit):
             report["notices"][name] = found
             if not found:
                 report["missing_notice_candidates"].append(name)
-            if name in actual:
-                status = git(folder, "submodule", "status", "--recursive")
-                # An initialized submodule has a leading space; strip() above
-                # only removes it for the first row. Reject mismatch markers.
-                if any(row.startswith(("-", "+", "U")) for row in status.splitlines()):
-                    raise ValueError("Unresolved submodule: " + name)
-                if status:
-                    report["submodules"][name] = status.splitlines()
         report["pending"] = [
             "Pin and verify libiconv archive SHA-256.",
             "Review actual linked/embedded code and complete notice inventory.",

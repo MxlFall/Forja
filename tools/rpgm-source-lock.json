@@ -20,5 +20,23 @@
   "unlocked_archives": {
     "libiconv": "1.18"
   },
-  "status": "partial; GPL review and corresponding source not completed"
+  "status": "partial; GPL review and corresponding source not completed",
+  "optional_uninitialized_submodules": {
+    "SDL2_image": {
+      "external/dav1d": "527d4cb4442b6fafdbd92b60b0dc09647c4f4dfe",
+      "external/jpeg": "9db4612eee1913e689f58ce62cd3b8708b290fd3",
+      "external/libavif": "5bcd7d031e058b171364916a4dbef5fc5d6a28e2",
+      "external/libjxl": "2dac6356c045c0773b109b3f9ef67df208fca05b",
+      "external/libpng": "4b9e071b2fc4216369372a3ed260d335dd036f15",
+      "external/libtiff": "17461f1659d6b7cf38318aca30b607f5a6948759",
+      "external/libwebp": "3bd82ea4782080c6500b786cf557f2debfe0ca1d",
+      "external/zlib": "0e68590d11e618d60866aa86629fbda128bc068a"
+    }
+  },
+  "required_submodules": {
+    "SDL2_ttf": {
+      "external/freetype": "12c5e620858bd503731091e9371d06c0a3e7c967",
+      "external/harfbuzz": "e18e66409d0136cc8f8b05aac791f84314520676"
+    }
+  }
 }

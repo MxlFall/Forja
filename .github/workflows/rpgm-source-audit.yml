@@ -6,6 +6,7 @@ on:
     paths:
       - 'tools/rpgm_source_audit.py'
       - 'tools/rpgm-source-lock.json'
+      - 'tests/rpgm_source_audit_test.py'
       - '.github/workflows/rpgm-source-audit.yml'
 permissions:
   contents: read
@@ -24,6 +25,7 @@ jobs:
       - name: Validar script e baixar fontes
         run: |
           python3 -m py_compile tools/rpgm_source_audit.py
+          python3 tests/rpgm_source_audit_test.py
           bash upstream-mkxp/app/jni/get_deps.sh
       - name: Verificar revisões e listar avisos de licença
         run: |
