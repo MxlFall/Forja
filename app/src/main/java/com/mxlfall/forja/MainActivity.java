@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private boolean managedScanned=false;
     private boolean bundledArtChecked=false;
     private String importStatus="";
+    private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null)family=familyFor(system);} render();}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("system",system);state.putString("family",family);state.putString("pending",pendingSystem);state.putString("filter",filter);state.putBoolean("globalSearch",globalSearch);if(pendingCover!=null){state.putString("coverUri",pendingCover.uri);state.putString("coverSystem",pendingCover.system);}}
@@ -52,7 +53,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text("v0.3.0-beta1 LAB",11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{TextView version=text(versionLabel(),11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja v0.3.0-beta1 LAB  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView foot=text("Forja "+versionLabel()+"  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
@@ -137,7 +138,7 @@ public class MainActivity extends Activity {
             if(n%3==0)r=gridRow();
             boolean vn="Visual Novel".equals(g.system);
             android.graphics.Bitmap image=cover(g);if(image==null){queueAutoCover(g);image=artwork(g.system,false);}
-            LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 8.5":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
+            LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
             card.setOnLongClickListener(v->{gameOptions(g);return true;});
             TextView more=action("⋮",()->gameOptions(g));more.setContentDescription("Opções de "+g.name);card.addView(more,new LinearLayout.LayoutParams(-1,dp(36)));
             addCell(r,card);n++;
@@ -441,7 +442,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
                     scanning=false;render();
                     new AlertDialog.Builder(this).setTitle("Dados do jogo")
-                        .setMessage(type+"\n"+path+"\n\nConfs, Saves e Slots preparados. O motor RPG Maker ainda não está integrado; nenhum save original foi movido.")
+                        .setMessage(type+"\n"+path+"\n\nConfs, Saves e Slots preparados. Nenhum save original foi movido. XP, VX e VX Ace podem ser testados.")
                         .setPositiveButton("Copiar caminho",(d,w)->((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dados do jogo",path)))
                         .setNegativeButton("Fechar",null).show();
                 }});
@@ -450,7 +451,7 @@ public class MainActivity extends Activity {
     }
     private void openRpgLab(Game g){
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
-        new AlertDialog.Builder(this).setTitle("RPG Maker • laboratório")
+        new AlertDialog.Builder(this).setTitle("RPG Maker • experimental")
             .setMessage("XP, VX e VX Ace experimentais. Use jogos de teste. O motor executa scripts na pasta original e sistemas personalizados podem escrever fora de Saves. Não use dados importantes sem backup.")
             .setPositiveButton("Executar",(d,w)->{
                 try{artworkCache.evictAll();startActivity(RpgLabLaunch.intent(this,g.name,g.uri,false));}
@@ -556,7 +557,7 @@ public class MainActivity extends Activity {
                 String type=PcGameValidator.rpg(folder);
                 String version=type.isEmpty()?"Pasta não reconhecida":type;
                 String family=type.equals("RPG Maker XP")?"RGSS1":type.equals("RPG Maker VX")?"RGSS2":type.equals("RPG Maker VX Ace")?"RGSS3":type.equals("RPG Maker MV")||type.equals("RPG Maker MZ")?"JavaScript":type.equals("RPG Maker 2000/2003")?"RPG_RT":"Desconhecido";
-                report="Motor identificado: "+version+"\nFamília: "+family+"\nPasta: "+folder.getAbsolutePath()+"\n\n"+(type.isEmpty()?PcGameValidator.requirements("RPG Maker"):"Reconhecimento disponível. Execução ainda em desenvolvimento.");
+                report="Motor identificado: "+version+"\nFamília: "+family+"\nPasta: "+folder.getAbsolutePath()+"\n\n"+(type.isEmpty()?PcGameValidator.requirements("RPG Maker"):"XP, VX e VX Ace: execução experimental. MV/MZ e outros motores ainda não executam.");
             }catch(Exception e){report="Não foi possível identificar: "+e.getMessage();}
             final String result=report;
             runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
@@ -569,7 +570,7 @@ public class MainActivity extends Activity {
     private void settings(){
         new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
             if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja v0.3.0-beta1 LAB").setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
+            else new AlertDialog.Builder(this).setTitle("Forja "+versionLabel()).setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
         }).show();
     }
     private void emulatorSettings(){

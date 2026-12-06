@@ -32,6 +32,7 @@ public final class RpgLabLaunch {
         if(rgss==0)throw new IOException("Somente XP, VX e VX Ace são aceitos por este laboratório.");
         boolean fixture=i.getBooleanExtra("forja_direct_fixture",false);
         if(fixture){
+            if(!c.getPackageName().endsWith(".lab"))throw new IOException("Modo de teste indisponível.");
             File expected=new File(android.os.Environment.getExternalStorageDirectory(),"Documents/Forja-Lab-fixtures").getCanonicalFile();
             if(!original.getPath().startsWith(expected.getPath()+File.separator))throw new IOException("Pasta de teste inválida.");
         }

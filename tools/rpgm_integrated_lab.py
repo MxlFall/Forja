@@ -71,14 +71,25 @@ def merge(inputs,output):
             else:shutil.copy2(item,target)
     print("Merged selected ABIs: "+", ".join(ABIS),flush=True)
 
+def private_candidate():
+    return os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
+
 def install(project, app):
+    candidate=private_candidate()
+    if candidate and set(ABIS)!=set(SUPPORTED_ABIS):
+        raise RuntimeError("Private candidate requires all three ABIs")
     payload=pathlib.Path(os.environ["FORJA_RGSS_LAB_DIR"])
     # Fail rather than overwrite any engine library, Java class or asset.
     for src in (payload/"java").rglob("*.java"):
+        if candidate and src.name=="ForjaSmokeActivity.java":
+            continue
         dest=app/"java"/src.relative_to(payload/"java")
         if dest.exists():raise RuntimeError("Java collision: "+str(dest))
         dest.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(src,dest)
+        if candidate and src.relative_to(payload/"java").as_posix()=="com/hatkid/mkxpz/MainActivity.java":
+            shutil.copy2(ROOT/"runtime/rpgm/ForjaPrivateActivity.java",dest)
+        else:
+            shutil.copy2(src,dest)
     for src in (payload/"lib").glob("*/*.so"):
         rel=src.relative_to(payload/"lib")
         for root in project.rglob("jniLibs"):
@@ -86,10 +97,12 @@ def install(project, app):
         dest=app/"jniLibs"/rel
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(src,dest)
-    shutil.copy2(ROOT/"runtime/rpgm/ForjaDirectSmokeActivity.java",app/"java/com/hatkid/mkxpz/ForjaDirectSmokeActivity.java")
+    if not candidate:
+        shutil.copy2(ROOT/"runtime/rpgm/ForjaDirectSmokeActivity.java",app/"java/com/hatkid/mkxpz/ForjaDirectSmokeActivity.java")
     assets=app/"assets"
     if (assets/"forja-smoke").exists():raise RuntimeError("Asset collision")
-    shutil.copytree(payload/"assets/forja-smoke",assets/"forja-smoke")
+    if not candidate:
+        shutil.copytree(payload/"assets/forja-smoke",assets/"forja-smoke")
     shutil.copytree(payload/"assets/forja-rpg-buttons",assets/"forja-rpg-buttons")
     shutil.copy2(payload/"assets/forja-rpg-save-router.rb",assets/"forja-rpg-save-router.rb")
     shutil.copy2(payload/"LICENSE.mkxp-z",assets/"LICENSE.mkxp-z")
@@ -101,20 +114,34 @@ def install(project, app):
         ns+"process":":rgss",ns+"screenOrientation":"sensorLandscape",ns+"launchMode":"singleTask",
         ns+"configChanges":"orientation|screenSize|keyboardHidden|keyboard|uiMode|screenLayout|smallestScreenSize",
         ns+"theme":"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"})
-    # Only this lab activity is exported, and it accepts fixture numbers only.
-    ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaSmokeActivity",ns+"exported":"true"})
-    ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaDirectSmokeActivity",ns+"exported":"true"})
+    if not candidate:
+        ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaSmokeActivity",ns+"exported":"true"})
+        ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaDirectSmokeActivity",ns+"exported":"true"})
+    else:
+        application.set(ns+"debuggable","false")
+        # Include exact native notice files, not only the top-level GPL text.
+        source=pathlib.Path(os.environ["FORJA_RGSS_SOURCE_DIR"])
+        shutil.copytree(source/"notices",assets/"forja-rgss-notices")
+        shutil.copy2(ROOT/"tools/rpgm-source-lock.json",assets/"forja-rgss-source-lock.json")
     tree.write(manifest,encoding="utf-8",xml_declaration=True)
     gradle=project/"app/build.gradle"
     with gradle.open("a",encoding="utf-8") as out:
-        out.write("\nandroid { buildTypes { release { debuggable true } } }\n")
+        out.write("\nandroid { buildTypes { release { debuggable "+("false" if candidate else "true")+" } } }\n")
 
 def verify(apk,payload):
     payload=pathlib.Path(payload)
     with zipfile.ZipFile(apk) as z:
         names=set(z.namelist())
         required={"lib/"+abi+"/"+name for abi in ABIS for name in ("librenpython.so","librenpython7.so","libmkxp-z.so")}
-        required.update({"assets/forja-common.zip","assets/forja7/private.mp3","assets/forja-smoke/rgss1/Data/Scripts.rxdata","assets/forja-rpg-buttons/forja-oval.png","assets/forja-oval.png"})
+        required.update({"assets/forja-common.zip","assets/forja7/private.mp3","assets/forja-rpg-buttons/forja-oval.png","assets/forja-oval.png","assets/LICENSE.mkxp-z"})
+        if private_candidate():
+            required.add("assets/forja-rgss-source-lock.json")
+            if any(n.startswith("assets/forja-smoke/") for n in names):
+                raise RuntimeError("Fixture assets in private candidate")
+            if not any(n.startswith("assets/forja-rgss-notices/") for n in names):
+                raise RuntimeError("Missing native license notices")
+        else:
+            required.add("assets/forja-smoke/rgss1/Data/Scripts.rxdata")
         if not required.issubset(names):raise RuntimeError("Missing VN or RGSS test assets: "+str(required-names))
         libs={}
         for src in (payload/"lib").glob("*/*.so"):
@@ -126,7 +153,7 @@ def verify(apk,payload):
             libs[name]=hashlib.sha256(content).hexdigest()
         if z.read("assets/forja-rpg-buttons/forja-oval.png")!=z.read("assets/forja-oval.png") or z.read("assets/forja-oval.png")!=(ROOT/"forja-oval.png").read_bytes():
             raise RuntimeError("Forja original oval PNG differs between engines")
-        report={"status":"combined APK packaged, not device-tested","rgss_abis":list(ABIS),"libraries":libs,"release":False,
+        report={"status":"combined APK packaged, not device-tested","rgss_abis":list(ABIS),"libraries":libs,"release":False,"private_candidate":private_candidate(),
                 "dependency_revisions":{abi:json.loads((payload/"metadata"/(abi+".json")).read_text()) for abi in ABIS}}
         pathlib.Path("rpgm-combined-report.json").write_text(json.dumps(report,indent=2))
         print(json.dumps(report,indent=2))
