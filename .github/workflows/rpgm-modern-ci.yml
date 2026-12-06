@@ -23,6 +23,7 @@ jobs:
           java -cp "$RUNNER_TEMP/forja-modern-tests" com.mxlfall.forja.RpgWebRuntimeTest
           node tests/rpgm_modern_save_test.js
           python3 -m py_compile tools/renpy_build.py
+          python3 tests/forja_vn_runtime_syntax.py
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -30,6 +31,11 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
           log-accepted-android-sdk-licenses: false
+      - name: Compilar classes do painel e teclado RenPy contra Android SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/forja-edge-test"
+          sed 's/^package com.mxlfall.forja;/package org.renpy.android;/' app/src/main/java/com/mxlfall/forja/ForjaCompactKeyboard.java > "$RUNNER_TEMP/forja-edge-test/ForjaCompactKeyboard.java"
+          javac -encoding UTF-8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/forja-edge-test" runtime/android/ForjaEdgeControls.java "$RUNNER_TEMP/forja-edge-test/ForjaCompactKeyboard.java"
       - name: Preparar os mesmos recursos originais do APK
         run: |
           mkdir -p app/src/main/assets/forja-art

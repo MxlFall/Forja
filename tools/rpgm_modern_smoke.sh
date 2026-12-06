@@ -21,6 +21,9 @@ for kind in MV MZ; do
     echo "::error::MV/MZ synthetic runtime test failed: $kind"
     exit 1
   fi
+  if [ "$kind" = MV ]; then
+    adb logcat -d -s ForjaModern:I | grep -F "FORJA_TRANSLATION_SMOKE OK"
+  fi
   echo "$kind: local resource, offline block and save after reload passed." | tee -a "$GITHUB_STEP_SUMMARY"
 done
 adb shell am force-stop "$PKG"

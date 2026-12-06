@@ -19,6 +19,10 @@ public final class RpgModernSmokeActivity extends Activity {
         String kind=getIntent().getStringExtra("kind");
         if(!"MV".equals(kind)&&!"MZ".equals(kind)){finish();return;}
         try{
+            if("MV".equals(kind)){
+                try{ForjaTranslationSmoke.run(this);}
+                catch(Exception e){android.util.Log.e("ForjaModern","FORJA_TRANSLATION_SMOKE FAIL",e);finish();return;}
+            }
             String relative="Documents/Forja-MV-MZ-fixtures/"+kind+"-"+UUID.randomUUID();
             File root=new File(Environment.getExternalStorageDirectory(),relative);
             boolean mz=kind.equals("MZ");
