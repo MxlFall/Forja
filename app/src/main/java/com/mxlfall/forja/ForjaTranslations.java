@@ -32,7 +32,54 @@ final class ForjaTranslations {
         // Preserve control/format tokens in order. Never filter the vocabulary.
         return tags(source).equals(tags(target));
     }
+    static void prepareClassicCatalog(File dir)throws Exception{
+        File raw=file(dir,"rgss-catalog.hex");
+        File json=file(dir,"catalog.json");
+        if(!raw.isFile()||raw.lastModified()<=json.lastModified())return;
+        if(raw.length()>MAX_TOTAL)throw new IOException("Catálogo RGSS excede limite técnico.");
+        JSONArray rows=new JSONArray();HashSet<String> ids=new HashSet<>();
+        try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(raw),StandardCharsets.US_ASCII))){
+            String header=in.readLine();
+            if(header==null||!header.matches("FORJA-RGSS-CATALOG-1\\t[123]\\t[0-9]+"))throw new IOException("Catálogo RGSS inválido.");
+            String line;
+            while((line=in.readLine())!=null){
+                if(line.length()>131072||line.isEmpty()||(line.length()&1)!=0||!line.matches("[0-9a-f]+"))throw new IOException("Texto RGSS inválido.");
+                byte[] bytes=new byte[line.length()/2];
+                for(int i=0;i<bytes.length;i++)bytes[i]=(byte)Integer.parseInt(line.substring(i*2,i*2+2),16);
+                String source=new String(bytes,StandardCharsets.UTF_8);
+                if(!Arrays.equals(bytes,source.getBytes(StandardCharsets.UTF_8)))throw new IOException("UTF-8 RGSS inválido.");
+                String id=digest(source);
+                if(ids.add(id))rows.put(new JSONObject().put("id",id).put("source",source));
+                if(rows.length()>MAX_ROWS)throw new IOException("Catálogo RGSS excede limite.");
+            }
+        }
+        if(rows.length()==0)throw new IOException("Catálogo RGSS vazio.");
+        String output=new JSONObject().put("entries",rows).toString();
+        if(output.getBytes(StandardCharsets.UTF_8).length>MAX_TOTAL)throw new IOException("Catálogo RGSS excede limite.");
+        GameData.write(json,output);
+    }
+    private static String hex(String text){
+        StringBuilder out=new StringBuilder();
+        for(byte b:text.getBytes(StandardCharsets.UTF_8)){int n=b&255;out.append("0123456789abcdef".charAt(n>>>4)).append("0123456789abcdef".charAt(n&15));}
+        return out.toString();
+    }
+    static void writeClassicPatch(File dir,File target)throws Exception{
+        JSONObject patch=patch(dir);
+        long count=0;
+        try(BufferedWriter out=new BufferedWriter(new OutputStreamWriter(new FileOutputStream(target),StandardCharsets.US_ASCII))){
+            Iterator<String> it=patch.keys();
+            while(it.hasNext()){
+                String source=it.next();Object translated=patch.opt(source);
+                if(!(translated instanceof String)||!safeText(source,(String)translated))continue;
+                String line=hex(source)+"\t"+hex((String)translated)+"\n";
+                count+=line.length();
+                if(count>64L*1024*1024)throw new IOException("Tradução RGSS excede limite técnico.");
+                out.write(line);
+            }
+        }
+    }
     static LinkedHashMap<String,String> catalog(File dir)throws Exception{
+        prepareClassicCatalog(dir);
         File f=file(dir,"catalog.json");
         if(!f.isFile())throw new IOException("Extraia os textos do jogo antes de exportar.");
         JSONArray rows=new JSONObject(GameData.read(f,MAX_TOTAL)).getJSONArray("entries");

@@ -50,6 +50,20 @@ public final class RpgLabLaunch {
             while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
             String install="\nForjaRpgSaves.install("+rubyPath(original)+", "+rubyPath(saves)+", "+rgss+")\n";
             out.write(install.getBytes(StandardCharsets.UTF_8));
+            // The translation implementation is trusted bundled code, not
+            // a script from an imported ZIP. Runtime patch is data only.
+            if(!fixture){
+                File dir=ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"Traducao");
+                File raw=ForjaTranslations.file(dir,"rgss-catalog.hex");
+                File patch=new File(session,"translation.hex");
+                boolean extracting=ForjaTranslations.file(dir,"extract-request").isFile();
+                if(ForjaTranslations.enabled(dir))ForjaTranslations.writeClassicPatch(dir,patch);
+                String config="\nForjaRpgTranslations.install("+rgss+", "+rubyPath(patch)+", "+rubyPath(raw)+", "+extracting+")\n";
+                out.write(config.getBytes(StandardCharsets.UTF_8));
+                // Extraction is an explicit one-launch request, never a normal startup scan.
+                if(extracting&&!ForjaTranslations.file(dir,"extract-request").delete())
+                    throw new IOException("Não foi possível consumir o pedido de extração.");
+            }
         }
         JSONObject config=new JSONObject().put("rgssVersion",rgss).put("gameFolder",original.getAbsolutePath())
             .put("gameTitle",title).put("execName","Game").put("fixedAspectRatio",true)

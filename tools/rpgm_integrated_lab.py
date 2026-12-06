@@ -32,7 +32,8 @@ def stage(upstream, apk, output, abi):
     shutil.copytree(upstream/"app/src/main/assets/forja-smoke",output/"assets/forja-smoke")
     shutil.copytree(upstream/"app/src/main/assets/forja-rpg-buttons",output/"assets/forja-rpg-buttons")
     shutil.copy2(upstream/"LICENSE",output/"LICENSE.mkxp-z")
-    shutil.copy2(ROOT/"runtime/forja_rpg_saves.rb",output/"assets/forja-rpg-save-router.rb")
+    router=output/"assets/forja-rpg-save-router.rb"
+    router.write_bytes((ROOT/"runtime/forja_rpg_saves.rb").read_bytes()+b"\n"+(ROOT/"runtime/forja_rpg_translations.rb").read_bytes())
     # Record the exact dependency revisions resolved by the upstream build.
     import subprocess
     source_info={"upstream":subprocess.check_output(["git","-C",str(upstream),"rev-parse","HEAD"],text=True).strip(),"dependencies":{}}

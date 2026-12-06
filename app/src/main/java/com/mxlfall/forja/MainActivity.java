@@ -664,7 +664,7 @@ public class MainActivity extends Activity {
                         if(n==0){ForjaTranslations.enable(dir,!enabled);toast("Aplicado na próxima abertura do jogo.");return;}
                         if(n==3&&!vn){extractRpgTranslation(g);return;}
                         if(n==3){new AlertDialog.Builder(this).setMessage("Abra a VN, toque no botão Forja e selecione Extrair textos para tradução. Depois volte à biblioteca e exporte o ZIP. A IA recebe apenas textos; a tradução funciona offline.").setPositiveButton("OK",null).show();return;}
-                        if(n==1&&!ForjaTranslations.file(dir,"catalog.json").isFile())throw new java.io.IOException(vn?"Abra a VN e selecione Forja > Extrair textos para tradução.":"Extraia os textos do RPG Maker primeiro.");
+                        if(n==1&&!ForjaTranslations.file(dir,"catalog.json").isFile()&&!ForjaTranslations.file(dir,"rgss-catalog.hex").isFile())throw new java.io.IOException(vn?"Abra a VN e selecione Forja > Extrair textos para tradução.":"Extraia os textos do RPG Maker primeiro.");
                         pendingTranslation=g;
                         Intent i=new Intent(n==1?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
                         i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(n==1?"application/zip":"*/*");
@@ -682,12 +682,15 @@ public class MainActivity extends Activity {
             try{
                 java.io.File original=RenPyGames.resolveExternalFolder(this,g.uri).getCanonicalFile();
                 String engine=PcGameValidator.rpg(original);
-                if(!engine.equals("RPG Maker MV")&&!engine.equals("RPG Maker MZ"))
-                    throw new java.io.IOException("Extração XP, VX e VX Ace ainda em desenvolvimento.");
                 java.io.File dir=ForjaTranslations.folder(this,g);
-                RpgWebFiles files=new RpgWebFiles(original,RenPyGames.digest(dir.getCanonicalPath()));
-                int count=RpgModernTranslations.extract(files,dir);
-                message=count+" textos extraídos. Exporte o ZIP para a IA de sua escolha.";
+                if(engine.equals("RPG Maker MV")||engine.equals("RPG Maker MZ")){
+                    RpgWebFiles files=new RpgWebFiles(original,RenPyGames.digest(dir.getCanonicalPath()));
+                    int count=RpgModernTranslations.extract(files,dir);
+                    message=count+" textos extraídos. Exporte o ZIP para a IA de sua escolha.";
+                }else if(RpgLaunchPlan.generation(engine)>0){
+                    GameData.write(ForjaTranslations.file(dir,"extract-request"),"1");
+                    message="Extração solicitada. Abra o jogo e aguarde a inicialização; depois volte à biblioteca e exporte o ZIP. Mapas e bancos padrão serão lidos pelo próprio motor. Alguns arquivos podem ser incompatíveis.";
+                }else throw new java.io.IOException("Motor não compatível com a extração.");
             }catch(Exception e){message="Tradução: "+e.getMessage();}
             final String result=message;
             runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();new AlertDialog.Builder(this).setTitle("Forja Traduções").setMessage(result).setPositiveButton("OK",null).show();}});
