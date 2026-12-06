@@ -29,7 +29,9 @@ public final class RpgModernSmokeActivity extends Activity {
             File content=mz?root:new File(root,"www");
             String prefix=mz?"rmmz":"rpg";
             put(content,"js/"+prefix+"_core.js","// Forja original fixture");
-            put(content,"data/System.json","{\"fixture\":true}");
+            put(content,"data/System.json","{\"fixture\":true,\"gameTitle\":\"Test game\",\"terms\":{\"commands\":[\"Attack\"],\"messages\":{\"victory\":\"%1 won!\"}}}");
+            put(content,"data/Map001.json","{\"displayName\":\"Old town\",\"events\":[null,{\"pages\":[{\"list\":[{\"code\":101,\"parameters\":[\"Face\",0,0,2,\"Guide\"]},{\"code\":401,\"parameters\":[\"Hello \\\\V[1]!\"]},{\"code\":102,\"parameters\":[[\"Yes\",\"No\"],-1,0,2,0]},{\"code\":355,\"parameters\":[\"Hello \\\\V[1]!\"]}]}]}]}");
+            put(content,"data/Items.json","[null,{\"name\":\"Potion\",\"description\":\"Restore HP\",\"note\":\"Potion\",\"iconIndex\":1}]");
             put(content,"js/"+prefix+"_managers.js","function StorageManager(){};StorageManager."+
                 (mz?"forageKey=function(n){return 'rmmzsave.1.'+n;};":"webStorageKey=function(n){return 'RPG File'+n;};"));
             String operation=mz?
@@ -37,11 +39,28 @@ public final class RpgModernSmokeActivity extends Activity {
                 "if(!StorageManager.__forjaInstalled)throw Error('MV bridge not installed');var v=localStorage.getItem('RPG File1');if(v===null){if(sessionStorage.getItem('reload'))throw Error('MV missing after reload');localStorage.setItem('RPG File1','persist');if(localStorage.getItem('RPG File1')!=='persist')throw Error('MV immediate read');if(JSON.parse(ForjaSaves.read('RPG File1'))[0]!=='persist')throw Error('MV native write');sessionStorage.setItem('reload','1');location.reload();return;}if(v!=='persist'||!sessionStorage.getItem('reload'))throw Error('MV reload value '+typeof v+' '+JSON.stringify(v));";
             put(content,"index.html","<!doctype html><meta name='viewport' content='width=device-width'><script src='js/"+prefix+"_managers.js'></script>"+
                 "<body>FORJA "+kind+"<script>(async function(){try{"+operation+
-                "var r=await fetch('data/System.json');if(!(await r.json()).fixture)throw Error('resource');"+
+                "var r=await fetch('data/System.json');var sys=await r.json();if(!sys.fixture||sys.gameTitle!=='Jogo de teste'||sys.terms.messages.victory!=='%1 venceu!')throw Error('translated system');"+
+                "var map=await (await fetch('data/Map001.json')).json();var cmds=map.events[1].pages[0].list;if(cmds[0].parameters[0]!=='Face'||cmds[1].parameters[0]!=='Olá \\\\V[1]!'||cmds[2].parameters[0][0]!=='Sim'||cmds[3].parameters[0]!=='Hello \\\\V[1]!')throw Error('translated event/script isolation');"+
+                "var items=await (await fetch('data/Items.json')).json();if(items[1].name!=='Poção'||items[1].note!=='Potion'||items[1].iconIndex!==1)throw Error('translated item/note isolation');"+
                 "var blocked=false;try{var e=await fetch('https://example.invalid/forja');blocked=!e.ok;}catch(x){blocked=true;}if(!blocked)throw Error('network');"+
                 "console.log('FORJA_MODERN_SMOKE OK "+kind+"');}catch(e){console.log('FORJA_MODERN_SMOKE FAIL "+kind+" '+e);}})();</script>");
             String uri=DocumentsContract.buildTreeDocumentUri(ForjaFolders.AUTH,"primary:"+relative).toString();
-            startActivity(RpgModernActivity.intent(this,new Game("Forja fixture "+kind,"RPG Maker",uri)));
+            Game game=new Game("Forja fixture "+kind,"RPG Maker",uri);
+            File dir=ForjaTranslations.folder(this,game);
+            RpgWebFiles webFiles=new RpgWebFiles(root,RenPyGames.digest(dir.getPath()));
+            String original=GameData.read(new File(content,"data/Map001.json"),65536);
+            int count=RpgModernTranslations.extract(webFiles,dir);
+            java.util.Map<String,String> catalog=ForjaTranslations.catalog(dir);
+            if(count<8||catalog.containsValue("Face")||catalog.containsValue("iconIndex"))throw new IOException("Translation catalog");
+            org.json.JSONObject patch=new org.json.JSONObject().put("Test game","Jogo de teste").put("%1 won!","%1 venceu!")
+                .put("Hello \\V[1]!","Olá \\V[1]!").put("Yes","Sim").put("Potion","Poção");
+            if(!ForjaTranslations.safeText("Hello \\V[1]!","Olá \\V[1]!")||ForjaTranslations.safeText("Hello \\V[1]!","Olá \\V[2]!")||
+                ForjaTranslations.safeText("%1 won!","Venceu!")||ForjaTranslations.safeText("Wait\\!","Espere"))throw new IOException("Control token validation");
+            GameData.write(ForjaTranslations.file(dir,"patch.json"),patch.toString());
+            ForjaTranslations.enable(dir,true);
+            if(!original.equals(GameData.read(new File(content,"data/Map001.json"),65536)))throw new IOException("Original changed");
+            android.util.Log.i("ForjaModern","FORJA_RPG_TRANSLATION_CATALOG OK "+kind+" "+count);
+            startActivity(RpgModernActivity.intent(this,game));
         }catch(Exception e){android.util.Log.e("ForjaModern","Fixture creation failed",e);}
         finally{finish();}
     }

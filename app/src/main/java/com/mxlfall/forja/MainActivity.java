@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private String importStatus="";
     private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String translationUri=state.getString("translationUri");if(translationUri!=null)for(Game g:games)if(g.uri.equals(translationUri)&&"Visual Novel".equals(g.system))pendingTranslation=g;String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null)family=familyFor(system);} render();}
+    @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String translationUri=state.getString("translationUri");if(translationUri!=null)for(Game g:games)if(g.uri.equals(translationUri)&&PcGameValidator.pc(g.system))pendingTranslation=g;String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null)family=familyFor(system);} render();}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("system",system);state.putString("family",family);state.putString("pending",pendingSystem);state.putString("filter",filter);state.putBoolean("globalSearch",globalSearch);if(pendingTranslation!=null)state.putString("translationUri",pendingTranslation.uri);if(pendingCover!=null){state.putString("coverUri",pendingCover.uri);state.putString("coverSystem",pendingCover.system);}}
     private void load(){try{JSONArray a=new JSONArray(getPreferences(0).getString("games","[]"));for(int i=0;i<a.length();i++)games.add(Game.read(a.getJSONObject(i)));}catch(Exception ignored){}expanded.addAll(getPreferences(0).getStringSet("expanded",Collections.emptySet()));}
     private void save(){try{JSONArray a=new JSONArray();for(Game g:games)a.put(g.json());getPreferences(0).edit().putString("games",a.toString()).putStringSet("expanded",new HashSet<>(expanded)).apply();}catch(Exception e){toast("Não foi possível salvar a biblioteca.");}}
@@ -635,7 +635,7 @@ public class MainActivity extends Activity {
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
         if(vn){items.add("Tradução offline");items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7 (experimental)");}}
-        if("RPG Maker".equals(g.system)){items.add("Preparar pasta de dados");items.add("Preparar configuração RGSS");items.add("Preferências dos controles RGSS");items.add("Cópias dos saves");items.add("Vincular dados existentes");}
+        if("RPG Maker".equals(g.system)){items.add("Tradução offline");items.add("Preparar pasta de dados");items.add("Preparar configuração RGSS");items.add("Preferências dos controles RGSS");items.add("Cópias dos saves");items.add("Vincular dados existentes");}
         items.add("Escolher capa");if(PcGameValidator.pc(g.system))items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");items.add("Remover da biblioteca");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
             String choice=items.get(w);
@@ -655,14 +655,16 @@ public class MainActivity extends Activity {
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
         try{
             java.io.File dir=ForjaTranslations.folder(this,g);
+            boolean vn="Visual Novel".equals(g.system);
             boolean enabled=ForjaTranslations.enabled(dir);
             String status=enabled?"Desativar tradução":"Ativar tradução";
             new AlertDialog.Builder(this).setTitle("Tradução offline • "+g.name)
-                .setItems(new String[]{status,"Exportar textos para IA (ZIP)","Importar tradução (ZIP)","Como extrair textos"},(d,n)->{
+                .setItems(new String[]{status,"Exportar textos para IA (ZIP)","Importar tradução (ZIP)",vn?"Como extrair textos":"Extrair textos do RPG Maker"},(d,n)->{
                     try{
-                        if(n==0){ForjaTranslations.enable(dir,!enabled);toast("Aplicado na próxima abertura da VN.");return;}
+                        if(n==0){ForjaTranslations.enable(dir,!enabled);toast("Aplicado na próxima abertura do jogo.");return;}
+                        if(n==3&&!vn){extractRpgTranslation(g);return;}
                         if(n==3){new AlertDialog.Builder(this).setMessage("Abra a VN, toque no botão Forja e selecione Extrair textos para tradução. Depois volte à biblioteca e exporte o ZIP. A IA recebe apenas textos; a tradução funciona offline.").setPositiveButton("OK",null).show();return;}
-                        if(n==1&&!ForjaTranslations.file(dir,"catalog.json").isFile())throw new java.io.IOException("Abra a VN e selecione Forja > Extrair textos para tradução.");
+                        if(n==1&&!ForjaTranslations.file(dir,"catalog.json").isFile())throw new java.io.IOException(vn?"Abra a VN e selecione Forja > Extrair textos para tradução.":"Extraia os textos do RPG Maker primeiro.");
                         pendingTranslation=g;
                         Intent i=new Intent(n==1?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
                         i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(n==1?"application/zip":"*/*");
@@ -671,6 +673,25 @@ public class MainActivity extends Activity {
                     }catch(Exception e){toast(e.getMessage());}
                 }).show();
         }catch(Exception e){toast(e.getMessage());}
+    }
+    private void extractRpgTranslation(Game g){
+        if(scanning)return;
+        scanning=true;importStatus="Extraindo textos do RPG Maker...";render();
+        new Thread(()->{
+            String message;
+            try{
+                java.io.File original=RenPyGames.resolveExternalFolder(this,g.uri).getCanonicalFile();
+                String engine=PcGameValidator.rpg(original);
+                if(!engine.equals("RPG Maker MV")&&!engine.equals("RPG Maker MZ"))
+                    throw new java.io.IOException("Extração XP, VX e VX Ace ainda em desenvolvimento.");
+                java.io.File dir=ForjaTranslations.folder(this,g);
+                RpgWebFiles files=new RpgWebFiles(original,RenPyGames.digest(dir.getCanonicalPath()));
+                int count=RpgModernTranslations.extract(files,dir);
+                message=count+" textos extraídos. Exporte o ZIP para a IA de sua escolha.";
+            }catch(Exception e){message="Tradução: "+e.getMessage();}
+            final String result=message;
+            runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();new AlertDialog.Builder(this).setTitle("Forja Traduções").setMessage(result).setPositiveButton("OK",null).show();}});
+        },"forja-rpg-translation-extract").start();
     }
     private void translationTransfer(Game g,Uri uri,boolean export){
         if(g==null||scanning)return;

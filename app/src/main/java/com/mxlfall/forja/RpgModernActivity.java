@@ -25,6 +25,7 @@ public final class RpgModernActivity extends Activity {
     private RpgWebFiles files;
     private RpgWebSaves saves;
     private byte[] savePatch;
+    private org.json.JSONObject translationPatch;
     private LinearLayout left,right,drawer;
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
@@ -47,6 +48,10 @@ public final class RpgModernActivity extends Activity {
                 throw new IOException("Pasta do jogo e dados devem permanecer separadas.");
             files=new RpgWebFiles(original,RenPyGames.digest(home.getName()));
             saves=new RpgWebSaves(ForjaFolders.dir(ForjaFolders.dir(home,"Saves"),files.engine));
+            try{
+                File translationDir=ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"Traducao");
+                if(ForjaTranslations.enabled(translationDir))translationPatch=ForjaTranslations.patch(translationDir);
+            }catch(Exception e){android.util.Log.w("ForjaModern","Translation unavailable; using original data",e);}
             try(InputStream in=getAssets().open("forja-modern-save.js")){savePatch=readBounded(in,65536);}
             if(Build.VERSION.SDK_INT>=28&&!webDirectoryReady){
                 WebView.setDataDirectorySuffix("forja-modern");webDirectoryReady=true;
@@ -140,6 +145,16 @@ public final class RpgModernActivity extends Activity {
                 InputStream body="HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):
                     new SequenceInputStream(new ByteArrayInputStream(code),new ByteArrayInputStream(savePatch));
                 return new WebResourceResponse(mime,encoding,200,"OK",headers,body);
+            }
+            if(translationPatch!=null&&RpgModernTranslations.isData(files,f)){
+                byte[] data=null;
+                try{data=RpgModernTranslations.translated(files,f,translationPatch);}
+                catch(Exception e){android.util.Log.w("ForjaModern","Translation fallback: "+f.getName(),e);}
+                if(data!=null){
+                    headers.put("Content-Length",Integer.toString(data.length));
+                    return new WebResourceResponse(mime,encoding,200,"OK",headers,
+                        new ByteArrayInputStream("HEAD".equals(method)?new byte[0]:data));
+                }
             }
             long size=f.length(),first=0,length=size;int status=200;
             String range=null;
