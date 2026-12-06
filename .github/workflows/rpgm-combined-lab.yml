@@ -14,7 +14,7 @@ env:
   FORJA_RGSS_LAB_ABIS: ${{ (inputs.all_abis || contains(github.event.head_commit.message || '', '[all-abis]')) && 'arm64-v8a,armeabi-v7a,x86_64' || 'x86_64' }}
 jobs:
   native:
-    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[audit-only]') && !contains(github.event.head_commit.message || '', '[local-ci]'))
+    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[audit-only]') && !contains(github.event.head_commit.message || '', '[local-ci]') && !contains(github.event.head_commit.message || '', '[universal-ci]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
