@@ -216,9 +216,19 @@ init 999 python:
         # Thumbnails come from the actual save ZIP, not the Android overlay.
         import base64 as _forja_b64
         import zipfile as _forja_zip
+        def _forja_slot_path(name):
+            return _forja_os.path.join(_forja_os.environ.get("FORJA_SLOT_DIR") or _forja_os.environ["FORJA_SAVE_DIR"], name + renpy.savegame_suffix)
         def _forja_slot_revision(name):
-            stamp = renpy.slot_mtime(name)
-            return "-" if stamp is None else repr(stamp)
+            try:
+                info = _forja_os.stat(_forja_slot_path(name))
+                return "%s-%s" % (repr(info.st_mtime), info.st_size)
+            except (IOError, OSError):
+                stamp = renpy.slot_mtime(name)
+                return "-" if stamp is None else repr(stamp)
+        def _forja_slot_occupied(name):
+            return _forja_slot_revision(name) != "-"
+        _forja_refresh_slots = [0]
+        _forja_interface_hidden = [False]
         def _forja_slot_labels():
             try:
                 path = _forja_os.path.join(_forja_os.environ["FORJA_SAVE_DIR"], "forja-slot-labels.json")
@@ -245,7 +255,7 @@ init 999 python:
             try:
                 if _forja_os.path.isfile(target):
                     _forja_os.unlink(target)
-                source = _forja_os.path.join(_forja_os.environ.get("FORJA_SLOT_DIR") or _forja_os.environ["FORJA_SAVE_DIR"], name + renpy.savegame_suffix)
+                source = _forja_slot_path(name)
                 with _forja_zip.ZipFile(source, "r") as archive:
                     info = archive.getinfo("screenshot.png")
                     if info.file_size > 1024 * 1024:
@@ -260,6 +270,12 @@ init 999 python:
                 return True
             except Exception:
                 return False
+        def _forja_slot_time(name):
+            try:
+                import datetime
+                return datetime.datetime.fromtimestamp(_forja_os.stat(_forja_slot_path(name)).st_mtime).strftime("%d/%m/%Y %H:%M")
+            except (IOError, OSError):
+                return FileTime(name, format="%d/%m/%Y %H:%M", empty="", slot=True)
         def _forja_write_state(thumbnails=False):
             if not _forja_bridge:
                 return
@@ -268,15 +284,15 @@ init 999 python:
                 labels = _forja_slot_labels()
                 for slot in range(1, 6):
                     name = "forja-%d" % slot
-                    occupied = bool(FileLoadable(name, slot=True))
+                    occupied = _forja_slot_occupied(name)
                     label = labels.get(name, u"") if occupied else u""
                     thumb = occupied and thumbnails and _forja_slot_thumb(name, slot)
                     slots.append({"occupied":occupied, "name":label[:48], "revision":_forja_slot_revision(name),
-                        "thumb":bool(thumb), "time":FileTime(name, format="%d/%m/%Y %H:%M", empty="", slot=True)})
+                        "thumb":bool(thumb), "time":_forja_slot_time(name) if occupied else ""})
                 path = _forja_os.path.join(_forja_bridge, "state.json")
                 gamepath = _forja_os.environ.get("FORJA_GAME_CONFIG_PATH", "")
                 data = {"width":config.screen_width, "height":config.screen_height, "version":renpy.version_only,
-                        "gameConfig":bool(gamepath), "hasConfig":_forja_os.path.isfile(gamepath), "slots":slots}
+                        "gameConfig":bool(gamepath), "hasConfig":_forja_os.path.isfile(gamepath), "slots":slots, "interfaceHidden":_forja_interface_hidden[0]}
                 with open(path+".tmp", "w") as stream:
                     _forja_json.dump(data, stream, ensure_ascii=True)
                 _forja_os.rename(path+".tmp", path)
@@ -292,6 +308,9 @@ init 999 python:
             try:
                 names = sorted(n for n in _forja_os.listdir(_forja_bridge) if n.endswith(".cmd"))
                 if not names:
+                    if _forja_refresh_slots[0] > 0:
+                        _forja_refresh_slots[0] -= 1
+                        _forja_write_state(True)
                     return
                 path = _forja_os.path.join(_forja_bridge, names[0])
                 with open(path, "r") as stream:
@@ -299,9 +318,20 @@ init 999 python:
                 _forja_os.unlink(path)
                 events = {"up":["focus_up","bar_up","viewport_uparrow"], "down":["focus_down","bar_down","viewport_downarrow"],
                           "left":["focus_left","bar_left","viewport_leftarrow"], "right":["focus_right","bar_right","viewport_rightarrow"],
-                          "ok":["dismiss","button_select"], "advance":"dismiss", "back":"rollback", "menu":"game_menu"}
+                          "ok":["dismiss","button_select"], "back":"rollback", "menu":"game_menu"}
                 if command in events:
                     return QueueEvent(events[command])()
+                if command == "advance":
+                    return Skip()()
+                if command == "hide_interface":
+                    _forja_interface_hidden[0] = True
+                    _forja_write_state(True)
+                    try:
+                        HideInterface()()
+                    finally:
+                        _forja_interface_hidden[0] = False
+                        _forja_write_state(True)
+                    return
                 if command == "capture":
                     return _forja_capture()
                 if command == "extract_texts":
@@ -321,8 +351,8 @@ init 999 python:
                         return
                     if text in (u"\b", u"\n"):
                         key = pygame.K_BACKSPACE if text == u"\b" else pygame.K_RETURN
-                        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key, unicode=text, mod=0))
-                        pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key, unicode=text, mod=0))
+                        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key, unicode=text, mod=0, repeat=False, scancode=0))
+                        pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key, unicode=text, mod=0, repeat=False, scancode=0))
                     else:
                         pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text=text))
                 elif command.startswith(("save:", "load:", "delete:", "rename:")):
@@ -335,16 +365,19 @@ init 999 python:
                         _forja_write_state(True)
                         renpy.notify("O slot mudou. Abra o menu e confirme novamente.")
                         return
-                    occupied = bool(FileLoadable(name, slot=True))
+                    occupied = _forja_slot_occupied(name)
                     if action == "save":
-                        return FileSave(name, slot=True, confirm=False, action=Function(_forja_write_state, True))()
+                        _forja_refresh_slots[0] = 4
+                        FileSave(name, slot=True, confirm=False)()
+                        _forja_write_state(True)
+                        return
                     if not occupied:
                         return
                     if action == "load":
                         return FileLoad(name, slot=True, confirm=False)()
                     if action == "delete":
                         FileDelete(name, slot=True, confirm=False)()
-                        if not FileLoadable(name, slot=True):
+                        if not _forja_slot_occupied(name):
                             _forja_set_slot_label(name, u"")
                         _forja_write_state(True)
                     elif action == "rename" and len(parts) == 4:
@@ -424,7 +457,7 @@ screen forja_runtime_controls():
             vbox:
                 align (0.985, 0.87)
                 spacing margin
-                use forja_image_button("advance", "Avançar", QueueEvent("dismiss"), bw, bh, unit)
+                use forja_image_button("advance", "Avançar", Skip(), bw, bh, unit)
                 use forja_image_button("back", "Voltar", QueueEvent("rollback"), bw, bh, unit)
                 use forja_image_button("menu", "Menu", QueueEvent("game_menu"), bw, bh, unit)
                 use forja_image_button("hide", "Ocultar", SetScreenVariable("gamepad", False), bw, bh, unit)

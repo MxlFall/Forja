@@ -58,6 +58,9 @@ jobs:
           ruby tests/rpgm_fixture.rb "$RUNNER_TEMP/forja-rgss-fixtures"
           node tests/rpgm_modern_slots_test.js
           python3 tests/forja_vn_runtime_syntax.py
+          mkdir -p "$RUNNER_TEMP/forja-original-save-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-original-save-tests" app/src/main/java/com/mxlfall/forja/RenPyOriginalSaves.java tests/RenPyOriginalSavesTest.java
+          java -cp "$RUNNER_TEMP/forja-original-save-tests" com.mxlfall.forja.RenPyOriginalSavesTest
       - name: Baixar e verificar arquivo fonte libiconv
         run: bash tools/rpgm_fetch_iconv.sh upstream-mkxp
       - name: Baixar fontes da ABI

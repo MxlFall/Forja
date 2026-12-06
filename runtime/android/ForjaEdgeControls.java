@@ -12,13 +12,13 @@ import org.json.*;
 public final class ForjaEdgeControls extends RelativeLayout {
     private final Activity host;
     private final File bridge, artwork;
-    private final LinearLayout left, right, top;
+    private final LinearLayout left, right, top, dpad;
     private final ScrollView drawer;
     private final LinearLayout menu;
     private final ArrayList<IconButton> arrows=new ArrayList<>();
     private final ArrayList<IconButton> functions=new ArrayList<>();
     private final IconButton ok, camera, forge;
-    private boolean visible, opened=false, ready=false;
+    private boolean visible, opened=false, ready=false, interfaceHidden=false;
     private String mode="";
     private int virtualW=0,virtualH=0,side=0;
     private long sequence=0;
@@ -38,7 +38,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
                     if(line!=null&&line.length()<8192){
                         state=new JSONObject(line);lastState=modified;
                         virtualW=state.optInt("width",0);virtualH=state.optInt("height",0);
-                        ready=true;updateSize(getWidth(),getHeight());updateVisibility();
+                        ready=true;interfaceHidden=state.optBoolean("interfaceHidden");updateSize(getWidth(),getHeight());updateVisibility();
                         if(opened&&!mode.isEmpty()&&!slotPanelBusy&&!slotSignature().equals(renderedSlots))renderMenu();
                     }
                 }catch(Exception ignored){}
@@ -53,9 +53,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
     public ForjaEdgeControls(Activity activity,File commands,String images,boolean show){
         super(activity);host=activity;bridge=commands;artwork=images==null||images.isEmpty()?null:new File(images);
         visible=show;setClipChildren(false);setClipToPadding(false);
-        left=column();right=column();top=row();
+        left=row();right=column();top=row();dpad=column();left.addView(dpad);
         LinearLayout upper=row(),middle=row(),lower=row();
-        left.addView(upper);left.addView(middle);left.addView(lower);
+        dpad.addView(upper);dpad.addView(middle);dpad.addView(lower);
         arrows.add(new IconButton("↑","cursores_1/cima.png",false,"up"));upper.addView(arrows.get(0));
         arrows.add(new IconButton("←","cursores_1/esquerda.png",false,"left"));middle.addView(arrows.get(1));
         middle.addView(new Space(host));
@@ -66,7 +66,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         functions.add(new IconButton("Voltar","02_funcoes/voltar.png",true,"back"));
         functions.add(new IconButton("Menu","02_funcoes/menu.png",true,"menu"));
         functions.add(new IconButton("Ocultar","02_funcoes/ocultar.png",true,null));
-        functions.get(3).setOnClickListener(v->{visible=false;updateVisibility();});
+        functions.get(3).setOnClickListener(v->{closeKeyboard();opened=false;mode="";send("hide_interface");});
         for(IconButton f:functions)right.addView(f);
         camera=new IconButton("Captura de tela","02_funcoes/captura_de_tela.png",true,"capture");
         forge=new IconButton("Forja","11_forja/forja.png",true,null);
@@ -81,6 +81,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         addView(drawer,at(dp(245),-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP));
         // Keep the top-center buttons available above the menu.
         top.bringToFront();
+        setOnApplyWindowInsetsListener((v,insets)->{updateSize(getWidth(),getHeight());return insets;});
         updateVisibility();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();post(tick);}
@@ -91,28 +92,30 @@ public final class ForjaEdgeControls extends RelativeLayout {
     }
     private void updateSize(int w,int h){
         if(w<=0||h<=0)return;
-        int margin=dp(3);
+        int margin=dp(9);
+        WindowInsets insets=getRootWindowInsets();
+        int safeLeft=insets==null?0:insets.getSystemWindowInsetLeft(), safeRight=insets==null?0:insets.getSystemWindowInsetRight();
+        int safeTop=insets==null?0:insets.getSystemWindowInsetTop(), safeBottom=insets==null?0:insets.getSystemWindowInsetBottom();
         side=virtualW>0&&virtualH>0?Math.max(0,(w-(int)Math.round((double)h*virtualW/virtualH))/2):0;
-        int d=dp(43);
-        if(side>=dp(78))d=Math.min(d,Math.max(dp(24),(side-2*margin)/3));
-        int f=dp(66);
-        if(side>=dp(44))f=Math.min(f,side-2*margin);
+        int d=dp(29);
+        int f=dp(54);
         for(IconButton a:arrows)dimensions(a,d,d);
-        ((LinearLayout)left.getChildAt(1)).getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(d,d));
-        dimensions(ok,d,d);
+        for(int i=0;i<3;i++)dpad.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(3*d,d));
+        ((LinearLayout)dpad.getChildAt(1)).getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(d,d));
+        LinearLayout.LayoutParams okParams=new LinearLayout.LayoutParams(d,d);okParams.leftMargin=dp(5);ok.setLayoutParams(okParams);
         for(IconButton a:functions)dimensions(a,f,Math.max(dp(23),Math.round(f*224f/512f)));
-        dimensions(camera,dp(66),dp(29));dimensions(forge,dp(66),dp(29));
-        LayoutParams lp=at(-2,-2,ALIGN_PARENT_LEFT,ALIGN_PARENT_BOTTOM);lp.setMargins(margin,0,0,margin);left.setLayoutParams(lp);
-        lp=at(-2,-2,ALIGN_PARENT_RIGHT,ALIGN_PARENT_BOTTOM);lp.setMargins(0,0,margin,margin);right.setLayoutParams(lp);
-        lp=at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP);lp.topMargin=margin;top.setLayoutParams(lp);
-        int drawerWidth=side>=dp(168)?Math.min(side,dp(260)):Math.min(dp(245),Math.max(dp(170),w/3));
-        lp=at(drawerWidth,-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP);drawer.setLayoutParams(lp);
+        dimensions(camera,dp(54),dp(24));dimensions(forge,dp(54),dp(24));
+        LayoutParams lp=at(-2,-2,ALIGN_PARENT_LEFT,ALIGN_PARENT_BOTTOM);lp.setMargins(margin+safeLeft,0,0,margin+safeBottom);left.setLayoutParams(lp);
+        lp=at(-2,-2,ALIGN_PARENT_RIGHT,ALIGN_PARENT_BOTTOM);lp.setMargins(0,0,margin+safeRight,margin+safeBottom);right.setLayoutParams(lp);
+        lp=at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP);lp.topMargin=margin+safeTop;top.setLayoutParams(lp);
+        int drawerWidth=Math.min(dp(220),Math.max(dp(160),w/3));
+        lp=at(drawerWidth,-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP);lp.setMargins(0,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);
     }
     private void updateVisibility(){
-        top.setVisibility(ready?VISIBLE:GONE);
-        left.setVisibility(ready&&visible&&!opened?VISIBLE:GONE);
-        right.setVisibility(ready&&visible&&!opened?VISIBLE:GONE);
-        drawer.setVisibility(ready&&opened?VISIBLE:GONE);
+        top.setVisibility(ready&&!interfaceHidden?VISIBLE:GONE);
+        left.setVisibility(ready&&!interfaceHidden&&visible&&!opened?VISIBLE:GONE);
+        right.setVisibility(ready&&!interfaceHidden&&visible&&!opened?VISIBLE:GONE);
+        drawer.setVisibility(ready&&!interfaceHidden&&opened?VISIBLE:GONE);
     }
     private void send(String command){
         if(!ready)return;
@@ -128,11 +131,14 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private void closeAndSend(String cmd){closeKeyboard();slotPanelBusy=false;opened=false;mode="";updateVisibility();send(cmd);}
     private void closeKeyboard(){if(keyboard!=null){ForjaCompactKeyboard old=keyboard;keyboard=null;old.dismiss();}}
     private String encoded(String s){return android.util.Base64.encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8),android.util.Base64.NO_WRAP);}
-    private void gameKeyboard(){opened=false;mode="";slotPanelBusy=false;updateVisibility();closeKeyboard();keyboard=new ForjaCompactKeyboard(host,this,s->send("text:"+encoded(s)),()->keyboard=null);}
-    private TextView title(String s){TextView t=new TextView(host);t.setText(s);t.setTextColor(0xffD7B66D);t.setTextSize(15);t.setPadding(dp(4),dp(6),dp(4),dp(6));return t;}
-    private void item(String text,boolean enabled,Runnable click){
-        Button b=new Button(host);b.setText(text);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(enabled?0xffEEEAE1:0xff777777);b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        b.setBackgroundColor(0x332f2f2f);b.setPadding(dp(6),dp(5),dp(6),dp(5));b.setMinHeight(dp(42));b.setEnabled(enabled);
+    private void hideAndroidKeyboard(){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)host.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(host.getWindow().getDecorView().getWindowToken(),0);}
+    private void gameKeyboard(){opened=false;mode="";slotPanelBusy=false;updateVisibility();closeKeyboard();hideAndroidKeyboard();keyboard=new ForjaCompactKeyboard(host,this,s->{hideAndroidKeyboard();send("text:"+encoded(s));},()->keyboard=null);}
+    private TextView title(String s){TextView t=new TextView(host);t.setText(s);t.setTextColor(0xffD7B66D);t.setTextSize(14);t.setPadding(dp(4),dp(3),dp(4),dp(3));return t;}
+    private void item(String text,boolean enabled,Runnable click){item(text,0,enabled,click);}
+    private void item(String text,int icon,boolean enabled,Runnable click){
+        Button b=new Button(host);b.setText(text);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(enabled?0xffEEEAE1:0xff777777);b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
+        b.setBackgroundColor(0x332f2f2f);b.setPadding(dp(6),dp(2),dp(6),dp(2));b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));b.setEnabled(enabled);
+        if(icon!=0){android.graphics.drawable.Drawable d=host.getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));b.setCompoundDrawables(d,null,null,null);b.setCompoundDrawablePadding(dp(7));}}
         b.setOnClickListener(v->click.run());menu.addView(b,new LinearLayout.LayoutParams(-1,-2));
     }
     private String slotSignature(){
@@ -169,14 +175,15 @@ public final class ForjaEdgeControls extends RelativeLayout {
         slotPanelBusy=true;menu.removeAllViews();menu.addView(title("FORJA • Confirmar"));
         menu.addView(slotCard(n,s,false,()->{}));
         menu.addView(title(action.equals("load")?"Carregar? O progresso não salvo poderá ser perdido.":action.equals("delete")?"Excluir permanentemente este slot?":"Substituir o salvamento deste slot?"));
-        item("Confirmar",true,()->closeAndSend(action+":"+n+":"+s.optString("revision","-")));
+        item("Confirmar",true,()->{String cmd=action+":"+n+":"+s.optString("revision","-");if(action.equals("load"))closeAndSend(cmd);else sendSlot(cmd);});
         item("Cancelar",true,()->{slotPanelBusy=false;renderMenu();});
     }
+    private void sendSlot(String cmd){closeKeyboard();slotPanelBusy=false;send(cmd);send("slots");renderMenu();}
     private void editSlot(int n,JSONObject s){
         slotPanelBusy=true;menu.removeAllViews();menu.addView(title("Renomear slot "+n));
         StringBuilder name=new StringBuilder(s.optString("name",""));
         TextView preview=title(name.length()==0?"Nome opcional":name.toString());menu.addView(preview);
-        Runnable commit=()->{String command="rename:"+n+":"+s.optString("revision","-")+":"+encoded(name.toString().trim());closeKeyboard();slotPanelBusy=false;send(command);renderMenu();};
+        Runnable commit=()->{String command="rename:"+n+":"+s.optString("revision","-")+":"+encoded(name.toString().trim());sendSlot(command);};
         item("Salvar nome",true,commit);
         item("Cancelar",true,()->{closeKeyboard();slotPanelBusy=false;renderMenu();});
         closeKeyboard();
@@ -211,21 +218,21 @@ public final class ForjaEdgeControls extends RelativeLayout {
                 LinearLayout item=slotCard(n,s,s!=null&&(mode.equals("save")||filled),()->{
                     if(s==null)return;
                     if(s.optBoolean("occupied"))confirmSlot(mode,n,s);
-                    else if(mode.equals("save"))closeAndSend("save:"+n+":"+s.optString("revision","-"));
+                    else if(mode.equals("save"))sendSlot("save:"+n+":"+s.optString("revision","-"));
                 });
                 if(filled){Button more=new Button(host);more.setText("⋮");more.setTextColor(0xffd7b66d);more.setTextSize(16);more.setPadding(0,0,0,0);more.setMinWidth(0);more.setMinimumWidth(0);more.setBackgroundColor(0xff292929);item.addView(more,new LinearLayout.LayoutParams(dp(28),dp(36)));more.setOnClickListener(v->slotExtras(n,s));item.setOnLongClickListener(v->{slotExtras(n,s);return true;});}
                 menu.addView(item,new LinearLayout.LayoutParams(-1,-2));
             }
             item("Voltar",true,()->{mode="";renderMenu();});return;
         }
-        item(visible?"Ocultar controles":"Mostrar controles",true,()->{visible=!visible;opened=false;updateVisibility();});
-        item("Salvar / carregar slots",true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
-        item("Teclado Forja",true,()->gameKeyboard());
+        item(visible?"Ocultar controles":"Mostrar controles",android.R.drawable.ic_menu_view,true,()->{visible=!visible;opened=false;updateVisibility();});
+        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
+        item("Teclado Forja",android.R.drawable.ic_menu_edit,true,()->gameKeyboard());
         boolean game=state.optBoolean("gameConfig");
-        item(state.optBoolean("hasConfig")?"Abrir configuração do jogo":"Criar configuração do jogo",game,()->closeAndSend("config_game"));
-        item("Configurações gerais",true,()->closeAndSend("config_general"));
-        item("Extrair textos para tradução",true,()->closeAndSend("extract_texts"));
-        item("Sair do jogo",true,()->closeAndSend("quit"));
+        item(state.optBoolean("hasConfig")?"Abrir configuração do jogo":"Criar configuração do jogo",android.R.drawable.ic_menu_preferences,game,()->closeAndSend("config_game"));
+        item("Configurações gerais",android.R.drawable.ic_menu_preferences,true,()->closeAndSend("config_general"));
+        item("Extrair textos para tradução",android.R.drawable.ic_menu_share,true,()->closeAndSend("extract_texts"));
+        item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,true,()->closeAndSend("quit"));
         item("Fechar",true,()->{opened=false;updateVisibility();});
         menu.addView(title("Ren’Py "+state.optString("version","")));
     }

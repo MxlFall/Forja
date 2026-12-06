@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{TextView version=text(versionLabel(),11,0xffa6a19a);version.setPadding(dp(12),0,0,0);left.addView(version);}
+        else{left.setVisibility(View.INVISIBLE);}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         header.addView(right,new FrameLayout.LayoutParams(-2,dp(64),Gravity.RIGHT));
         root.addView(header);line(root);
         if(family!=null||system!=null||globalSearch){
-            LinearLayout bar=row();TextView label=text(globalSearch?"Resultados da pesquisa":system!=null?system:family,16,gold);
+            LinearLayout bar=row();TextView label=text(globalSearch?"Resultados da pesquisa":system!=null?system+" ("+count(system)+")":family+" ("+familyCount(family)+")",16,gold);
             label.setPadding(dp(12),0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,dp(48),1));
             if(system!=null&&!globalSearch){
                 bar.addView(action("+",this::importMenu));bar.addView(action("⚙",this::emulatorSettings));
@@ -72,10 +72,11 @@ public class MainActivity extends Activity {
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(10),dp(8),dp(10),dp(8));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else home();
-        TextView foot=text("Forja "+versionLabel()+"  •  "+games.size()+" jogo(s) na biblioteca",11,0xffa6a19a);foot.setGravity(Gravity.CENTER);root.addView(foot,new LinearLayout.LayoutParams(-1,dp(28)));
+
     }
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
+    private int familyCount(String name){int n=0;for(Game g:games)if(name.equals(familyFor(g.system)))n++;return n;}
     private String familyFor(String s){for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)if(group[i].equals(s))return group[0];return null;}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private LinearLayout gridRow(){LinearLayout r=row();r.setGravity(Gravity.TOP);body.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
@@ -100,7 +101,7 @@ public class MainActivity extends Activity {
     private void home(){
         String[] order={"Nintendo","Sony","PC","SEGA","Atari","Celular"};
         LinearLayout r=null;int n=0;
-        for(String name:order){if(n%3==0)r=gridRow();addCell(r,tile(name,null,artwork(name,true),name,()->{family=name;system=null;filter="";globalSearch=false;render();}));n++;}
+        for(String name:order){if(n%3==0)r=gridRow();addCell(r,tile(name+" ("+familyCount(name)+")",null,artwork(name,true),name,()->{family=name;system=null;filter="";globalSearch=false;render();}));n++;}
         if(n%3!=0)fillGrid(r,n%3);
         if(ConsoleArtwork.active(this).isEmpty())body.addView(action("Importar logos dos consoles (ZIP)",this::pickConsoleArt));
     }
@@ -111,7 +112,7 @@ public class MainActivity extends Activity {
         for(int i=1;i<group.length;i++){
             final String name=group[i];if(n%3==0)r=gridRow();
             String fallback=name.equals("Visual Novel")?"VN":name.equals("RPG Maker")?"RPG":name;
-            addCell(r,tile(name,count(name)+" jogo(s)",artwork(name,false),fallback,()->{system=name;filter="";render();}));n++;
+            addCell(r,tile(name+" ("+count(name)+")",null,artwork(name,false),fallback,()->{system=name;filter="";render();}));n++;
         }
         if(n%3!=0)fillGrid(r,n%3);
     }
@@ -140,7 +141,7 @@ public class MainActivity extends Activity {
             android.graphics.Bitmap image=cover(g);if(image==null){queueAutoCover(g);image=artwork(g.system,false);}
             LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
             card.setOnLongClickListener(v->{gameOptions(g);return true;});
-            TextView more=action("⋮",()->gameOptions(g));more.setContentDescription("Opções de "+g.name);card.addView(more,new LinearLayout.LayoutParams(-1,dp(36)));
+            TextView more=action("⋮",()->gameOptions(g));more.setTextSize(20);more.setPadding(0,0,0,0);more.setBackground(rounded(0xdd222222,6));more.setContentDescription("Opções de "+g.name);((FrameLayout)card.getChildAt(0)).addView(more,new FrameLayout.LayoutParams(dp(36),dp(40),Gravity.TOP|Gravity.RIGHT));
             addCell(r,card);n++;
         }
         if(n%3!=0)fillGrid(r,n%3);
@@ -213,11 +214,18 @@ public class MainActivity extends Activity {
                 String detected=RenPyGames.detectedVersion(p.game);
                 String choice=override==null?GameData.engineChoice(p.saves.getParentFile()):override;
                 boolean legacy=RenPyEngineChoice.useLegacy(choice,detected,legacyAvailable());
+                String imported="";
+                if(android.os.Build.VERSION.SDK_INT>=26&&(!detected.startsWith("7.")&&!detected.startsWith("6.")||legacy)&&(!detected.startsWith("8.")||!legacy)){
+                    try{RenPyOriginalSaves.Result result=RenPyOriginalSaves.run(p.game,legacy?ForjaFolders.dir(p.saves,"RenPy7"):p.saves);if(result.copied>0||result.conflicts>0)imported=result.message();}
+                    catch(java.io.IOException ex){android.util.Log.w("Forja","Importação de saves incompleta",ex);imported="Importação de saves incompleta. Originais preservados: "+ex.getMessage();}
+                }
+                final String importNotice=imported;
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
                     scanning=false;render();
                     if(legacy)toast("Ren’Py 7.8.7 experimental");
                     else if(detected.startsWith("7.")||detected.startsWith("6."))toast("Ren’Py "+detected+" detectado. Usando 8.5.");
+                    if(!importNotice.isEmpty())toast(importNotice);
                     launchEngine(p,g,legacy);
                 });
             }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();showLaunchFailure("Preparação do jogo",e);});}
