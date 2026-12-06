@@ -37,6 +37,41 @@ jobs:
           cp forja-oval.png app/src/main/assets/forja-oval.png
       - name: Compilar biblioteca Android de teste
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Preparar Android virtual e garantir espaço após instalação
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = Linux
+          test "$GITHUB_ACTIONS" = true
+          test "$HOME" = /home/runner
+          test "$(realpath "$ANDROID_HOME")" = /usr/local/lib/android/sdk
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          # Install the exact image before measuring space. No further Gradle
+          # or NDK compilation runs in this disposable hosted job.
+          sdkmanager --install 'build-tools;37.0.0' platform-tools 'platforms;android-30' emulator 'system-images;android-30;google_apis;x86_64'
+          mkdir -p "$HOME/.android/avd"
+          available=$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')
+          if (( available < 9*1024*1024 )); then
+            rm -rf -- "$HOME/.gradle/caches" "$HOME/.gradle/wrapper/dists"
+            available=$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')
+          fi
+          if (( available < 9*1024*1024 )); then
+            for folder in "$ANDROID_HOME"/ndk/* "$ANDROID_HOME"/cmake/*; do
+              test -d "$folder" || continue
+              test ! -L "$folder" || continue
+              du -sh "$folder"
+              rm -rf -- "$folder"
+              available=$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')
+              if (( available >= 9*1024*1024 )); then break; fi
+            done
+          fi
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          df -h "$HOME/.android/avd"
+          echo "Espaço disponível após instalar imagem: ${available} KiB"
+          if (( available < 9*1024*1024 )); then
+            echo "::error::Espaço insuficiente para AVD: ${available} KiB; mínimo 9437184 KiB."
+            exit 1
+          fi
       - name: Permitir KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
