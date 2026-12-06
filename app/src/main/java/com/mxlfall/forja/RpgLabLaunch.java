@@ -41,6 +41,12 @@ public final class RpgLabLaunch {
         File slots=ForjaFolders.dir(home,"Slots").getCanonicalFile();
         if(original.equals(home)||home.getPath().startsWith(original.getPath()+File.separator)||original.getPath().startsWith(home.getPath()+File.separator))
             throw new IOException("Os dados precisam ficar separados da pasta do jogo.");
+        String recovery=i.getStringExtra("forja_rgss_recovery");
+        if(recovery!=null){
+            if(fixture)throw new IOException("Recuperação indisponível no fixture.");
+            saves=RpgClassicSlots.recoveryFolder(slots,rgss,recovery);
+            if(!saves.getPath().startsWith(slots.getPath()+File.separator))throw new IOException("Recuperação fora dos dados.");
+        }
         // Generate launcher-only files in private cache; never modify Game.ini/mkxp.json.
         File session=new File(c.getCacheDir(),"rgss-session-"+java.util.UUID.randomUUID());
         if(!session.mkdirs())throw new IOException("Não foi possível preparar a sessão.");

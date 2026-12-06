@@ -16,7 +16,7 @@ public final class MainActivity extends SDLActivity {
         EXTRA_GAME_ID="mkxpz.game_id", EXTRA_RGSS="mkxpz.rgss", EXTRA_SCRIPTS="mkxpz.scripts";
     private static String GAME_PATH;
     private String launcher;
-    private File captureFolder;
+    private File captureFolder,activeSaves,slotFolder;
     private boolean fixture=true;
     private int generation;
     private int controlSize=100,controlOpacity=100;
@@ -30,6 +30,10 @@ public final class MainActivity extends SDLActivity {
     File captureFolder(){return captureFolder;}
     boolean isFixture(){return fixture;}
     int generation(){return generation;}
+    Runnable showForjaSlots(android.widget.LinearLayout drawer,android.view.ViewGroup overlay,Runnable back)throws java.io.IOException{
+        if(activeSaves==null||slotFolder==null)throw new java.io.IOException("Slots indisponíveis.");
+        return com.mxlfall.forja.RpgClassicSlotsPanel.open(this,drawer,overlay,activeSaves,slotFolder,generation,back);
+    }
     @Override protected void onCreate(Bundle state){
         try{
             boolean rgssAvailable=false;
@@ -43,6 +47,7 @@ public final class MainActivity extends SDLActivity {
                 GAME_PATH=prepared.getString("game");
                 launcher=prepared.getString("launcher");
                 captureFolder=new File(prepared.getString("captures"));
+            activeSaves=new File(prepared.getString("saves"));slotFolder=new File(prepared.getString("slots"));
                 fixture=prepared.getBoolean("fixture");
                 generation=prepared.getInt("rgss");
                 controlSize=prepared.getInt("controlSize");controlOpacity=prepared.getInt("controlOpacity");controlVisible=prepared.getBoolean("controlVisible");

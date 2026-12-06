@@ -14,6 +14,8 @@ final class ForjaRpgControls {
     private final MainActivity activity;
     private final RelativeLayout overlay;
     private final LinearLayout keys, actions, drawer;
+    private final ScrollView drawerScroll;
+    private Runnable panelClose;
     private final HashSet<Integer> pressed=new HashSet<>();
     private int controlSize=100,controlOpacity=100;
     private boolean controlVisible=true;
@@ -130,29 +132,44 @@ final class ForjaRpgControls {
         addControl(bottom,key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),42,42);
         RelativeLayout.LayoutParams ap=position(-2,-2,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_BOTTOM);
         ap.setMargins(0,0,dp(4),dp(4));overlay.addView(actions,ap);
-        addControl(actions,key("OK","ok.png",KeyEvent.KEYCODE_ENTER),50,50);
+        addControl(bottom,key("OK","ok.png",KeyEvent.KEYCODE_ENTER),50,50);
         addControl(actions,key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),66,29);
         LinearLayout toolbar=row();
         ImageButton camera=icon("Captura","capture.png"),menu=icon("Menu","forja-oval.png");
         add(toolbar,camera,66,29);add(toolbar,menu,66,29);
         RelativeLayout.LayoutParams tp=position(-2,-2,RelativeLayout.CENTER_HORIZONTAL,RelativeLayout.ALIGN_PARENT_TOP);
         tp.topMargin=dp(4);overlay.addView(toolbar,tp);
-        drawer.setBackgroundColor(0xf5222222);drawer.setPadding(dp(6),dp(6),dp(6),dp(6));
-        overlay.addView(drawer,position(dp(220),-1,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_TOP));
-        drawer.setVisibility(View.GONE);
-        item("Ocultar / mostrar controles",()->{
-            releaseAll();
-            int visibility=keys.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;
-            keys.setVisibility(visibility);actions.setVisibility(visibility);drawer.setVisibility(View.GONE);
-        });
-        item("Sair do jogo",()->new AlertDialog.Builder(a).setMessage("Encerrar o jogo?")
-            .setPositiveButton("Sair",(x,y)->MainActivity.nativeRequestQuit()).setNegativeButton("Cancelar",null).show());
-        item("Fechar",()->drawer.setVisibility(View.GONE));
-        menu.setOnClickListener(v->{releaseAll();drawer.setVisibility(drawer.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});
-        camera.setOnClickListener(v->{drawer.setVisibility(View.GONE);capture();});
+        drawer.setPadding(dp(6),dp(6),dp(6),dp(6));
+        drawerScroll=new ScrollView(a);drawerScroll.setBackgroundColor(0xf5222222);drawerScroll.setFillViewport(true);drawerScroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));
+        overlay.addView(drawerScroll,position(dp(220),-1,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_TOP));
+        drawerScroll.setVisibility(View.GONE);
+        renderHome();
+        menu.setOnClickListener(v->{releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);}});
+        camera.setOnClickListener(v->{closeDrawer();capture();});
         keys.setAlpha(controlOpacity/100f);actions.setAlpha(controlOpacity/100f);
         if(!controlVisible){keys.setVisibility(View.GONE);actions.setVisibility(View.GONE);}
         // Menu/capture always remain accessible, even at zero gameplay controls.
         toolbar.bringToFront();
+    }
+    private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}}
+    private void closeDrawer(){closePanel();drawerScroll.setVisibility(View.GONE);}
+    private void renderHome(){
+        closePanel();drawer.removeAllViews();
+        item("Ocultar / mostrar controles",()->{
+            releaseAll();int visibility=keys.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;
+            keys.setVisibility(visibility);actions.setVisibility(visibility);closeDrawer();
+        });
+        item("Salvar / recuperar slots",()->{
+            try{
+                java.lang.reflect.Method method=activity.getClass().getDeclaredMethod("showForjaSlots",LinearLayout.class,ViewGroup.class,Runnable.class);
+                method.setAccessible(true);panelClose=(Runnable)method.invoke(activity,drawer,overlay,(Runnable)this::renderHome);
+            }catch(Exception e){Toast.makeText(activity,"Slots indisponíveis nesta sessão.",Toast.LENGTH_SHORT).show();}
+        });
+        item("Sair do jogo",()->{
+            closePanel();drawer.removeAllViews();item("Encerrar o jogo? Salve primeiro.",()->{});
+            item("Confirmar",()->MainActivity.nativeRequestQuit());item("Cancelar",()->renderHome());
+        });
+        item("Fechar",()->closeDrawer());
+        drawerScroll.scrollTo(0,0);
     }
 }

@@ -129,10 +129,16 @@ public final class RpgSaveCopies {
     }
     /** Extract a verified copy into a NEW recovery folder, never overwrite active saves. */
     public static File recover(File slots,String slotName,int version)throws IOException{
+        return recoverTo(slots,slotName,version,slots);
+    }
+    /** New destination only; caller owns the separate recovery directory. */
+    static File recoverTo(File slots,String slotName,int version,File destination)throws IOException{
         if(slotName==null||!slotName.matches("slot-[0-9a-f-]{36}"))throw new IOException("Slot inválido.");
         File source=child(slots,slotName);
         Properties manifest=verified(source,version);
-        File staging=fresh(slots,".pending-");boolean committed=false;
+        directory(destination);
+        if(!destination.equals(slots))distinct(slots,destination);
+        File staging=fresh(destination,".pending-");boolean committed=false;
         try{
             long total=0;
             for(File src:saves(source,version)){
@@ -140,7 +146,22 @@ public final class RpgSaveCopies {
                 total+=target.length();
                 if(total>MAX_TOTAL||!hash.equals(manifest.getProperty("sha256."+src.getName()))||!hash.equals(digest(target,null)))throw new IOException("Cópia mudou ou está danificada.");
             }
-            File result=publish(staging,slots,"recuperacao-");committed=true;return result;
+            File result=publish(staging,destination,"recuperacao-");committed=true;return result;
         }finally{if(!committed)cleanup(staging);}
+    }
+    /** Remove only our verified flat snapshot after explicit slot replacement/deletion. */
+    static void discard(File slots,String name,int version)throws IOException{
+        if(name==null||!name.matches("slot-[0-9a-f-]{36}"))throw new IOException("Slot inválido.");
+        File folder=child(slots,name);
+        verified(folder,version);
+        File[] entries=folder.listFiles();
+        if(entries==null)throw new IOException("Cópia inacessível.");
+        for(File f:entries){
+            child(folder,f.getName());
+            if(!f.isFile()||(!f.getName().equals(MANIFEST)&&!conventional(f.getName(),version)))
+                throw new IOException("Cópia contém arquivos adicionais; preservada.");
+        }
+        for(File f:entries)if(!f.delete())throw new IOException("Não foi possível remover toda a cópia.");
+        if(!folder.delete())throw new IOException("Não foi possível remover pasta da cópia.");
     }
 }

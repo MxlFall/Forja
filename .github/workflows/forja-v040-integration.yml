@@ -93,8 +93,9 @@ jobs:
       - name: Testar modelo de controles e cópias de saves
         run: |
           mkdir -p "$RUNNER_TEMP/forja-java-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-java-tests" app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java tests/RpgSaveCopiesTest.java app/src/main/java/com/mxlfall/forja/RpgControlSettings.java tests/RpgControlSettingsTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-java-tests" app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java tests/RpgSaveCopiesTest.java app/src/main/java/com/mxlfall/forja/RpgClassicSlots.java tests/RpgClassicSlotsTest.java app/src/main/java/com/mxlfall/forja/RpgControlSettings.java tests/RpgControlSettingsTest.java
           java -cp "$RUNNER_TEMP/forja-java-tests" com.mxlfall.forja.RpgSaveCopiesTest
+          java -cp "$RUNNER_TEMP/forja-java-tests" com.mxlfall.forja.RpgClassicSlotsTest
           java -cp "$RUNNER_TEMP/forja-java-tests" com.mxlfall.forja.RpgControlSettingsTest
       - name: Liberar somente o checkout descartável do motor nativo
         if: matrix.abi == 'x86_64'
