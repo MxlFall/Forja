@@ -13,3 +13,6 @@ Esta implementação ainda precisa passar no CI e não comprova execução de jo
 
 ## Primeira execução Android
 Run 47668987087: testes Java e Node e assembleDebug aprovados. O AVD google_apis API30 não iniciou por falta de espaço: 5668,42 MB disponíveis, 7372,80 MB exigidos. Não houve execução dos fixtures MV/MZ. A correção reaproveita a estratégia aprovada na v0.3.0: pré-instala a imagem exata, mede espaço real, remove apenas caches de compilação e toolchains NDK/CMake dispensáveis do runner descartável, preserva o APK e exige 9 GiB antes de iniciar o AVD. Não altera o motor, a release v0.3.0 nem a cota de artefatos. Resultado ainda pendente.
+
+## Segunda execução Android
+Run 47670886435: AVD inicializou com 9629668 KiB livres; APK debug instalado, atividade moderna abriu e o fixture MV reportou `Error: MV save`. Não há evidência suficiente para afirmar a causa exata. A revisão corrige uma hipótese concreta: Java null pode chegar ao JavaScript como undefined na ponte Chromium. A resposta passa a ser JSON de um elemento (null ou string), preservando inclusive saves vazios e a string literal undefined. Fixtures passam a distinguir ponte ausente, primeira gravação, leitura nativa, recarga e valor incorreto; evita loop de recarga quando o save não persistir. Logs debug incluem erros do console. MZ ainda não executado no run anterior. Nenhum APK distribuído.

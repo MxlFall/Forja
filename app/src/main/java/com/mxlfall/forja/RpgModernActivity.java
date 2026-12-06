@@ -84,7 +84,7 @@ public final class RpgModernActivity extends Activity {
             web.setWebChromeClient(new WebChromeClient(){
                 @Override public void onPermissionRequest(PermissionRequest request){request.deny();}
                 @Override public boolean onConsoleMessage(ConsoleMessage m){
-                    if((getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0&&m.message().startsWith("FORJA_MODERN_SMOKE"))
+                    if((getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0&&(m.message().startsWith("FORJA_MODERN_SMOKE")||m.message().startsWith("Forja: ")||m.messageLevel()==ConsoleMessage.MessageLevel.ERROR))
                         android.util.Log.i("ForjaModern",m.message());
                     return true;
                 }
@@ -159,7 +159,12 @@ public final class RpgModernActivity extends Activity {
         }catch(Exception e){return message(403,"Forbidden");}
     }
     public final class SaveBridge {
-        @JavascriptInterface public String read(String key){try{return saves.get(key);}catch(IOException e){throw new IllegalStateException(e);}}
+        // Java null can become JS undefined through Chromium's Java bridge.
+        // Always return a non-null JSON string with a typed payload.
+        @JavascriptInterface public String read(String key){
+            try{String value=saves.get(key);return new JSONArray().put(value==null?org.json.JSONObject.NULL:value).toString();}
+            catch(IOException e){throw new IllegalStateException(e);}
+        }
         @JavascriptInterface public void write(String key,String value){try{saves.set(key,value);}catch(IOException e){throw new IllegalStateException(e);}}
         @JavascriptInterface public void remove(String key){try{saves.remove(key);}catch(IOException e){throw new IllegalStateException(e);}}
         @JavascriptInterface public String keys(){try{return new JSONArray(Arrays.asList(saves.keys())).toString();}catch(IOException e){throw new IllegalStateException(e);}}

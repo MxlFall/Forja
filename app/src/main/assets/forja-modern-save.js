@@ -6,7 +6,14 @@
     if(!bridge||typeof StorageManager==="undefined")throw new Error("Forja: ponte de saves indisponível");
     if(StorageManager.__forjaInstalled)return;
     StorageManager.__forjaInstalled=true;
-    function get(key){var result=bridge.read(String(key));return result===null?null:String(result);}
+    function get(key){
+        var raw=bridge.read(String(key));
+        var envelope=JSON.parse(String(raw));
+        if(!Array.isArray(envelope)||envelope.length!==1||
+            (envelope[0]!==null&&typeof envelope[0]!=="string"))
+            throw new Error("Forja: resposta de save inválida");
+        return envelope[0];
+    }
     function put(key,value){bridge.write(String(key),String(value));}
     function remove(key){bridge.remove(String(key));}
     function keys(){return JSON.parse(String(bridge.keys()));}

@@ -12,7 +12,7 @@ function environment(manager){
         get length(){return this.original.size;}
     }
     const window={localStorage:new Storage(),ForjaSaves:{
-        read:k=>data.has(k)?data.get(k):null,
+        read:k=>JSON.stringify([data.has(k)?data.get(k):null]),
         write:(k,v)=>data.set(k,v),remove:k=>data.delete(k),keys:()=>JSON.stringify(Array.from(data.keys()))
     }};
     const context={window,Storage,StorageManager:manager,console,Promise};
@@ -22,6 +22,9 @@ function environment(manager){
 (async()=>{
     const mv=environment({webStorageKey:n=>"RPG File"+n});
     const storage=mv.window.localStorage;
+    assert.strictEqual(storage.getItem("RPG File1"),null);
+    storage.setItem("literal","undefined");assert.strictEqual(storage.getItem("literal"),"undefined");storage.removeItem("literal");
+    storage.setItem("empty","");assert.strictEqual(storage.getItem("empty"),"");storage.removeItem("empty");
     storage.setItem("RPG File1","save");storage.setItem("RPG File1bak","backup");
     assert.equal(storage.getItem("RPG File1"),"save");
     assert.equal(storage.length,2);
@@ -30,6 +33,7 @@ function environment(manager){
     storage.clear();assert.equal(mv.data.size,0);
     const mz={forageKey:name=>"rmmzsave.1."+name};
     const m=environment(mz);
+    assert.strictEqual(await mz.loadFromForage("file1"),null);
     await mz.saveToForage("file1","compressed");
     assert.equal(await mz.loadFromForage("file1"),"compressed");
     assert.equal(mz.forageExists("file1"),true);
