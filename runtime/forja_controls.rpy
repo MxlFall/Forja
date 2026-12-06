@@ -212,14 +212,67 @@ init 999 python:
             except Exception:
                 renpy.notify("Falha ao extrair os textos desta VN.")
 
-        def _forja_write_state():
+        # Slot labels are independent metadata in the current engine's saves.
+        # Thumbnails come from the actual save ZIP, not the Android overlay.
+        import base64 as _forja_b64
+        import zipfile as _forja_zip
+        def _forja_slot_revision(name):
+            stamp = renpy.slot_mtime(name)
+            return "-" if stamp is None else repr(stamp)
+        def _forja_slot_labels():
+            try:
+                path = _forja_os.path.join(_forja_os.environ["FORJA_SAVE_DIR"], "forja-slot-labels.json")
+                if _forja_os.path.getsize(path) <= 16384:
+                    with _forja_text_io.open(path, "r", encoding="utf-8") as stream:
+                        result = _forja_json.load(stream)
+                    return result if isinstance(result, dict) else {}
+            except Exception:
+                pass
+            return {}
+        def _forja_set_slot_label(name, label):
+            labels = _forja_slot_labels()
+            if label:
+                labels[name] = label[:48]
+            else:
+                labels.pop(name, None)
+            path = _forja_os.path.join(_forja_os.environ["FORJA_SAVE_DIR"], "forja-slot-labels.json")
+            data = _forja_json.dumps(labels, ensure_ascii=True)
+            with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
+                stream.write(data.decode("utf-8") if isinstance(data, bytes) else data)
+            _forja_os.rename(path+".tmp", path)
+        def _forja_slot_thumb(name, number):
+            target = _forja_os.path.join(_forja_bridge, "slot-%d.png" % number)
+            try:
+                if _forja_os.path.isfile(target):
+                    _forja_os.unlink(target)
+                source = _forja_os.path.join(_forja_os.environ["FORJA_SAVE_DIR"], name + renpy.savegame_suffix)
+                with _forja_zip.ZipFile(source, "r") as archive:
+                    info = archive.getinfo("screenshot.png")
+                    if info.file_size > 1024 * 1024:
+                        return False
+                    with archive.open(info) as image:
+                        data = image.read(1024 * 1024 + 1)
+                if len(data) > 1024 * 1024 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    return False
+                with open(target+".tmp", "wb") as stream:
+                    stream.write(data)
+                _forja_os.rename(target+".tmp", target)
+                return True
+            except Exception:
+                return False
+        def _forja_write_state(thumbnails=False):
             if not _forja_bridge:
                 return
             try:
                 slots = []
+                labels = _forja_slot_labels()
                 for slot in range(1, 6):
                     name = "forja-%d" % slot
-                    slots.append({"occupied":bool(FileLoadable(name, slot=True)), "time":FileTime(name, format="%d/%m/%Y %H:%M", empty="", slot=True)})
+                    occupied = bool(FileLoadable(name, slot=True))
+                    label = labels.get(name, u"") if occupied else u""
+                    thumb = occupied and thumbnails and _forja_slot_thumb(name, slot)
+                    slots.append({"occupied":occupied, "name":label[:48], "revision":_forja_slot_revision(name),
+                        "thumb":bool(thumb), "time":FileTime(name, format="%d/%m/%Y %H:%M", empty="", slot=True)})
                 path = _forja_os.path.join(_forja_bridge, "state.json")
                 gamepath = _forja_os.environ.get("FORJA_GAME_CONFIG_PATH", "")
                 data = {"width":config.screen_width, "height":config.screen_height, "version":renpy.version_only,
@@ -242,7 +295,7 @@ init 999 python:
                     return
                 path = _forja_os.path.join(_forja_bridge, names[0])
                 with open(path, "r") as stream:
-                    command = stream.read(64).strip()
+                    command = stream.read(512).strip()
                 _forja_os.unlink(path)
                 events = {"up":["focus_up","bar_up","viewport_uparrow"], "down":["focus_down","bar_down","viewport_downarrow"],
                           "left":["focus_left","bar_left","viewport_leftarrow"], "right":["focus_right","bar_right","viewport_rightarrow"],
@@ -254,17 +307,51 @@ init 999 python:
                 if command == "extract_texts":
                     return _forja_extract_texts()
                 if command == "slots":
-                    _forja_write_state()
+                    _forja_write_state(True)
                 elif command == "config_general":
                     return Show("forja_runtime_settings", scope="general")()
                 elif command == "config_game" and _forja_os.environ.get("FORJA_GAME_CONFIG_PATH"):
                     return Show("forja_runtime_settings", scope="game")()
                 elif command == "quit":
                     return Quit(confirm=True)()
-                elif command in ["save:%d" % i for i in range(1,6)]:
-                    return FileSave("forja-"+command[-1], slot=True, confirm=True)()
-                elif command in ["load:%d" % i for i in range(1,6)]:
-                    return FileLoad("forja-"+command[-1], slot=True, confirm=True)()
+                elif command.startswith("text:"):
+                    import pygame_sdl2 as pygame
+                    text = _forja_b64.b64decode(command[5:]).decode("utf-8")
+                    if len(text) != 1:
+                        return
+                    if text in (u"\b", u"\n"):
+                        key = pygame.K_BACKSPACE if text == u"\b" else pygame.K_RETURN
+                        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key, unicode=text, mod=0))
+                        pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key, unicode=text, mod=0))
+                    else:
+                        pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text=text))
+                elif command.startswith(("save:", "load:", "delete:", "rename:")):
+                    parts = command.split(":", 3)
+                    if len(parts) < 3 or parts[1] not in ("1","2","3","4","5"):
+                        return
+                    action, number, revision = parts[:3]
+                    name = "forja-" + number
+                    if revision != _forja_slot_revision(name):
+                        _forja_write_state(True)
+                        renpy.notify("O slot mudou. Abra o menu e confirme novamente.")
+                        return
+                    occupied = bool(FileLoadable(name, slot=True))
+                    if action == "save":
+                        return FileSave(name, slot=True, confirm=False, action=Function(_forja_write_state, True))()
+                    if not occupied:
+                        return
+                    if action == "load":
+                        return FileLoad(name, slot=True, confirm=False)()
+                    if action == "delete":
+                        FileDelete(name, slot=True, confirm=False)()
+                        if not FileLoadable(name, slot=True):
+                            _forja_set_slot_label(name, u"")
+                        _forja_write_state(True)
+                    elif action == "rename" and len(parts) == 4:
+                        label = _forja_b64.b64decode(parts[3]).decode("utf-8")
+                        if len(label) <= 48:
+                            _forja_set_slot_label(name, label)
+                            _forja_write_state(True)
             except Exception:
                 try:
                     renpy.notify("Comando Forja indisponível.")

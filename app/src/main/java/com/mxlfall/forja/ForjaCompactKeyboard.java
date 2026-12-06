@@ -1,0 +1,77 @@
+package com.mxlfall.forja;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.view.*;
+import android.widget.*;
+
+/** Compact in-app keyboard, built only when opened; no Android IME/service. */
+public final class ForjaCompactKeyboard extends LinearLayout {
+    public interface Sink{void key(String value);}
+    private final Activity host;
+    private final ViewGroup parent;
+    private final Sink sink;
+    private final Runnable closed;
+    private LinearLayout keys;
+    private boolean caps=false,symbols=false,accents=false;
+    private float downX,downY,startX,startY;
+    private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    public ForjaCompactKeyboard(Activity activity,ViewGroup overlay,Sink target,Runnable onClose){
+        super(activity);host=activity;parent=overlay;sink=target;closed=onClose;
+        setOrientation(VERTICAL);setPadding(dp(3),dp(3),dp(3),dp(3));setBackgroundColor(0xf5222222);setElevation(dp(8));setClickable(true);
+        LinearLayout header=row();
+        TextView drag=new TextView(host);drag.setText("⋮⋮  Teclado Forja");drag.setTextSize(12);drag.setTextColor(0xffd7b66d);drag.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(drag,new LinearLayout.LayoutParams(0,dp(26),1));
+        Button close=button("×");header.addView(close,new LinearLayout.LayoutParams(dp(32),dp(26)));close.setOnClickListener(v->dismiss());
+        drag.setOnTouchListener((v,e)->{
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:downX=e.getRawX();downY=e.getRawY();startX=getX();startY=getY();return true;
+                case MotionEvent.ACTION_MOVE:place(startX+e.getRawX()-downX,startY+e.getRawY()-downY);return true;
+                case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:return true;
+                default:return true;
+            }
+        });
+        addView(header,new LinearLayout.LayoutParams(-1,-2));
+        keys=new LinearLayout(host);keys.setOrientation(VERTICAL);addView(keys,new LinearLayout.LayoutParams(-1,-2));rebuild();
+        int width=Math.min(dp(300),Math.max(dp(210),overlay.getWidth()-dp(8)));
+        if(parent instanceof FrameLayout)parent.addView(this,new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.LEFT));
+        else if(parent instanceof RelativeLayout)parent.addView(this,new RelativeLayout.LayoutParams(width,-2));
+        else parent.addView(this,new ViewGroup.LayoutParams(width,-2));
+        post(()->place(parent.getWidth()-getWidth()-dp(5),parent.getHeight()-getHeight()-dp(5)));
+    }
+    private void place(float x,float y){
+        setX(Math.max(0,Math.min(x,Math.max(0,parent.getWidth()-getWidth()))));
+        setY(Math.max(0,Math.min(y,Math.max(0,parent.getHeight()-getHeight()))));
+    }
+    private LinearLayout row(){LinearLayout r=new LinearLayout(host);r.setGravity(Gravity.CENTER);return r;}
+    private Button button(String text){
+        Button b=new Button(host);b.setText(text);b.setTextSize(12);b.setTextColor(0xffe8dfcd);b.setAllCaps(false);
+        b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);
+        b.setBackgroundColor(0xff343434);b.setFocusable(false);return b;
+    }
+    private void key(LinearLayout line,String label,float weight,Runnable run){
+        Button b=button(label);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(29),weight);p.setMargins(dp(1),dp(1),dp(1),dp(1));line.addView(b,p);b.setOnClickListener(v->run.run());
+    }
+    private void letters(String text){
+        LinearLayout line=row();keys.addView(line,new LinearLayout.LayoutParams(-1,-2));
+        for(String raw:text.split(" ")){
+            String label=caps?raw.toUpperCase(java.util.Locale.ROOT):raw;
+            key(line,label,1,()->sink.key(label));
+        }
+    }
+    private void rebuild(){
+        keys.removeAllViews();
+        if(accents){letters("á à â ã ä é ê è ë");letters("í ì î ï ó ô õ ò ö");letters("ú ù û ü ç ñ");}
+        else if(symbols){letters("1 2 3 4 5 6 7 8 9 0");letters("! ? @ # $ % & * ( )");letters("- _ + = / : ; . , '");}
+        else{letters("1 2 3 4 5 6 7 8 9 0");letters("q w e r t y u i o p");letters("a s d f g h j k l");letters("z x c v b n m");}
+        LinearLayout tools=row();keys.addView(tools,new LinearLayout.LayoutParams(-1,-2));
+        key(tools,"⇧",1,()->{caps=!caps;rebuild();});
+        key(tools,accents?"ABC":"ÁÉÇ",1.3f,()->{accents=!accents;symbols=false;rebuild();});
+        key(tools,symbols?"ABC":"123",1.2f,()->{symbols=!symbols;accents=false;rebuild();});
+        key(tools,"Espaço",2,()->sink.key(" "));
+        key(tools,"⌫",1,()->sink.key("\b"));
+        key(tools,"OK",1,()->sink.key("\n"));
+        post(()->place(getX(),getY()));
+    }
+    public void dismiss(){if(getParent()==parent)parent.removeView(this);if(closed!=null)closed.run();}
+}

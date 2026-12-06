@@ -25,6 +25,8 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private long lastState=-1;
     private JSONObject state=new JSONObject();
     private String renderedSlots="";
+    private ForjaCompactKeyboard keyboard;
+    private boolean slotPanelBusy=false;
     private final Runnable tick=new Runnable(){
         @Override public void run(){
             if(!isAttachedToWindow())return;
@@ -37,7 +39,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
                         state=new JSONObject(line);lastState=modified;
                         virtualW=state.optInt("width",0);virtualH=state.optInt("height",0);
                         ready=true;updateSize(getWidth(),getHeight());updateVisibility();
-                        if(opened&&!mode.isEmpty()&&!slotSignature().equals(renderedSlots))renderMenu();
+                        if(opened&&!mode.isEmpty()&&!slotPanelBusy&&!slotSignature().equals(renderedSlots))renderMenu();
                     }
                 }catch(Exception ignored){}
             }
@@ -68,7 +70,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         for(IconButton f:functions)right.addView(f);
         camera=new IconButton("Captura de tela","02_funcoes/captura_de_tela.png",true,"capture");
         forge=new IconButton("Forja","11_forja/forja.png",true,null);
-        forge.setOnClickListener(v->{opened=!opened;mode="";renderMenu();updateVisibility();});
+        forge.setOnClickListener(v->{closeKeyboard();slotPanelBusy=false;opened=!opened;mode="";renderMenu();updateVisibility();});
         top.addView(camera);top.addView(forge);
         addView(left,at(-2,-2,ALIGN_PARENT_LEFT,ALIGN_PARENT_BOTTOM));
         addView(right,at(-2,-2,ALIGN_PARENT_RIGHT,ALIGN_PARENT_BOTTOM));
@@ -123,7 +125,10 @@ public final class ForjaEdgeControls extends RelativeLayout {
             if(!tmp.renameTo(dest))tmp.delete();
         }catch(IOException e){Toast.makeText(host,"Controle indisponível",Toast.LENGTH_SHORT).show();}
     }
-    private void closeAndSend(String cmd){opened=false;mode="";updateVisibility();send(cmd);}
+    private void closeAndSend(String cmd){closeKeyboard();slotPanelBusy=false;opened=false;mode="";updateVisibility();send(cmd);}
+    private void closeKeyboard(){if(keyboard!=null){ForjaCompactKeyboard old=keyboard;keyboard=null;old.dismiss();}}
+    private String encoded(String s){return android.util.Base64.encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8),android.util.Base64.NO_WRAP);}
+    private void gameKeyboard(){opened=false;mode="";slotPanelBusy=false;updateVisibility();closeKeyboard();keyboard=new ForjaCompactKeyboard(host,this,s->send("text:"+encoded(s)),()->keyboard=null);}
     private TextView title(String s){TextView t=new TextView(host);t.setText(s);t.setTextColor(0xffD7B66D);t.setTextSize(15);t.setPadding(dp(4),dp(6),dp(4),dp(6));return t;}
     private void item(String text,boolean enabled,Runnable click){
         Button b=new Button(host);b.setText(text);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(enabled?0xffEEEAE1:0xff777777);b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
@@ -134,23 +139,88 @@ public final class ForjaEdgeControls extends RelativeLayout {
         JSONArray slots=state.optJSONArray("slots");
         return slots==null?"":slots.toString();
     }
+    private LinearLayout slotCard(int n,JSONObject s,boolean enabled,Runnable click){
+        LinearLayout row=row();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(4),dp(2),dp(4));
+        boolean filled=s!=null&&s.optBoolean("occupied");
+        ImageView thumb=new ImageView(host);thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        thumb.setBackgroundColor(0xff151515);
+        if(filled&&s.optBoolean("thumb")){
+            File file=new File(bridge,"slot-"+n+".png");
+            if(file.isFile()&&file.length()<=1024*1024){
+                BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                BitmapFactory.decodeFile(file.getPath(),bounds);
+                if(bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=4096&&bounds.outHeight<=4096){
+                    BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=1;
+                    while(bounds.outWidth/opts.inSampleSize>dp(120)||bounds.outHeight/opts.inSampleSize>dp(80))opts.inSampleSize*=2;
+                    thumb.setImageBitmap(BitmapFactory.decodeFile(file.getPath(),opts));
+                }
+            }
+        }
+        row.addView(thumb,new LinearLayout.LayoutParams(dp(56),dp(35)));
+        LinearLayout labels=column();labels.setGravity(Gravity.LEFT);labels.setPadding(dp(5),0,0,0);
+        TextView name=title("Slot "+String.format(Locale.ROOT,"%02d",n)+(filled&&!s.optString("name","").isEmpty()?" • "+s.optString("name"):""));
+        name.setTextSize(12);name.setPadding(0,0,0,0);name.setMaxLines(2);labels.addView(name);
+        TextView date=new TextView(host);date.setTextSize(11);date.setTextColor(0xffb9b4a9);date.setText(filled?s.optString("time","Salvo"):"Vazio");labels.addView(date);
+        row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.setBackgroundColor(0xff292929);
+        row.setEnabled(enabled);row.setAlpha(enabled?1f:.5f);row.setOnClickListener(v->{if(enabled)click.run();});
+        return row;
+    }
+    private void confirmSlot(String action,int n,JSONObject s){
+        slotPanelBusy=true;menu.removeAllViews();menu.addView(title("FORJA • Confirmar"));
+        menu.addView(slotCard(n,s,false,()->{}));
+        menu.addView(title(action.equals("load")?"Carregar? O progresso não salvo poderá ser perdido.":action.equals("delete")?"Excluir permanentemente este slot?":"Substituir o salvamento deste slot?"));
+        item("Confirmar",true,()->closeAndSend(action+":"+n+":"+s.optString("revision","-")));
+        item("Cancelar",true,()->{slotPanelBusy=false;renderMenu();});
+    }
+    private void editSlot(int n,JSONObject s){
+        slotPanelBusy=true;menu.removeAllViews();menu.addView(title("Renomear slot "+n));
+        StringBuilder name=new StringBuilder(s.optString("name",""));
+        TextView preview=title(name.length()==0?"Nome opcional":name.toString());menu.addView(preview);
+        Runnable commit=()->{String command="rename:"+n+":"+s.optString("revision","-")+":"+encoded(name.toString().trim());closeKeyboard();slotPanelBusy=false;send(command);renderMenu();};
+        item("Salvar nome",true,commit);
+        item("Cancelar",true,()->{closeKeyboard();slotPanelBusy=false;renderMenu();});
+        closeKeyboard();
+        keyboard=new ForjaCompactKeyboard(host,this,key->{
+            if(key.equals("\n")){commit.run();return;}
+            if(key.equals("\b")){if(name.length()>0)name.deleteCharAt(name.length()-1);}
+            else if(name.length()<48)name.append(key);
+            preview.setText(name.length()==0?"Nome opcional":name.toString());
+        },()->keyboard=null);
+    }
+    private void slotExtras(int n,JSONObject s){
+        slotPanelBusy=true;menu.removeAllViews();menu.addView(title("Opções do slot"));
+        menu.addView(slotCard(n,s,true,()->{}));
+        item("Renomear",true,()->editSlot(n,s));
+        item("Excluir",true,()->confirmSlot("delete",n,s));
+        item("Voltar",true,()->{slotPanelBusy=false;renderMenu();});
+    }
     private void renderMenu(){
         renderedSlots=slotSignature();
         menu.removeAllViews();menu.addView(title("FORJA"));
         if(!mode.isEmpty()){
-            menu.addView(title(mode.equals("save")?"Salvar slot":"Carregar slot"));
+            LinearLayout tabs=row();
+            for(String tab:new String[]{"save","load"}){
+                Button b=new Button(host);b.setText(tab.equals("save")?"Salvar":"Carregar");b.setAllCaps(false);b.setTextSize(12);b.setTextColor(0xffd7b66d);b.setBackgroundColor(mode.equals(tab)?0xff55452f:0xff292929);
+                tabs.addView(b,new LinearLayout.LayoutParams(0,dp(35),1));b.setOnClickListener(v->{mode=tab;send("slots");renderMenu();});
+            }
+            menu.addView(tabs);
             JSONArray slots=state.optJSONArray("slots");
             for(int i=1;i<=5;i++){
-                final int n=i;JSONObject s=slots==null?null:slots.optJSONObject(i-1);
+                final int n=i;final JSONObject s=slots==null?null:slots.optJSONObject(i-1);
                 boolean filled=s!=null&&s.optBoolean("occupied");
-                String label="Slot "+String.format(Locale.ROOT,"%02d",i)+" • "+(filled?s.optString("time","Ocupado"):"Vazio");
-                item(label,mode.equals("save")||filled,()->closeAndSend(mode+":"+n));
+                LinearLayout item=slotCard(n,s,s!=null&&(mode.equals("save")||filled),()->{
+                    if(s==null)return;
+                    if(s.optBoolean("occupied"))confirmSlot(mode,n,s);
+                    else if(mode.equals("save"))closeAndSend("save:"+n+":"+s.optString("revision","-"));
+                });
+                if(filled){Button more=new Button(host);more.setText("⋮");more.setTextColor(0xffd7b66d);more.setTextSize(16);more.setPadding(0,0,0,0);more.setMinWidth(0);more.setMinimumWidth(0);more.setBackgroundColor(0xff292929);item.addView(more,new LinearLayout.LayoutParams(dp(28),dp(36)));more.setOnClickListener(v->slotExtras(n,s));item.setOnLongClickListener(v->{slotExtras(n,s);return true;});}
+                menu.addView(item,new LinearLayout.LayoutParams(-1,-2));
             }
             item("Voltar",true,()->{mode="";renderMenu();});return;
         }
         item(visible?"Ocultar controles":"Mostrar controles",true,()->{visible=!visible;opened=false;updateVisibility();});
-        item("Salvar slot",true,()->{mode="save";send("slots");renderMenu();});
-        item("Carregar slot",true,()->{mode="load";send("slots");renderMenu();});
+        item("Salvar / carregar slots",true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
+        item("Teclado Forja",true,()->gameKeyboard());
         boolean game=state.optBoolean("gameConfig");
         item(state.optBoolean("hasConfig")?"Abrir configuração do jogo":"Criar configuração do jogo",game,()->closeAndSend("config_game"));
         item("Configurações gerais",true,()->closeAndSend("config_general"));

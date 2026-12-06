@@ -198,6 +198,8 @@ def inject(project):
 '''
     replace_once(java[0],needle,needle+code)
     shutil.copy2(ROOT/"runtime/android/ForjaEdgeControls.java",java[0].with_name("ForjaEdgeControls.java"))
+    keyboard=(source/"java/com/mxlfall/forja/ForjaCompactKeyboard.java").read_text(encoding="utf-8")
+    java[0].with_name("ForjaCompactKeyboard.java").write_text(keyboard.replace("package com.mxlfall.forja;","package org.renpy.android;",1),encoding="utf-8")
     # Measure native private-data preparation separately from common extraction.
     unpack='unpackData("private", getFilesDir());'
     if java[0].read_text().count(unpack)==1:

@@ -25,7 +25,9 @@ public final class RpgModernActivity extends Activity {
     private RpgWebFiles files;
     private RpgWebSaves saves;
     private byte[] savePatch;
-    private LinearLayout left,right;
+    private LinearLayout left,right,drawer;
+    private FrameLayout overlay;
+    private ForjaCompactKeyboard keyboard;
     private boolean closing;
     static Intent intent(Context c,Game g){
         return new Intent(c,RpgModernActivity.class).putExtra("forja_name",g.name).putExtra("forja_uri",g.uri);
@@ -173,7 +175,7 @@ public final class RpgModernActivity extends Activity {
     private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER);return v;}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);v.setGravity(Gravity.CENTER_HORIZONTAL);return v;}
     private void buildLayout(){
-        FrameLayout root=new FrameLayout(this);
+        FrameLayout root=new FrameLayout(this);overlay=root;
         root.setBackgroundColor(Color.BLACK);
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));
         left=column();right=column();
@@ -194,6 +196,12 @@ public final class RpgModernActivity extends Activity {
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(72),dp(32),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         mp.topMargin=dp(4);root.addView(menu,mp);
         menu.setOnClickListener(v->options());
+        View camera=button("Captura","02_funcoes/captura_de_tela.png");
+        FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(62),dp(28),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        cp.topMargin=dp(5);root.addView(camera,cp);camera.setTranslationX(-dp(70));camera.setOnClickListener(v->captureScene());
+        drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
+        FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
+        root.addView(drawer,dpLayout);drawer.setVisibility(View.GONE);menu.bringToFront();
         setContentView(root);
     }
     private View button(String text,String entry){
@@ -232,15 +240,50 @@ public final class RpgModernActivity extends Activity {
         web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+key+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
     }
     private void releaseKeys(){for(Integer key:new ArrayList<>(pressed))send(key,false);pressed.clear();}
+    private void drawerItem(String label,Runnable action){
+        Button button=new Button(this);button.setText(label);button.setTextSize(13);button.setAllCaps(false);button.setTextColor(0xffe8dfcd);button.setBackgroundColor(0xff303030);
+        drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
+    }
+    private void closeDrawer(){drawer.setVisibility(View.GONE);}
     private void options(){
         releaseKeys();
-        new AlertDialog.Builder(this).setTitle("Forja • RPG Maker "+files.engine)
-            .setItems(new String[]{"Ocultar / mostrar controles","Sair do jogo"},(d,n)->{
-                if(n==0){int visibility=left.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;left.setVisibility(visibility);right.setVisibility(visibility);}
-                else quit();
-            }).show();
+        if(drawer.getVisibility()==View.VISIBLE){closeDrawer();return;}
+        drawer.removeAllViews();drawer.setVisibility(View.VISIBLE);
+        drawerItem("Forja • "+files.engine,()->closeDrawer());
+        drawerItem("Ocultar / mostrar controles",()->{int v=left.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;left.setVisibility(v);right.setVisibility(v);closeDrawer();});
+        drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
+        drawerItem("Sair do jogo",()->quit());
+        drawerItem("Fechar",()->closeDrawer());
     }
-    private void quit(){new AlertDialog.Builder(this).setMessage("Sair do jogo? Salve pelo menu do jogo antes de sair.").setPositiveButton("Sair",(d,w)->finish()).setNegativeButton("Cancelar",null).show();}
+    private void showKeyboard(){
+        if(keyboard!=null){keyboard.dismiss();return;}
+        keyboard=new ForjaCompactKeyboard(this,overlay,text->{
+            if(web==null)return;
+            String value=org.json.JSONObject.quote(text);
+            web.evaluateJavascript("(function(t){var e=document.activeElement;if(e&&(e.tagName==='INPUT'||e.tagName==='TEXTAREA')&&!e.readOnly&&!e.disabled){if(t==='\\n'){e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return;}var a=e.selectionStart,b=e.selectionEnd;if(a===null||b===null)return;if(t==='\\b'){if(a===b)a=Math.max(0,a-1);t='';}e.setRangeText(t,a,b,'end');e.dispatchEvent(new Event('input',{bubbles:true}));}else if(t==='\\n'){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true}));}})("+value+");",null);
+        },()->keyboard=null);
+    }
+    private void captureScene(){
+        closeDrawer();if(web==null||web.getWidth()<1||web.getHeight()<1)return;
+        // The WebView alone is drawn; native controls are separate siblings.
+        android.graphics.Bitmap bitmap=null;
+        try{
+            int w=web.getWidth(),h=web.getHeight();
+            float scale=Math.min(1f,1280f/Math.max(w,h));
+            bitmap=android.graphics.Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);canvas.scale(scale,scale);web.draw(canvas);
+            File folder=ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela");
+            File target=GameData.safeChild(folder,new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+"-"+UUID.randomUUID().toString().substring(0,8)+".png");
+            try(FileOutputStream out=new FileOutputStream(target)){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG");}
+            Toast.makeText(this,"Captura salva.",Toast.LENGTH_SHORT).show();
+        }catch(Exception e){Toast.makeText(this,"Falha ao capturar a tela.",Toast.LENGTH_SHORT).show();}
+        finally{if(bitmap!=null)bitmap.recycle();}
+    }
+    private void quit(){
+        drawer.removeAllViews();drawer.setVisibility(View.VISIBLE);
+        drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
+        drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
+    }
     @Override public void onBackPressed(){quit();}
     @Override protected void onPause(){releaseKeys();if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
