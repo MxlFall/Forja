@@ -170,6 +170,19 @@ jobs:
             rm -rf -- "$HOME/.gradle/caches" "$HOME/.gradle/wrapper/dists"
             available=$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')
           fi
+          if (( available < 9*1024*1024 )); then
+            # All compilation/signing steps have finished. On the disposable
+            # hosted runner, remove other preinstalled NDKs and CMake versions.
+            test "$(realpath "$ANDROID_HOME")" = /usr/local/lib/android/sdk
+            for folder in "$ANDROID_HOME"/ndk/* "$ANDROID_HOME"/cmake/*; do
+              test -d "$folder" || continue
+              test ! -L "$folder" || continue
+              du -sh "$folder"
+              rm -rf -- "$folder"
+              available=$(df -Pk "$HOME/.android/avd" | awk 'NR==2 {print $4}')
+              if (( available >= 9*1024*1024 )); then break; fi
+            done
+          fi
           df -h "$HOME/.android/avd"
           echo "Espaço após instalar imagem: ${available} KiB"
           if (( available < 9*1024*1024 )); then
