@@ -33,7 +33,8 @@ public final class ForjaDirectSmokeActivity extends Activity {
             // the existing 3-file library recognizer, not full RPG Maker data.
             String ext=rgss==1?"rxdata":rgss==2?"rvdata":"rvdata2";
             for(String name:new String[]{"System","Actors"}){
-                try(FileOutputStream out=new FileOutputStream(new File(root,"Data/"+name+"."+ext))){out.write(1);}
+                File marker=new File(root,"Data/"+name+"."+ext);
+                if(!marker.isFile())try(FileOutputStream out=new FileOutputStream(marker)){out.write(1);}
             }
             // Remove the lab's old private-folder preload; the actual launcher injects
             // its private preload via --conf. Only modify the freshly created fixture.

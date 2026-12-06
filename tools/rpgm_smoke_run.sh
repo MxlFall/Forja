@@ -46,6 +46,14 @@ for rgss in 1 2 3; do
       sleep 1
     done
   elif adb shell "run-as $PKG cat '$dir/forja-smoke-saves.txt'" 2>/dev/null | grep -q "save routing confirmed" && adb shell "run-as $PKG test -f '$savedir/Save01.$ext'" && ! adb shell "run-as $PKG test -f '$dir/Save01.$ext'"; then saved=1; fi
+  translated=1
+  if [ "$DIRECT" = 1 ]; then
+    translated=0
+    for attempt in $(seq 1 10); do
+      if observe translation; then translated=1;break;fi
+      sleep 1
+    done
+  fi
   input=0
   menu=0
   capture=0
@@ -80,12 +88,12 @@ for rgss in 1 2 3; do
   fi
   adb exec-out screencap -p > "rpgm-smoke-report/rgss$rgss-final.png" || true
   adb logcat -d -v threadtime > "rpgm-smoke-report/rgss$rgss-logcat.txt"
-  if [ "$started" != 1 ] || [ "$saved" != 1 ] || [ "$input" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then
+  if [ "$started" != 1 ] || [ "$saved" != 1 ] || [ "$translated" != 1 ] || [ "$input" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then
     echo "::group::RGSS$rgss startup diagnostics"
     grep -E 'ForjaRGSS|ForjaDirectSmoke|mkxp +:|SDL +:|AndroidRuntime|FATAL EXCEPTION|Fatal signal|mkxp-z|Unable to open|UnsatisfiedLinkError|dlopen' "rpgm-smoke-report/rgss$rgss-logcat.txt" | tail -n 100 || true
     echo "::endgroup::"
   fi
-  printf 'RGSS%s graphics=%s touch=%s saves=%s menu=%s capture=%s\n' "$rgss" "$started" "$input" "$saved" "$menu" "$capture" | tee -a rpgm-smoke-report/results.txt
+  printf 'RGSS%s graphics=%s touch=%s saves=%s translation=%s menu=%s capture=%s\n' "$rgss" "$started" "$input" "$saved" "$translated" "$menu" "$capture" | tee -a rpgm-smoke-report/results.txt
   if [ "$started" != 1 ] || [ "$input" != 1 ] || [ "$saved" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then failed=1; fi
 done
 adb shell am force-stop "$PKG"

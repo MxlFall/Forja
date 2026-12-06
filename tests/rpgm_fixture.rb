@@ -4,11 +4,30 @@ require 'zlib'
 require 'fileutils'
 require 'json'
 
+class ForjaSmokeItem
+  attr_accessor :name, :description, :note
+  def initialize
+    @name="Potion"
+    @description="Restore HP"
+    @note="Potion"
+  end
+end
+
 out = File.expand_path(ARGV.fetch(0))
 [ [1, 'rxdata'], [2, 'rvdata'], [3, 'rvdata2'] ].each do |version, extension|
   root = File.join(out, "rgss#{version}")
   FileUtils.mkdir_p(File.join(root, 'Data'))
+  # Ordinary Marshal resources, not externally supplied data.
+  %w[Actors Classes Skills Weapons Armors Enemies States Troops CommonEvents].each do |name|
+    File.binwrite(File.join(root,"Data/#{name}.#{extension}"),Marshal.dump([]))
+  end
+  File.binwrite(File.join(root,"Data/System.#{extension}"),Marshal.dump(nil))
+  File.binwrite(File.join(root,"Data/MapInfos.#{extension}"),Marshal.dump({}))
+  File.binwrite(File.join(root,"Data/Items.#{extension}"),Marshal.dump([nil,ForjaSmokeItem.new]))
   code = <<~RUBY
+    class ForjaSmokeItem
+      attr_accessor :name, :description, :note
+    end
     # Forja RGSS#{version} smoke test
     sprite = Sprite.new
     sprite.bitmap = Bitmap.new(320, 160)
@@ -27,6 +46,11 @@ out = File.expand_path(ARGV.fetch(0))
       raise "Save FileTest lookup failed" unless FileTest.exist?(name)
       raise "Save glob lookup failed" unless Dir.glob("Save*.#{extension}").include?(name)
       File.open("forja-smoke-saves.txt", "w") { |f| f.write("save routing confirmed") }
+      if defined?(ForjaRpgTranslations)
+        item = load_data("Data/Items.#{extension}")[1]
+        raise "RGSS translation hook failed" unless item.name == "Poção" && item.description == "Restore HP" && item.note == "Potion"
+        File.open("forja-smoke-translation.txt","w") { |f| f.write("translation confirmed") }
+      end
     rescue StandardError => e
       File.open("forja-smoke-error.txt", "w") { |f| f.write(e.class.to_s + ": " + e.message) }
     end

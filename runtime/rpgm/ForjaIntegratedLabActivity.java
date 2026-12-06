@@ -24,7 +24,7 @@ public final class MainActivity extends SDLActivity {
     int controlSize(){return controlSize;}
     int controlOpacity(){return controlOpacity;}
     boolean controlVisible(){return controlVisible;}
-    private File fixtureSaves;
+    private File fixtureSaves,fixtureCatalog;
     private android.os.Handler probeHandler;
     private String lastProbe="";
     File captureFolder(){return captureFolder;}
@@ -46,7 +46,7 @@ public final class MainActivity extends SDLActivity {
                 fixture=prepared.getBoolean("fixture");
                 generation=prepared.getInt("rgss");
                 controlSize=prepared.getInt("controlSize");controlOpacity=prepared.getInt("controlOpacity");controlVisible=prepared.getBoolean("controlVisible");
-                if(fixture)fixtureSaves=new File(prepared.getString("saves"));
+                if(fixture){fixtureSaves=new File(prepared.getString("saves"));fixtureCatalog=new File(fixtureSaves.getParentFile(),"Confs/Traducao/rgss-catalog.hex");}
             }else{
             int rgss=i.getIntExtra(EXTRA_RGSS,0);
             if(rgss<1||rgss>3)throw new IllegalArgumentException("Invalid fixture generation");
@@ -84,9 +84,19 @@ public final class MainActivity extends SDLActivity {
                 File target=new File(fixtureSaves,"Save01."+ext), original=new File(GAME_PATH,"Save01."+ext);
                 String graphics=readMarker("forja-smoke-started.txt"), saves=readMarker("forja-smoke-saves.txt"),
                     input=readMarker("forja-smoke-input.txt"), error=readMarker("forja-smoke-error.txt");
+                boolean translated=readMarker("forja-smoke-translation.txt").contains("translation confirmed");
+                boolean catalog=false;
+                if(fixtureCatalog!=null&&fixtureCatalog.isFile()&&fixtureCatalog.length()<65536){
+                    try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(fixtureCatalog))){
+                        String header=reader.readLine(),line;
+                        if(header!=null&&header.equals("FORJA-RGSS-CATALOG-1\t"+generation+"\t0")){
+                            while((line=reader.readLine())!=null)if(line.equals("506f74696f6e"))catalog=true;
+                        }
+                    }
+                }
                 org.json.JSONObject state=new org.json.JSONObject()
                     .put("rgss",generation).put("graphics",graphics.contains("graphics initialized"))
-                    .put("touch",input.contains("input received"))
+                    .put("touch",input.contains("input received")).put("translation",translated&&catalog).put("catalog",catalog)
                     .put("saves",saves.contains("save routing confirmed")&&target.isFile()&&target.length()>0&&!original.exists())
                     .put("saveMarker",saves).put("destinationExists",target.isFile()).put("destinationBytes",target.length())
                     .put("originalExists",original.exists()).put("error",error);
