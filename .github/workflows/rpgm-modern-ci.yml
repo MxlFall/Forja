@@ -22,6 +22,7 @@ jobs:
           java -cp "$RUNNER_TEMP/forja-modern-tests" com.mxlfall.forja.PcGameValidatorTest
           java -cp "$RUNNER_TEMP/forja-modern-tests" com.mxlfall.forja.RpgWebRuntimeTest
           node tests/rpgm_modern_save_test.js
+          node tests/rpgm_modern_slots_test.js
           ruby tests/rpgm_translations_test.rb
           ruby tests/rpgm_saves_test.rb
           python3 -m py_compile tools/rpgm_integrated_lab.py

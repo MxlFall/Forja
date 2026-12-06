@@ -27,8 +27,12 @@ public final class RpgModernActivity extends Activity {
     private byte[] savePatch;
     private org.json.JSONObject translationPatch;
     private LinearLayout left,right,drawer;
+    private ScrollView drawerContainer;
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
+    private boolean slotsBusy=false,slotsOpen=false;
+    private String slotsMode="save";
+    private JSONArray nativeSlots=new JSONArray();
     private boolean closing;
     static Intent intent(Context c,Game g){
         return new Intent(c,RpgModernActivity.class).putExtra("forja_name",g.name).putExtra("forja_uri",g.uri);
@@ -201,7 +205,7 @@ public final class RpgModernActivity extends Activity {
         middle.addView(new Space(this),new LinearLayout.LayoutParams(dp(46),dp(46)));
         addKey(middle,"▶","cursores_1/direita.png",39,46,46);
         addKey(bottom,"▼","cursores_1/baixo.png",40,46,46);
-        addKey(right,"OK","03_acao/ok.png",13,54,54);
+        addKey(bottom,"OK","03_acao/ok.png",13,54,54);
         addKey(right,"Voltar","02_funcoes/voltar.png",27,68,32);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT);
         lp.setMargins(dp(4),0,0,dp(4));root.addView(left,lp);
@@ -216,7 +220,7 @@ public final class RpgModernActivity extends Activity {
         cp.topMargin=dp(5);root.addView(camera,cp);camera.setTranslationX(-dp(70));camera.setOnClickListener(v->captureScene());
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
         FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
-        root.addView(drawer,dpLayout);drawer.setVisibility(View.GONE);menu.bringToFront();
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);menu.bringToFront();
         setContentView(root);
     }
     private View button(String text,String entry){
@@ -259,16 +263,111 @@ public final class RpgModernActivity extends Activity {
         Button button=new Button(this);button.setText(label);button.setTextSize(13);button.setAllCaps(false);button.setTextColor(0xffe8dfcd);button.setBackgroundColor(0xff303030);
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
     }
-    private void closeDrawer(){drawer.setVisibility(View.GONE);}
+    private void closeDrawer(){slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();}
     private void options(){
         releaseKeys();
-        if(drawer.getVisibility()==View.VISIBLE){closeDrawer();return;}
-        drawer.removeAllViews();drawer.setVisibility(View.VISIBLE);
+        if(slotsBusy)return;
+        if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
+        drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
         drawerItem("Forja • "+files.engine,()->closeDrawer());
         drawerItem("Ocultar / mostrar controles",()->{int v=left.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;left.setVisibility(v);right.setVisibility(v);closeDrawer();});
+        drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
         drawerItem("Sair do jogo",()->quit());
         drawerItem("Fechar",()->closeDrawer());
+    }
+    private void requestSlots(String action,int id,String revision,String name){
+        if(web==null||slotsBusy)return;
+        slotsBusy=true;drawer.removeAllViews();drawerItem("Aguarde o motor do jogo...",()->{});
+        String expression="window.ForjaNativeSlots?window.ForjaNativeSlots.start("+org.json.JSONObject.quote(action)+","+id+","+org.json.JSONObject.quote(revision)+","+org.json.JSONObject.quote(name)+"):false";
+        web.evaluateJavascript(expression,value->{
+            if(!"true".equals(value)){slotsBusy=false;slotError("Motor de saves não disponível nesta tela.");return;}
+            pollSlots(action,0);
+        });
+    }
+    private void pollSlots(String action,int attempts){
+        if(web==null||closing){slotsBusy=false;return;}
+        if(attempts>=150){slotsBusy=false;slotError("O motor não respondeu. Verifique os saves pelo menu original.");return;}
+        web.evaluateJavascript("window.ForjaNativeSlots?window.ForjaNativeSlots.poll():null",value->{
+            if(value==null||"null".equals(value)){overlay.postDelayed(()->pollSlots(action,attempts+1),200);return;}
+            slotsBusy=false;
+            try{
+                org.json.JSONObject data=new org.json.JSONObject(value);
+                if(!data.optBoolean("ok")){slotError(data.optString("error","Operação indisponível."));return;}
+                nativeSlots=data.getJSONArray("slots");
+                if(action.equals("load")){closeDrawer();return;}
+                if(slotsOpen)renderNativeSlots();
+            }catch(Exception e){slotError("Resposta inválida do motor.");}
+        });
+    }
+    private void slotError(String message){
+        if(closing)return;
+        drawer.removeAllViews();drawerItem(message,()->{});
+        drawerItem("Voltar",()->requestSlots("list",0,"-",""));
+        drawerItem("Fechar",()->closeDrawer());
+    }
+    private LinearLayout slotCard(org.json.JSONObject slot){
+        LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(2),dp(4),dp(2),dp(4));card.setBackgroundColor(0xff292929);
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundColor(0xff151515);
+        String thumb=slot.optString("thumb","");
+        if(thumb.startsWith("data:image/png;base64,")&&thumb.length()<=120000){
+            try{byte[] bytes=android.util.Base64.decode(thumb.substring(22),android.util.Base64.DEFAULT);
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+                if(bounds.outWidth>0&&bounds.outWidth<=160&&bounds.outHeight>0&&bounds.outHeight<=120)image.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length));
+            }catch(Exception ignored){}
+        }
+        card.addView(image,new LinearLayout.LayoutParams(dp(56),dp(35)));
+        TextView label=new TextView(this);label.setTextSize(12);label.setTextColor(0xffe8dfcd);label.setPadding(dp(5),0,0,0);
+        String name=slot.optString("name","");long time=slot.optLong("time",0);
+        label.setText("Slot "+slot.optInt("id")+(name.isEmpty()?"":" • "+name)+"\n"+(!slot.optBoolean("occupied")?"Vazio":time>0?new java.text.SimpleDateFormat("dd/MM/yy HH:mm",Locale.ROOT).format(new Date(time)):"Salvo • data indisponível"));
+        card.addView(label,new LinearLayout.LayoutParams(0,-2,1));return card;
+    }
+    private void renderNativeSlots(){
+        drawer.removeAllViews();
+        drawerItem("Slots do jogo • 1–5",()->{});
+        LinearLayout tabs=row();
+        for(String mode:new String[]{"save","load"}){
+            Button b=new Button(this);b.setText(mode.equals("save")?"Salvar":"Carregar");b.setTextSize(12);b.setAllCaps(false);b.setTextColor(0xffd7b66d);b.setBackgroundColor(mode.equals(slotsMode)?0xff55452f:0xff292929);
+            tabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));b.setOnClickListener(v->{slotsMode=mode;renderNativeSlots();});
+        }
+        drawer.addView(tabs,new LinearLayout.LayoutParams(-1,-2));
+        for(int i=0;i<nativeSlots.length();i++){
+            org.json.JSONObject slot=nativeSlots.optJSONObject(i);if(slot==null)continue;
+            int id=slot.optInt("id");boolean filled=slot.optBoolean("occupied");
+            LinearLayout card=slotCard(slot);
+            card.setOnClickListener(v->{if(filled)confirmNativeSlot(slotsMode,slot);else if(slotsMode.equals("save"))requestSlots("save",id,"-","");});
+            if(filled){
+                Button more=new Button(this);more.setText("⋮");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setBackgroundColor(0xff292929);
+                card.addView(more,new LinearLayout.LayoutParams(dp(28),dp(35)));more.setOnClickListener(v->nativeSlotExtras(slot));
+            }else if(slotsMode.equals("load"))card.setAlpha(.45f);
+            drawer.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        }
+        drawerItem("Voltar",()->{closeDrawer();options();});
+    }
+    private void confirmNativeSlot(String action,org.json.JSONObject slot){
+        drawer.removeAllViews();drawer.addView(slotCard(slot));
+        drawerItem(action.equals("load")?"Carregar? Progresso não salvo será perdido.":action.equals("delete")?"Excluir este save do jogo?":"Substituir este save do jogo?",()->{});
+        drawerItem("Confirmar",()->requestSlots(action,slot.optInt("id"),slot.optString("revision"),""));
+        drawerItem("Cancelar",()->renderNativeSlots());
+    }
+    private void nativeSlotExtras(org.json.JSONObject slot){
+        drawer.removeAllViews();drawer.addView(slotCard(slot));
+        drawerItem("Renomear",()->renameNativeSlot(slot));
+        drawerItem("Excluir",()->confirmNativeSlot("delete",slot));
+        drawerItem("Voltar",()->renderNativeSlots());
+    }
+    private void renameNativeSlot(org.json.JSONObject slot){
+        drawer.removeAllViews();StringBuilder name=new StringBuilder(slot.optString("name",""));
+        TextView label=new TextView(this);label.setTextColor(0xffd7b66d);label.setText(name.toString());drawer.addView(label);
+        Runnable save=()->{if(keyboard!=null)keyboard.dismiss();requestSlots("rename",slot.optInt("id"),slot.optString("revision"),name.toString().trim());};
+        drawerItem("Salvar nome",save);drawerItem("Cancelar",()->{if(keyboard!=null)keyboard.dismiss();renderNativeSlots();});
+        if(keyboard!=null)keyboard.dismiss();
+        keyboard=new ForjaCompactKeyboard(this,overlay,key->{
+            if(key.equals("\n")){save.run();return;}
+            if(key.equals("\b")){if(name.length()>0)name.deleteCharAt(name.length()-1);}
+            else if(name.length()<48)name.append(key);label.setText(name.toString());
+        },()->keyboard=null);
     }
     private void showKeyboard(){
         if(keyboard!=null){keyboard.dismiss();return;}
@@ -295,7 +394,8 @@ public final class RpgModernActivity extends Activity {
         finally{if(bitmap!=null)bitmap.recycle();}
     }
     private void quit(){
-        drawer.removeAllViews();drawer.setVisibility(View.VISIBLE);
+        if(slotsBusy)return;
+        drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }

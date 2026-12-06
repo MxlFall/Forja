@@ -245,7 +245,7 @@ init 999 python:
             try:
                 if _forja_os.path.isfile(target):
                     _forja_os.unlink(target)
-                source = _forja_os.path.join(_forja_os.environ["FORJA_SAVE_DIR"], name + renpy.savegame_suffix)
+                source = _forja_os.path.join(_forja_os.environ.get("FORJA_SLOT_DIR") or _forja_os.environ["FORJA_SAVE_DIR"], name + renpy.savegame_suffix)
                 with _forja_zip.ZipFile(source, "r") as archive:
                     info = archive.getinfo("screenshot.png")
                     if info.file_size > 1024 * 1024:

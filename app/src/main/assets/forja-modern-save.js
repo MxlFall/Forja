@@ -62,3 +62,128 @@
         throw new Error("Forja: StorageManager não reconhecido; salvamento não validado");
     }
 })();
+
+/* Stock MV/MZ save slots 1..5, NOT emulator memory snapshots.
+ * Native DataManager owns the real save and global metadata. No separate
+ * incompatible save format. Forja metadata is bound to the native timestamp.
+ */
+;(function(){
+    "use strict";
+    if(typeof DataManager==="undefined"||typeof StorageManager==="undefined"||!window.ForjaSaves)return;
+    var mz=typeof StorageManager.forageKey==="function", bridge=window.ForjaSaves;
+    var metaKey="forja.native-slot-metadata.v1",busy=false,result=null;
+    function metadata(){
+        try{var a=JSON.parse(String(bridge.read(metaKey)))[0];return a?JSON.parse(a):{};}catch(e){return {};}
+    }
+    function store(meta){bridge.write(metaKey,JSON.stringify(meta));}
+    function info(id){
+        if(mz&&typeof DataManager.savefileInfo==="function")return DataManager.savefileInfo(id);
+        var global=DataManager.loadGlobalInfo();
+        return global&&global[id];
+    }
+    function exists(id){
+        if(mz)return StorageManager.exists("file"+id);
+        return StorageManager.exists(id);
+    }
+    function entry(id,meta){
+        var occupied=!!exists(id),data=occupied?info(id):null;
+        var revision=occupied?(data&&data.timestamp?String(data.timestamp):"unknown"):"-";
+        var extras=meta[id];
+        if(!extras||extras.revision!==revision||revision==="unknown")extras={};
+        return {id:id,occupied:occupied,revision:revision,time:data&&data.timestamp?Number(data.timestamp):0,name:extras.name||"",thumb:extras.thumb||""};
+    }
+    function list(){
+        var meta=metadata(),slots=[];
+        for(var i=1;i<=5;i++)slots.push(entry(i,meta));
+        return slots;
+    }
+    function canSave(){
+        return typeof Scene_Map!=="undefined"&&typeof SceneManager!=="undefined"&&SceneManager._scene instanceof Scene_Map&&
+            !SceneManager.isSceneChanging()&&typeof $gameSystem!=="undefined"&&$gameSystem&&$gameSystem.isSaveEnabled()&&
+            typeof $gameParty!=="undefined"&&$gameParty&&(!$gameParty.inBattle||!$gameParty.inBattle())&&
+            (typeof $gameMessage==="undefined"||!$gameMessage||!$gameMessage.isBusy())&&
+            (typeof $gameMap==="undefined"||!$gameMap||!$gameMap.isEventRunning());
+    }
+    function canLoad(){
+        // Keep loading to stable map or title; never interrupt a running event.
+        if(canSave())return true;
+        return typeof Scene_Title!=="undefined"&&typeof SceneManager!=="undefined"&&SceneManager._scene instanceof Scene_Title&&!SceneManager.isSceneChanging();
+    }
+    function thumbnail(){
+        try{
+            var source=Graphics._canvas;if(!source||!source.width||!source.height)return "";
+            var canvas=document.createElement("canvas");canvas.width=160;canvas.height=Math.max(1,Math.round(160*source.height/source.width));
+            if(canvas.height>120){canvas.height=120;canvas.width=Math.max(1,Math.round(120*source.width/source.height));}
+            canvas.getContext("2d").drawImage(source,0,0,canvas.width,canvas.height);
+            var value=canvas.toDataURL("image/png");return value.length<=120000?value:"";
+        }catch(e){return "";}
+    }
+    function afterLoad(){
+        // Match the stock Scene_Load transition, including map-version reload.
+        if($gameSystem.versionId()!==$dataSystem.versionId){
+            $gamePlayer.reserveTransfer($gameMap.mapId(),$gamePlayer.x,$gamePlayer.y);
+            $gamePlayer.requestMapReload();
+        }
+        SceneManager.goto(Scene_Map);
+        $gameSystem.onAfterLoad();
+    }
+    function check(id,revision){
+        var slot=entry(id,metadata());
+        if(slot.revision!==revision)throw new Error("O slot mudou; selecione novamente.");
+        if(slot.occupied&&revision==="unknown")throw new Error("Save sem identificação segura; use o menu original.");
+        return slot;
+    }
+    async function operation(action,id,revision,name){
+        if(action==="list")return list();
+        if(!Number.isInteger(id)||id<1||id>5)throw new Error("Slot inválido.");
+        var slot=check(id,revision),meta=metadata();
+        if(action==="save"){
+            if(!canSave())throw new Error("Salve no mapa, fora de eventos, batalhas e diálogos.");
+            var thumb=thumbnail();
+            $gameSystem.onBeforeSave();
+            var saved=await Promise.resolve(DataManager.saveGame(id));
+            if(saved===false)throw new Error("O motor recusou o salvamento.");
+            var updated=entry(id,{});
+            if(!updated.occupied||updated.revision==="unknown")throw new Error("Não foi possível verificar o novo save.");
+            meta[id]={revision:updated.revision,name:slot.name,thumb:thumb};
+            try{store(meta);}catch(e){console.log("Forja: save concluído; miniatura indisponível");}
+        }else if(action==="load"){
+            if(!slot.occupied||!canLoad())throw new Error("Carregue no mapa sem eventos ou no menu inicial.");
+            var loaded=await Promise.resolve(DataManager.loadGame(id));
+            if(loaded===false)throw new Error("O motor recusou o carregamento.");
+            afterLoad();
+        }else if(action==="rename"){
+            if(!slot.occupied)throw new Error("Slot vazio.");
+            meta[id]={revision:slot.revision,name:String(name||"").slice(0,48),thumb:slot.thumb};
+            store(meta);
+        }else if(action==="delete"){
+            // Stock MV/MZ use different storage identifiers and global info.
+            // Do not delete during a save/load or an active event.
+            if(!slot.occupied||!canLoad())throw new Error("Exclua no mapa sem eventos ou no menu inicial.");
+            if(mz){
+                await Promise.resolve(StorageManager.remove("file"+id));
+                DataManager._globalInfo[id]=null;
+                await Promise.resolve(DataManager.saveGlobalInfo());
+            }else{
+                StorageManager.remove(id);
+                if(typeof StorageManager.cleanBackup==="function")StorageManager.cleanBackup(id);
+                var global=DataManager.loadGlobalInfo();global[id]=null;
+                DataManager.saveGlobalInfo(global);
+            }
+            delete meta[id];try{store(meta);}catch(e){}
+        }else throw new Error("Operação desconhecida.");
+        return list();
+    }
+    window.ForjaNativeSlots={
+        start:function(action,id,revision,name){
+            if(busy)return false;
+            busy=true;result=null;
+            Promise.resolve().then(function(){return operation(action,id,revision,name);}).then(
+                function(slots){result={ok:true,slots:slots};busy=false;},
+                function(error){result={ok:false,error:String(error&&error.message||error)};busy=false;}
+            );
+            return true;
+        },
+        poll:function(){if(!result)return null;var value=result;result=null;return value;}
+    };
+})();
