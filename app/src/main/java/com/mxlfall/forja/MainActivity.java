@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
             if(n%3==0)r=gridRow();
             boolean vn="Visual Novel".equals(g.system);
             android.graphics.Bitmap image=cover(g);if(image==null){queueAutoCover(g);image=artwork(g.system,false);}
-            LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
+            LinearLayout card=tile(g.name,globalSearch?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
             card.setOnLongClickListener(v->{gameOptions(g);return true;});
             TextView more=action("⋮",()->gameOptions(g));more.setContentDescription("Opções de "+g.name);card.addView(more,new LinearLayout.LayoutParams(-1,dp(36)));
             addCell(r,card);n++;
@@ -442,7 +442,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
                     scanning=false;render();
                     new AlertDialog.Builder(this).setTitle("Dados do jogo")
-                        .setMessage(type+"\n"+path+"\n\nConfs, Saves e Slots preparados. Nenhum save original foi movido. XP, VX e VX Ace podem ser testados.")
+                        .setMessage(type+"\n"+path+"\n\nConfs, Saves e Slots preparados. Nenhum save original foi movido. XP, VX, VX Ace, MV e MZ estão em integração experimental.")
                         .setPositiveButton("Copiar caminho",(d,w)->((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dados do jogo",path)))
                         .setNegativeButton("Fechar",null).show();
                 }});
@@ -450,6 +450,27 @@ public class MainActivity extends Activity {
         },"forja-rpg-data").start();
     }
     private void openRpgLab(Game g){
+        if(scanning){toast("Tarefa em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        scanning=true;importStatus="Identificando motor RPG Maker...";render();
+        new Thread(()->{
+            try{
+                String kind=PcGameValidator.rpg(RenPyGames.resolveExternalFolder(this,g.uri));
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    scanning=false;render();
+                    if(kind.equals("RPG Maker MV")||kind.equals("RPG Maker MZ")){
+                        new AlertDialog.Builder(this).setTitle(kind+" • experimental")
+                            .setMessage("Execução local via WebView. Plugins de PC podem ser incompatíveis. Use jogos de teste; o salvamento convencional é experimental.")
+                            .setPositiveButton("Executar",(d,w)->{artworkCache.evictAll();startActivity(RpgModernActivity.intent(this,g));})
+                            .setNegativeButton("Cancelar",null).show();
+                    }else if(RpgLaunchPlan.generation(kind)>0)openRpgClassic(g);
+                    else toast(kind.isEmpty()?"Pasta de jogo inválida.":"Motor ainda não integrado: "+kind);
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;render();toast(e.getMessage());}});}
+        },"forja-rpg-engine").start();
+    }
+    private void openRpgClassic(Game g){
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
         new AlertDialog.Builder(this).setTitle("RPG Maker • experimental")
             .setMessage("XP, VX e VX Ace experimentais. Use jogos de teste. O motor executa scripts na pasta original e sistemas personalizados podem escrever fora de Saves. Não use dados importantes sem backup.")
@@ -557,7 +578,7 @@ public class MainActivity extends Activity {
                 String type=PcGameValidator.rpg(folder);
                 String version=type.isEmpty()?"Pasta não reconhecida":type;
                 String family=type.equals("RPG Maker XP")?"RGSS1":type.equals("RPG Maker VX")?"RGSS2":type.equals("RPG Maker VX Ace")?"RGSS3":type.equals("RPG Maker MV")||type.equals("RPG Maker MZ")?"JavaScript":type.equals("RPG Maker 2000/2003")?"RPG_RT":"Desconhecido";
-                report="Motor identificado: "+version+"\nFamília: "+family+"\nPasta: "+folder.getAbsolutePath()+"\n\n"+(type.isEmpty()?PcGameValidator.requirements("RPG Maker"):"XP, VX e VX Ace: execução experimental. MV/MZ e outros motores ainda não executam.");
+                report="Motor identificado: "+version+"\nFamília: "+family+"\nPasta: "+folder.getAbsolutePath()+"\n\n"+(type.isEmpty()?PcGameValidator.requirements("RPG Maker"):"XP, VX, VX Ace, MV e MZ: execução experimental. Outros motores ainda não executam.");
             }catch(Exception e){report="Não foi possível identificar: "+e.getMessage();}
             final String result=report;
             runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){

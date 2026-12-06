@@ -99,6 +99,10 @@ def inject(project):
     engine.set(a("excludeFromRecents"),"true")
     engine.set(a("screenOrientation"),"sensorLandscape")
     engine.set(a("theme"),"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen")
+    ET.SubElement(application,"activity",{a("name"):"com.mxlfall.forja.RpgModernActivity",a("exported"):"false",
+        a("process"):":modern",a("screenOrientation"):"sensorLandscape",a("configChanges"):"orientation|screenSize|keyboardHidden|uiMode",
+        a("theme"):"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"})
+    shutil.copy2(source/"assets/forja-modern-save.js",app/"assets/forja-modern-save.js")
     launcher=ET.SubElement(application,"activity",{a("name"):"com.mxlfall.forja.MainActivity",a("exported"):"true"})
     intent=ET.SubElement(launcher,"intent-filter")
     ET.SubElement(intent,"action",{a("name"):"android.intent.action.MAIN"})

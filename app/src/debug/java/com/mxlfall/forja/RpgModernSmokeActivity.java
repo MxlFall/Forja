@@ -1,0 +1,44 @@
+package com.mxlfall.forja;
+import android.app.Activity;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/** Debug-only synthetic fixture. No RPG Maker engine assets or commercial game. */
+public final class RpgModernSmokeActivity extends Activity {
+    private void put(File root,String rel,String text)throws IOException{
+        File f=new File(root,rel);
+        if(!f.getParentFile().isDirectory()&&!f.getParentFile().mkdirs())throw new IOException("fixture");
+        try(FileOutputStream out=new FileOutputStream(f)){out.write(text.getBytes(StandardCharsets.UTF_8));}
+    }
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        String kind=getIntent().getStringExtra("kind");
+        if(!"MV".equals(kind)&&!"MZ".equals(kind)){finish();return;}
+        try{
+            String relative="Documents/Forja-MV-MZ-fixtures/"+kind+"-"+UUID.randomUUID();
+            File root=new File(Environment.getExternalStorageDirectory(),relative);
+            boolean mz=kind.equals("MZ");
+            File content=mz?root:new File(root,"www");
+            String prefix=mz?"rmmz":"rpg";
+            put(content,"js/"+prefix+"_core.js","// Forja original fixture");
+            put(content,"data/System.json","{\"fixture\":true}");
+            put(content,"js/"+prefix+"_managers.js","function StorageManager(){};StorageManager."+
+                (mz?"forageKey=function(n){return 'rmmzsave.1.'+n;};":"webStorageKey=function(n){return 'RPG File'+n;};"));
+            String operation=mz?
+                "var v=await StorageManager.loadFromForage('file1');if(v===null){await StorageManager.saveToForage('file1','persist');location.reload();return;}if(v!=='persist'||!StorageManager.forageExists('file1'))throw Error('MZ save');":
+                "var v=localStorage.getItem('RPG File1');if(v===null){localStorage.setItem('RPG File1','persist');location.reload();return;}if(v!=='persist')throw Error('MV save');";
+            put(content,"index.html","<!doctype html><meta name='viewport' content='width=device-width'><script src='js/"+prefix+"_managers.js'></script>"+
+                "<body>FORJA "+kind+"<script>(async function(){try{"+operation+
+                "var r=await fetch('data/System.json');if(!(await r.json()).fixture)throw Error('resource');"+
+                "var blocked=false;try{var e=await fetch('https://example.invalid/forja');blocked=!e.ok;}catch(x){blocked=true;}if(!blocked)throw Error('network');"+
+                "console.log('FORJA_MODERN_SMOKE OK "+kind+"');}catch(e){console.log('FORJA_MODERN_SMOKE FAIL "+kind+" '+e);}})();</script>");
+            String uri=DocumentsContract.buildTreeDocumentUri(ForjaFolders.AUTH,"primary:"+relative).toString();
+            startActivity(RpgModernActivity.intent(this,new Game("Forja fixture "+kind,"RPG Maker",uri)));
+        }catch(Exception e){android.util.Log.e("ForjaModern","Fixture creation failed",e);}
+        finally{finish();}
+    }
+}
