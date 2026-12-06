@@ -21,6 +21,10 @@ jobs:
           ref: 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
           path: upstream-mkxp
           persist-credentials: false
+      - name: Testar isolamento e manifesto antes da compilação nativa
+        run: |
+          python3 -m py_compile tools/rpgm_integrated_lab.py tools/rpgm_private_manifest.py tools/renpy_build.py
+          python3 tests/rpgm_private_install_test.py
       - name: Versões do candidato
         working-directory: upstream-mkxp
         run: python3 tools/deps.py ci-env >> "$GITHUB_ENV"

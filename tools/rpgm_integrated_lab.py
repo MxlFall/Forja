@@ -118,7 +118,9 @@ def install(project, app):
         ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaSmokeActivity",ns+"exported":"true"})
         ET.SubElement(application,"activity",{ns+"name":"com.hatkid.mkxpz.ForjaDirectSmokeActivity",ns+"exported":"true"})
     else:
-        application.set(ns+"debuggable","false")
+        # Gradle owns the release debug flag. Hardcoding it in the XML
+        # triggers Android lint HardcodedDebugMode even when false.
+        application.attrib.pop(ns+"debuggable",None)
         # Include exact native notice files, not only the top-level GPL text.
         source=pathlib.Path(os.environ["FORJA_RGSS_SOURCE_DIR"])
         shutil.copytree(source/"notices",assets/"forja-rgss-notices")
