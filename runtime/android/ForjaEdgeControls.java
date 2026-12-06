@@ -154,6 +154,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         boolean game=state.optBoolean("gameConfig");
         item(state.optBoolean("hasConfig")?"Abrir configuração do jogo":"Criar configuração do jogo",game,()->closeAndSend("config_game"));
         item("Configurações gerais",true,()->closeAndSend("config_general"));
+        item("Extrair textos para tradução",true,()->closeAndSend("extract_texts"));
         item("Sair do jogo",true,()->closeAndSend("quit"));
         item("Fechar",true,()->{opened=false;updateVisibility();});
         menu.addView(title("Ren’Py "+state.optString("version","")));

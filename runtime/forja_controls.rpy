@@ -117,6 +117,101 @@ init 999 python:
             config.always_shown_screens.append("forja_edge_bridge")
             config.overlay_screens.remove("forja_runtime_controls")
 
+        # Text-only offline patches, loaded once per game. No network or
+        # executable translation files. The original dialogue remains intact.
+        import io as _forja_text_io
+        import hashlib as _forja_hash
+        _forja_translation_dir = _forja_os.environ.get("FORJA_TRANSLATION_DIR", "")
+        _forja_translation_map = {}
+        _forja_translation_enabled = bool(_forja_translation_dir and _forja_os.path.isfile(_forja_os.path.join(_forja_translation_dir, "enabled")))
+        if _forja_translation_enabled:
+            try:
+                _forja_patch = _forja_os.path.join(_forja_translation_dir, "patch.json")
+                if _forja_os.path.getsize(_forja_patch) <= 32 * 1024 * 1024:
+                    with _forja_text_io.open(_forja_patch, "r", encoding="utf-8") as _forja_stream:
+                        _forja_translation_map = _forja_json.load(_forja_stream)
+                    if not isinstance(_forja_translation_map, dict):
+                        _forja_translation_map = {}
+            except Exception:
+                _forja_translation_map = {}
+        _forja_common_pt = {
+            u"Start":u"Iniciar", u"New Game":u"Novo jogo", u"Continue":u"Continuar",
+            u"Load":u"Carregar", u"Save":u"Salvar", u"Preferences":u"Configurações",
+            u"Settings":u"Configurações", u"History":u"Histórico", u"Skip":u"Pular",
+            u"Auto":u"Automático", u"Back":u"Voltar", u"Return":u"Retornar",
+            u"Quit":u"Sair", u"Main Menu":u"Menu principal", u"About":u"Sobre",
+            u"Help":u"Ajuda", u"Yes":u"Sim", u"No":u"Não", u"Cancel":u"Cancelar",
+            u"Are you sure?":u"Tem certeza?", u"Empty Slot":u"Slot vazio",
+            u"Music Volume":u"Volume da música", u"Sound Volume":u"Volume dos efeitos",
+            u"Voice Volume":u"Volume das vozes", u"Text Speed":u"Velocidade do texto"
+        }
+        _forja_previous_say = config.say_menu_text_filter
+        _forja_previous_replace = config.replace_text
+        def _forja_translate_say(text):
+            result = _forja_translation_map.get(text, text)
+            if _forja_previous_say is not None:
+                return _forja_previous_say(result)
+            return result
+        def _forja_translate_common(text):
+            if _forja_previous_replace is not None:
+                text = _forja_previous_replace(text)
+            return _forja_common_pt.get(text, text)
+        if _forja_translation_enabled:
+            config.say_menu_text_filter = _forja_translate_say
+            config.replace_text = _forja_translate_common
+
+        def _forja_extract_texts():
+            if not _forja_translation_dir:
+                renpy.notify("Tradução indisponível nesta sessão.")
+                return
+            try:
+                # The loaded Ren'Py AST already contains the actual parsed
+                # dialogue/menu strings, including compatible compiled scripts.
+                # No external decompiler, pickle parser, or source execution.
+                import renpy.ast as ast
+                entries = {}
+                size = 0
+                nodes = renpy.game.script.namemap.values()
+                for node in nodes:
+                    filename = (getattr(node, "filename", "") or "").replace("\\", "/")
+                    if "/renpy/common/" in filename or filename.startswith("common/") or "/tl/" in ("/" + filename) or filename.startswith("renpy/common/"):
+                        continue
+                    if isinstance(node, ast.Say):
+                        texts = [node.what]
+                    elif isinstance(node, ast.Menu):
+                        texts = [item[0] for item in node.items if item and item[0]]
+                    else:
+                        continue
+                    for text in texts:
+                        if not text or not text.strip() or len(text) > 65536:
+                            continue
+                        raw = text.encode("utf-8")
+                        ident = _forja_hash.sha256(raw).hexdigest()
+                        if ident in entries:
+                            continue
+                        size += len(raw) + 100
+                        if len(entries) >= 100000 or size > 24 * 1024 * 1024:
+                            renpy.notify("Catálogo grande demais; extração interrompida sem substituir o anterior.")
+                            return
+                        entries[ident] = text
+                if not entries:
+                    renpy.notify("Nenhum texto compatível encontrado.")
+                    return
+                result = {"entries":[{"id":k,"source":entries[k]} for k in sorted(entries)]}
+                path = _forja_os.path.join(_forja_translation_dir, "catalog.json")
+                data = _forja_json.dumps(result, ensure_ascii=True)
+                if len(data) > 32 * 1024 * 1024:
+                    renpy.notify("Catálogo grande demais; extração interrompida.")
+                    return
+                with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
+                    if isinstance(data, bytes):
+                        data = data.decode("utf-8")
+                    stream.write(data)
+                _forja_os.rename(path+".tmp", path)
+                renpy.notify("%d textos extraídos. Exporte o ZIP na biblioteca." % len(entries))
+            except Exception:
+                renpy.notify("Falha ao extrair os textos desta VN.")
+
         def _forja_write_state():
             if not _forja_bridge:
                 return
@@ -156,6 +251,8 @@ init 999 python:
                     return QueueEvent(events[command])()
                 if command == "capture":
                     return _forja_capture()
+                if command == "extract_texts":
+                    return _forja_extract_texts()
                 if command == "slots":
                     _forja_write_state()
                 elif command == "config_general":

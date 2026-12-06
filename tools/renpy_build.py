@@ -180,7 +180,7 @@ def inject(project):
             String configJson = getIntent().getStringExtra("forja_config");
             if (configJson == null) configJson = "{}";
             nativeSetEnv("FORJA_CONFIG", configJson);
-            String[][] forjaExtras = {{"forja_general_config","FORJA_GENERAL_CONFIG"},{"forja_general_path","FORJA_GENERAL_PATH"},{"forja_game_config_path","FORJA_GAME_CONFIG_PATH"},{"forja_buttons","FORJA_BUTTON_DIR"},{"forja_capture_dir","FORJA_CAPTURE_DIR"}};
+            String[][] forjaExtras = {{"forja_general_config","FORJA_GENERAL_CONFIG"},{"forja_general_path","FORJA_GENERAL_PATH"},{"forja_game_config_path","FORJA_GAME_CONFIG_PATH"},{"forja_buttons","FORJA_BUTTON_DIR"},{"forja_capture_dir","FORJA_CAPTURE_DIR"},{"forja_translation_dir","FORJA_TRANSLATION_DIR"}};
             for (String[] pair : forjaExtras) {
                 String value = getIntent().getStringExtra(pair[0]);
                 nativeSetEnv(pair[1],value == null ? "" : value);
@@ -218,7 +218,7 @@ def inject(project):
     # Never use the original game's directory as an extraction destination.
     helper=r'''
     private void installForjaControls(File common) throws java.io.IOException {
-        File marker = new File(common, ".forja-controls-306");
+        File marker = new File(common, ".forja-controls-407");
         File target = new File(common, "zz_forja_controls.rpy");
         if (marker.isFile() && target.isFile()) return;
         File temp = new File(common, "zz_forja_controls.tmp");
