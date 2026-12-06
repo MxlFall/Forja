@@ -6,7 +6,8 @@ import ast, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, t
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "8.5.0"
 PRIVATE_CANDIDATE = os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
-APP_VERSION = "0.3.0" if PRIVATE_CANDIDATE else "0.3.0-beta1-lab"
+APP_VERSION = "0.4.0" if PRIVATE_CANDIDATE else "0.4.0-lab"
+APP_VERSION_CODE = 28
 if PRIVATE_CANDIDATE and not os.environ.get("FORJA_RGSS_LAB_DIR"):
     raise RuntimeError("Private candidate requires integrated RGSS payload")
 def run(*args, **kwargs):
@@ -40,6 +41,8 @@ def inject(project):
     source=ROOT/"app/src/main"
     app=project/"app/src/main"
     shutil.copytree(source/"java",app/"java",dirs_exist_ok=True)
+    label=app/"java/com/mxlfall/forja/MainActivity.java"
+    replace_once(label, 'private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}', 'private String versionLabel(){return "v'+APP_VERSION+'";}')
     shutil.copytree(source/"res",app/"res",dirs_exist_ok=True)
     # Optional original asset pack uploaded as a single file to the repo.
     pack=ROOT/"Forja-recursos.zip"
@@ -375,7 +378,7 @@ def inject(project):
     gradle=app.parent.parent/"build.gradle"
     s=gradle.read_text()
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
-    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",r"\g<1>27",s)
+    s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",lambda m:m.group(1)+str(APP_VERSION_CODE),s)
     s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",lambda m:m.group(1)+'"'+APP_VERSION+'"',s)
     gradle.write_text(s)
     if os.environ.get("FORJA_LEGACY_DIR"):
@@ -492,7 +495,7 @@ exec "$HERE/gradlew-original" "$@"
     project=work/"ForjaRuntime"
     (project/"game").mkdir(parents=True,exist_ok=True)
     (project/"game/script.rpy").write_text('define config.name = "Forja"\ndefine config.version = "'+APP_VERSION+'"\nlabel start:\n    "Forja runtime"\n    return\n')
-    (project/"android.json").write_text(json.dumps(dict(package=("com.mxlfall.forja.lab" if os.environ.get("FORJA_RGSS_LAB_DIR") and not PRIVATE_CANDIDATE else "com.mxlfall.forja"),name="Forja",icon_name="Forja",version=APP_VERSION,numeric_version=27,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
+    (project/"android.json").write_text(json.dumps(dict(package=("com.mxlfall.forja.lab" if os.environ.get("FORJA_RGSS_LAB_DIR") and not PRIVATE_CANDIDATE else "com.mxlfall.forja"),name="Forja",icon_name="Forja",version=APP_VERSION,numeric_version=APP_VERSION_CODE,orientation="sensorLandscape",permissions=["VIBRATE"],store="none",update_always=True,update_icons=True,update_keystores=True)))
     run("keytool","-genkeypair","-storetype","PKCS12","-keystore",project/"android.keystore","-alias","android","-storepass","android","-keypass","android","-keyalg","RSA","-keysize","2048","-validity","7","-dname","CN=Temporary CI only")
     shutil.copy2(project/"android.keystore",project/"bundle.keystore")
     env=dict(os.environ,SDL_AUDIODRIVER="dummy",SDL_VIDEODRIVER="dummy",FORJA_BUILD_SCRIPT=str(pathlib.Path(__file__).resolve()),FORJA_COMMON_ZIP=str(common_zip))
@@ -534,6 +537,7 @@ exec "$HERE/gradlew-original" "$@"
             if not required.issubset(names):raise RuntimeError("Dual runtime payload missing: "+str(required-names))
         if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
         if z.read("assets/forja-controls.rpy")!=(ROOT/"runtime/forja_controls.rpy").read_bytes(): raise RuntimeError("Bundled controls differ from source")
+        if z.read("assets/forja-modern-save.js")!=(ROOT/"app/src/main/assets/forja-modern-save.js").read_bytes(): raise RuntimeError("Bundled MV/MZ bridge differs from source")
         if (ROOT/"forja-oval.png").is_file() and z.read("assets/forja-oval.png")!=(ROOT/"forja-oval.png").read_bytes(): raise RuntimeError("Bundled oval icon differs from original")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io

@@ -145,7 +145,12 @@ def verify(apk,payload):
                 raise RuntimeError("Missing native license notices")
         else:
             required.add("assets/forja-smoke/rgss1/Data/Scripts.rxdata")
+        required.update({"assets/forja-modern-save.js","assets/forja-rpg-save-router.rb"})
         if not required.issubset(names):raise RuntimeError("Missing VN or RGSS test assets: "+str(required-names))
+        if z.read("assets/forja-modern-save.js")!=(ROOT/"app/src/main/assets/forja-modern-save.js").read_bytes():
+            raise RuntimeError("MV/MZ bridge changed")
+        if z.read("assets/forja-rpg-save-router.rb")!=(payload/"assets/forja-rpg-save-router.rb").read_bytes():
+            raise RuntimeError("RGSS translation/save router changed")
         libs={}
         for src in (payload/"lib").glob("*/*.so"):
             name="lib/"+src.relative_to(payload/"lib").as_posix()
