@@ -74,6 +74,9 @@ out = File.expand_path(ARGV.fetch(0))
   File.write(File.join(root,'mkxp.json'), JSON.pretty_generate({"rgssVersion"=>version,"execName"=>"Game","gameScripts"=>scripts}))
   # Validate serialization on the build host, not engine execution.
   roundtrip = Marshal.load(File.binread(File.join(root,scripts)))
-  raise 'Smoke archive failed roundtrip' unless Zlib::Inflate.inflate(roundtrip[0][2]) == code
+  # zlib returns ASCII-8BIT; verify the exact bytes, including UTF-8 accents.
+  restored = Zlib::Inflate.inflate(roundtrip[0][2])
+  raise 'Smoke archive failed roundtrip' unless restored.b == code.b
+  raise 'Invalid UTF-8 fixture source' unless restored.dup.force_encoding('UTF-8').valid_encoding?
 end
 puts "Generated 3 original RGSS script fixtures; engine execution not tested."

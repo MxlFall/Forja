@@ -55,6 +55,7 @@ jobs:
         run: |
           ruby tests/rpgm_saves_test.rb
           ruby tests/rpgm_translations_test.rb
+          ruby tests/rpgm_fixture.rb "$RUNNER_TEMP/forja-rgss-fixtures"
           node tests/rpgm_modern_slots_test.js
           python3 tests/forja_vn_runtime_syntax.py
       - name: Baixar e verificar arquivo fonte libiconv
@@ -71,7 +72,6 @@ jobs:
           (cd mkxp-z && sh make_xxd.sh)
       - name: Preparar namespace SDL e jogos de teste
         run: |
-          ruby tests/rpgm_fixture.rb "$RUNNER_TEMP/forja-rgss-fixtures"
           python3 tools/rpgm_prepare.py upstream-mkxp ${{ matrix.abi }}
           python3 tools/rpgm_smoke_prepare.py upstream-mkxp "$RUNNER_TEMP/forja-rgss-fixtures"
       - name: Compilar APK descartável da ABI

@@ -36,3 +36,5 @@ Painel lateral compacto para slots nativos 1–5 do próprio jogo, não estados 
 
 ## Validação integrada v0.4.0
 Workflow separado acionado explicitamente, compila RGSS x86_64 + RenPy 7/8 e biblioteca com as alterações, sem publicar artefatos nem tocar na chave permanente. Os três fixtures RGSS agora exercitam o hook real load_data e catálogo: item Potion traduzido para Poção, descrição e note preservadas, arquivo de catálogo completo observado no processo Android real. O APK de laboratório mantém o teste de gráficos/controles/saves/captura. Esta validação não substitui testes em jogos comerciais, ARM ou validação do painel VN em execução.
+
+Correção da execução integrada 47685190230: zlib devolve ASCII-8BIT mesmo quando a origem é UTF-8. Verificar igualdade binária do arquivo sintético e UTF-8 válido, sem descartar caracteres acentuados. Geração e validação dos fixtures antecipadas para antes da compilação nativa, evitando repetir builds caros por erros de preparação. Testes MV/MZ 47685020448 aprovados.
