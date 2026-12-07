@@ -141,7 +141,7 @@ final class ForjaRpgControls {
         ImageButton hide=icon("Ocultar","hide.png");addControl(actions,hide,54,24);
         hide.setOnClickListener(v->{releaseAll();keys.setVisibility(View.GONE);actions.setVisibility(View.GONE);});
         LinearLayout toolbar=row();
-        ImageButton camera=icon("Captura","capture.png"),menu=icon("Menu","forja-oval.png");
+        ImageButton camera=icon("Captura","capture.png"),menu=icon("Abrir painel","forja-oval.png");
         add(toolbar,camera,66,29);add(toolbar,menu,66,29);
         RelativeLayout.LayoutParams tp=position(-2,-2,RelativeLayout.CENTER_HORIZONTAL,RelativeLayout.ALIGN_PARENT_TOP);
         tp.topMargin=dp(4);overlay.addView(toolbar,tp);

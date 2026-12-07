@@ -59,9 +59,9 @@ for rgss in 1 2 3; do
   capture=0
   if [ "$started" = 1 ]; then
     adb exec-out screencap -p > "rpgm-smoke-report/rgss$rgss.png"
-    if python3 tools/rpgm_touch.py "Forja Menu" "rpgm-smoke-report/rgss$rgss-menu-before.xml" &&
+    if python3 tools/rpgm_touch.py "Forja Abrir painel" "rpgm-smoke-report/rgss$rgss-menu-before.xml" &&
        python3 tools/rpgm_touch.py "Ocultar / mostrar controles" "rpgm-smoke-report/rgss$rgss-menu.xml" &&
-       python3 tools/rpgm_touch.py "Forja Menu" "rpgm-smoke-report/rgss$rgss-hidden.xml" &&
+       python3 tools/rpgm_touch.py "Forja Abrir painel" "rpgm-smoke-report/rgss$rgss-hidden.xml" &&
        python3 tools/rpgm_touch.py "Ocultar / mostrar controles" "rpgm-smoke-report/rgss$rgss-menu2.xml"; then
       menu=1
     fi
