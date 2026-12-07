@@ -106,6 +106,7 @@ def inject(project):
         a("process"):":modern",a("screenOrientation"):"sensorLandscape",a("configChanges"):"orientation|screenSize|keyboardHidden|uiMode",
         a("theme"):"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"})
     shutil.copy2(source/"assets/forja-modern-save.js",app/"assets/forja-modern-save.js")
+    shutil.copy2(source/"assets/forja-modern-media.js",app/"assets/forja-modern-media.js")
     launcher=ET.SubElement(application,"activity",{a("name"):"com.mxlfall.forja.MainActivity",a("exported"):"true"})
     intent=ET.SubElement(launcher,"intent-filter")
     ET.SubElement(intent,"action",{a("name"):"android.intent.action.MAIN"})
@@ -560,6 +561,7 @@ exec "$HERE/gradlew-original" "$@"
         if "assets/forja-controls.rpy" not in names: raise RuntimeError("Forja controls missing")
         if z.read("assets/forja-controls.rpy")!=(ROOT/"runtime/forja_controls.rpy").read_bytes(): raise RuntimeError("Bundled controls differ from source")
         if z.read("assets/forja-modern-save.js")!=(ROOT/"app/src/main/assets/forja-modern-save.js").read_bytes(): raise RuntimeError("Bundled MV/MZ bridge differs from source")
+        if z.read("assets/forja-modern-media.js")!=(ROOT/"app/src/main/assets/forja-modern-media.js").read_bytes(): raise RuntimeError("Bundled MV media adapter differs from source")
         if (ROOT/"forja-oval.png").is_file() and z.read("assets/forja-oval.png")!=(ROOT/"forja-oval.png").read_bytes(): raise RuntimeError("Bundled oval icon differs from original")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io

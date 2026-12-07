@@ -59,7 +59,7 @@ jobs:
           for color in red green blue; do
             ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=$color:s=64x64:r=10:d=0.5" -c:v libvpx -b:v 30k -an -y "app/src/debug/assets/forja-media-test/$color.webm"
           done
-          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=854x480:r=30:d=46" -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -movflags +faststart -an -y app/src/debug/assets/forja-media-test/long.mp4
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=854x480:r=30:d=46" -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=46" -c:v libx264 -threads 2 -profile:v baseline -level 3.1 -pix_fmt yuv420p -movflags +faststart -c:a aac -ac 2 -shortest -y app/src/debug/assets/forja-media-test/long.mp4
       - name: Compilar biblioteca Android de teste
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Preparar Android virtual e garantir espaço após instalação
