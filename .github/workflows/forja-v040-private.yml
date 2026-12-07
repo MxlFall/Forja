@@ -42,20 +42,27 @@ jobs:
             test "$GITHUB_REF" = refs/heads/modern-v040
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
             test "$(jq -r .head_sha <<< "$run")" = "$GITHUB_SHA"
-            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100")
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100")
             jq -e '.jobs | any(.name == "test (x86_64)" and .conclusion == "success")' <<< "$jobs" >/dev/null
             jq -e '.jobs | any(.name == "modern-check / modern" and .conclusion == "success")' <<< "$jobs" >/dev/null
             exit 0
           fi
           read -r TEST_RUN TEST_SHA < tools/v040-validation.txt
           test "$TEST_RUN" -gt 0
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN" --jq '.conclusion')" = success
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN" --jq '.head_sha')" = "$TEST_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN" --jq '.name')" = "Forja v0.4.0 - validação integrada dos motores (x86)"
+          # A signing-only failure must not invalidate completed tests. Verify
+          # both latest validation jobs independently for the exact code SHA.
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN")
+          test "$(jq -r .status <<< "$run")" = completed
+          test "$(jq -r .head_sha <<< "$run")" = "$TEST_SHA"
+          test "$(jq -r .head_branch <<< "$run")" = modern-v040
+          test "$(jq -r .name <<< "$run")" = "Forja v0.4.0 - validação integrada dos motores (x86)"
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/jobs?filter=latest&per_page=100")
+          jq -e '.jobs | any(.name == "test (x86_64)" and .conclusion == "success")' <<< "$jobs" >/dev/null
+          jq -e '.jobs | any(.name == "modern-check / modern" and .conclusion == "success")' <<< "$jobs" >/dev/null
           git merge-base --is-ancestor "$TEST_SHA" "$GITHUB_SHA"
           git diff --name-only "$TEST_SHA" "$GITHUB_SHA" | while IFS= read -r file; do
             case "$file" in
-              .github/workflows/forja-v040-private.yml|.github/workflows/rpgm-modern-ci.yml|tools/v040-validation.txt|tools/renpy_build.py|tools/rpgm_integrated_lab.py|tools/rpgm_private_manifest.py|app/build.gradle|docs/rpgmaker-modern.md) ;;
+              .github/workflows/forja-v040-private.yml|tools/v040-validation.txt|docs/rpgmaker-modern.md) ;;
               *) echo "::error::Alteração após validação: $file"; exit 1 ;;
             esac
           done
@@ -124,10 +131,17 @@ jobs:
           for ABI in arm64-v8a armeabi-v7a x86_64; do
             echo "::group::Compilar RGSS $ABI"
             # Clean the isolated vendor checkout, never the Forja checkout.
-            git -C "$UP" reset --hard 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
-            git -C "$UP" clean -ffdx
-            bash tools/rpgm_fetch_iconv.sh "$UP"
-            bash "$UP/app/jni/get_deps.sh"
+            downloaded=false
+            for attempt in 1 2 3; do
+              git -C "$UP" reset --hard 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
+              git -C "$UP" clean -ffdx
+              if bash tools/rpgm_fetch_iconv.sh "$UP" && bash "$UP/app/jni/get_deps.sh"; then
+                downloaded=true; break
+              fi
+              echo "::warning::Falha no download das dependências de $ABI (tentativa $attempt)."
+              if test "$attempt" -lt 3; then sleep "$((attempt*15))"; fi
+            done
+            test "$downloaded" = true
             python3 tools/rpgm_source_audit.py verify "$UP"
             if test "$ABI" = arm64-v8a; then
               python3 tools/rpgm_private_sources.py "$UP" "$RUNNER_TEMP/forja-rgss-sources"
