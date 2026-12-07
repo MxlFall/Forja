@@ -96,7 +96,7 @@ if legacy_dir:
             location.add(FileLocation(os.path.join(renpy.config.gamedir, "saves")))
         for i in renpy.config.extra_savedirs:
             location.add(FileLocation(i))''')
-    replace_once(sdk/"renpy/loadsave.py", '    roots, log = loads(log_data)\n\n    log.unfreeze(roots, label="_after_load")', '''    try:
+    replace_once(sdk/"renpy/loadsave.py", '    roots, log = loads(log_data)\n    log.unfreeze(roots, label="_after_load")', '''    try:
         roots, log = loads(log_data)
     except (AttributeError, ImportError, EOFError, ValueError):
         if not __import__("os").environ.get("FORJA_SAVE_DIR"):
