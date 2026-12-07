@@ -117,23 +117,18 @@ init 999 python:
             config.always_shown_screens.append("forja_edge_bridge")
             config.overlay_screens.remove("forja_runtime_controls")
 
-        # Text-only offline patches, loaded once per game. No network or
-        # executable translation files. The original dialogue remains intact.
+        # Text-only patches, loaded from the selected game's data directory.
+        # No network, executable translation files or changes to original scripts.
         import io as _forja_text_io
         import hashlib as _forja_hash
         _forja_translation_dir = _forja_os.environ.get("FORJA_TRANSLATION_DIR", "")
         _forja_translation_map = {}
         _forja_translation_enabled = bool(_forja_translation_dir and _forja_os.path.isfile(_forja_os.path.join(_forja_translation_dir, "enabled")))
-        if _forja_translation_enabled:
-            try:
-                _forja_patch = _forja_os.path.join(_forja_translation_dir, "patch.json")
-                if _forja_os.path.getsize(_forja_patch) <= 32 * 1024 * 1024:
-                    with _forja_text_io.open(_forja_patch, "r", encoding="utf-8") as _forja_stream:
-                        _forja_translation_map = _forja_json.load(_forja_stream)
-                    if not isinstance(_forja_translation_map, dict):
-                        _forja_translation_map = {}
-            except Exception:
-                _forja_translation_map = {}
+        _forja_translation_stats = {"loaded":0, "say_hits":0, "say_misses":0, "ui_hits":0, "ui_misses":0, "error":""}
+        _forja_previous_say = None
+        _forja_previous_replace = None
+        _forja_previous_string = None
+        _forja_translation_last_report = [0]
         _forja_common_pt = {
             u"Start":u"Iniciar", u"New Game":u"Novo jogo", u"Continue":u"Continuar",
             u"Load":u"Carregar", u"Save":u"Salvar", u"Preferences":u"Configurações",
@@ -143,74 +138,187 @@ init 999 python:
             u"Help":u"Ajuda", u"Yes":u"Sim", u"No":u"Não", u"Cancel":u"Cancelar",
             u"Are you sure?":u"Tem certeza?", u"Empty Slot":u"Slot vazio",
             u"Music Volume":u"Volume da música", u"Sound Volume":u"Volume dos efeitos",
-            u"Voice Volume":u"Volume das vozes", u"Text Speed":u"Velocidade do texto"
+            u"Voice Volume":u"Volume das vozes", u"Text Speed":u"Velocidade do texto",
+            u"Display":u"Exibição", u"Window":u"Janela", u"Fullscreen":u"Tela cheia",
+            u"Unseen Text":u"Texto não lido", u"After Choices":u"Após escolhas",
+            u"Transitions":u"Transições", u"Auto-Forward Time":u"Tempo de avanço automático",
+            u"Mute All":u"Silenciar tudo", u"Test":u"Testar", u"Quick Save":u"Salvamento rápido",
+            u"Quick Load":u"Carregamento rápido", u"Page":u"Página", u"Next":u"Próximo",
+            u"Previous":u"Anterior", u"Language":u"Idioma", u"Gallery":u"Galeria",
+            u"Extras":u"Extras", u"Resume":u"Continuar", u"Exit":u"Sair",
+            u"Credits":u"Créditos", u"Options":u"Opções", u"Confirm":u"Confirmar"
         }
-        _forja_previous_say = config.say_menu_text_filter
-        _forja_previous_replace = config.replace_text
+        def _forja_report_translation(force=False):
+            # Aggregate counters only. Never log dialogue, names, variables or game text.
+            try:
+                import time
+                now = time.time()
+                if not force and now - _forja_translation_last_report[0] < 5:
+                    return
+                folder = _forja_os.environ.get("FORJA_LOG_DIR")
+                if not folder:
+                    return
+                path = _forja_os.path.join(folder, "translation-status.json")
+                data = dict(_forja_translation_stats)
+                data.update({"enabled":_forja_translation_enabled, "runtime":"0.4.0.2", "engine":renpy.version_only})
+                with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
+                    raw = _forja_json.dumps(data, ensure_ascii=True)
+                    stream.write(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
+                _forja_os.rename(path+".tmp", path)
+                _forja_translation_last_report[0] = now
+            except Exception:
+                pass
+        def _forja_lookup(text, channel):
+            # Match original strings exactly; never use fuzzy/sub-string replacement
+            # that might rewrite code, names, variables or formatting.
+            if not isinstance(text, type(u"")):
+                return text
+            mapped = _forja_translation_map.get(text)
+            if mapped is None and channel == "ui":
+                mapped = _forja_common_pt.get(text)
+            key = channel + ("_hits" if mapped is not None else "_misses")
+            _forja_translation_stats[key] += 1
+            _forja_report_translation(channel == "say" and mapped is not None and _forja_translation_stats["say_hits"] == 1)
+            return text if mapped is None else mapped
         def _forja_translate_say(text):
-            result = _forja_translation_map.get(text, text)
+            result = _forja_lookup(text, "say")
             if _forja_previous_say is not None:
-                return _forja_previous_say(result)
+                result = _forja_previous_say(result)
             return result
         def _forja_translate_common(text):
+            # replace_text sees rendered chunks; only exact known entries are safe.
+            result = _forja_lookup(text, "ui")
             if _forja_previous_replace is not None:
-                text = _forja_previous_replace(text)
-            return _forja_common_pt.get(text, text)
-        if _forja_translation_enabled:
-            config.say_menu_text_filter = _forja_translate_say
-            config.replace_text = _forja_translate_common
-
-        def _forja_extract_texts():
-            if not _forja_translation_dir:
-                renpy.notify("Tradução indisponível nesta sessão.")
+                result = _forja_previous_replace(result)
+            return result
+        def _forja_translate_string(text, *args, **kwargs):
+            if args or "language" in kwargs:
+                return _forja_previous_string(text, *args, **kwargs)
+            result = _forja_lookup(text, "ui")
+            if result != text:
+                return result
+            return _forja_previous_string(text, *args, **kwargs)
+        def _forja_install_translation():
+            global _forja_previous_say, _forja_previous_replace, _forja_previous_string
+            if not _forja_translation_enabled:
+                _forja_report_translation(True)
                 return
             try:
-                # The loaded Ren'Py AST already contains the actual parsed
-                # dialogue/menu strings, including compatible compiled scripts.
-                # No external decompiler, pickle parser, or source execution.
-                import renpy.ast as ast
-                entries = {}
-                size = 0
-                nodes = renpy.game.script.namemap.values()
-                for node in nodes:
-                    filename = (getattr(node, "filename", "") or "").replace("\\", "/")
-                    if "/renpy/common/" in filename or filename.startswith("common/") or "/tl/" in ("/" + filename) or filename.startswith("renpy/common/"):
-                        continue
-                    if isinstance(node, ast.Say):
-                        texts = [node.what]
-                    elif isinstance(node, ast.Menu):
-                        texts = [item[0] for item in node.items if item and item[0]]
-                    else:
-                        continue
-                    for text in texts:
-                        if not text or not text.strip() or len(text) > 65536:
-                            continue
-                        raw = text.encode("utf-8")
-                        ident = _forja_hash.sha256(raw).hexdigest()
-                        if ident in entries:
-                            continue
-                        size += len(raw) + 100
-                        if len(entries) >= 100000 or size > 24 * 1024 * 1024:
-                            renpy.notify("Catálogo grande demais; extração interrompida sem substituir o anterior.")
-                            return
-                        entries[ident] = text
-                if not entries:
-                    renpy.notify("Nenhum texto compatível encontrado.")
+                path = _forja_os.path.join(_forja_translation_dir, "patch.json")
+                if _forja_os.path.isfile(path):
+                    if _forja_os.path.getsize(path) > 32 * 1024 * 1024:
+                        raise ValueError("patch_too_large")
+                    with _forja_text_io.open(path, "r", encoding="utf-8") as stream:
+                        data = _forja_json.load(stream)
+                    if not isinstance(data, dict):
+                        raise ValueError("invalid_patch")
+                    for source, target in data.items():
+                        if isinstance(source, type(u"")) and isinstance(target, type(u"")) and target.strip():
+                            _forja_translation_map[source] = target
+                    _forja_translation_stats["loaded"] = len(_forja_translation_map)
+                else:
+                    _forja_translation_stats["error"] = "basic_dictionary_only"
+            except Exception as error:
+                _forja_translation_map.clear()
+                _forja_translation_stats["loaded"] = 0
+                _forja_translation_stats["error"] = type(error).__name__
+            # Install after all game init code, so a later init block cannot
+            # silently replace our filters. Preserve the game's original filters.
+            if config.say_menu_text_filter is not _forja_translate_say:
+                _forja_previous_say = config.say_menu_text_filter
+                config.say_menu_text_filter = _forja_translate_say
+            if config.replace_text is not _forja_translate_common:
+                _forja_previous_replace = config.replace_text
+                config.replace_text = _forja_translate_common
+            # The engine's string-translation API sees whole menu strings before
+            # the renderer splits formatting tags. Keep explicit language calls intact.
+            # Existing Ren'Py string translations remain a fallback.
+            translation = getattr(renpy, "translation", None)
+            original = getattr(translation, "translate_string", None)
+            if original is not None and original is not _forja_translate_string:
+                _forja_previous_string = original
+                translation.translate_string = _forja_translate_string
+                if getattr(renpy, "translate_string", None) is original:
+                    renpy.translate_string = _forja_translate_string
+            _forja_report_translation(True)
+        if not _forja_os.environ.get("FORJA_EXTRACT_ONLY"):
+            renpy.game.post_init.append(_forja_install_translation)
+
+        def _forja_build_catalog():
+            if not _forja_translation_dir:
+                raise ValueError("Pasta de tradução indisponível.")
+            import renpy.ast as ast
+            entries = {}
+            size = [0]
+            def original_file(filename):
+                filename = (filename or "").replace("\\", "/")
+                return filename and not ("/renpy/common/" in filename or filename.startswith("common/") or "/tl/" in ("/" + filename) or filename.startswith("renpy/common/") or "/forja-common-" in filename or filename.endswith("zz_forja_controls.rpy"))
+            def add(text):
+                if not isinstance(text, type(u"")) or not text.strip() or len(text) > 65536:
                     return
-                result = {"entries":[{"id":k,"source":entries[k]} for k in sorted(entries)]}
-                path = _forja_os.path.join(_forja_translation_dir, "catalog.json")
-                data = _forja_json.dumps(result, ensure_ascii=True)
-                if len(data) > 32 * 1024 * 1024:
-                    renpy.notify("Catálogo grande demais; extração interrompida.")
+                raw = text.encode("utf-8")
+                ident = _forja_hash.sha256(raw).hexdigest()
+                if ident in entries:
                     return
-                with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
-                    if isinstance(data, bytes):
-                        data = data.decode("utf-8")
-                    stream.write(data)
-                _forja_os.rename(path+".tmp", path)
-                renpy.notify("%d textos extraídos. Exporte o ZIP na biblioteca." % len(entries))
+                size[0] += len(raw) + 100
+                if len(entries) >= 100000 or size[0] > 24 * 1024 * 1024:
+                    raise ValueError("Catálogo grande demais; original preservado.")
+                entries[ident] = text
+            for node in renpy.game.script.namemap.values():
+                if not original_file(getattr(node, "filename", "")):
+                    continue
+                if isinstance(node, ast.Say):
+                    add(node.what)
+                elif isinstance(node, ast.Menu):
+                    for item in node.items:
+                        if item and item[0]:
+                            add(item[0])
+            # Registered translatable UI strings from the parsed script, including
+            # compatible compiled files. Do not eval arbitrary expressions.
+            translator = getattr(renpy.game.script, "translator", None)
+            for filename, strings in getattr(translator, "additional_strings", {}).items():
+                if original_file(filename):
+                    for line, text in strings:
+                        add(text)
+            if not entries:
+                raise ValueError("Nenhum texto compatível encontrado.")
+            result = {"entries":[{"id":k,"source":entries[k]} for k in sorted(entries)]}
+            path = _forja_os.path.join(_forja_translation_dir, "catalog.json")
+            data = _forja_json.dumps(result, ensure_ascii=True)
+            if len(data) > 32 * 1024 * 1024:
+                raise ValueError("Catálogo grande demais; original preservado.")
+            with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
+                stream.write(data.decode("utf-8") if isinstance(data, bytes) else data)
+            _forja_os.rename(path+".tmp", path)
+            return len(entries)
+
+        def _forja_extract_texts():
+            try:
+                count = _forja_build_catalog()
+                renpy.notify("%d textos extraídos. Exporte o ZIP na biblioteca." % count)
             except Exception:
                 renpy.notify("Falha ao extrair os textos desta VN.")
+
+        def _forja_extract_only():
+            # Runs in the selected engine after script init, before a gameplay label.
+            # The Android caller supplies isolated temporary saves, not active saves.
+            result = {"ok":False, "count":0}
+            try:
+                result["count"] = _forja_build_catalog()
+                result["ok"] = True
+            except Exception as error:
+                result["error"] = type(error).__name__
+            try:
+                path = _forja_os.path.join(_forja_translation_dir, "extract-result.json")
+                data = _forja_json.dumps(result, ensure_ascii=True)
+                with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
+                    stream.write(data.decode("utf-8") if isinstance(data, bytes) else data)
+                _forja_os.rename(path+".tmp", path)
+            finally:
+                raise renpy.game.QuitException()
+
+        if _forja_os.environ.get("FORJA_EXTRACT_ONLY"):
+            renpy.game.post_init.append(_forja_extract_only)
 
         # Slot labels are independent metadata in the current engine's saves.
         # Thumbnails come from the actual save ZIP, not the Android overlay.

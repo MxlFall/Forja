@@ -29,3 +29,16 @@ async function run(mz){
     console.log("FORJA_NATIVE_SLOTS OK "+(mz?"MZ":"MV"));
 }
 (async()=>{await run(false);await run(true)})().catch(e=>{console.error(e);process.exit(1)});
+
+{
+    const src=patch.slice(patch.indexOf("/* MV/MZ stock cutscenes"));
+    let attrs={controls:""},calls={};
+    const video={tagName:"VIDEO",controls:true,playsInline:false,hasAttribute:k=>k in attrs,setAttribute:(k,v)=>{attrs[k]=v;},removeAttribute:k=>{delete attrs[k];}};
+    const document={documentElement:{},getElementById:id=>id==="GameVideo"?video:null,addEventListener:(e,f)=>{calls[e]=f;}};
+    class Observer{constructor(fn){this.fn=fn;}observe(){this.fn();}}
+    vm.runInNewContext(src,{document,MutationObserver:Observer});
+    if(video.controls||!video.playsInline||!("playsinline" in attrs)||("controls" in attrs))throw Error("Inline video attributes not applied");
+    video.controls=true;attrs.controls="";calls.play();
+    if(video.controls||("controls" in attrs))throw Error("Video controls returned");
+    console.log("FORJA_INLINE_VIDEO markup OK");
+}

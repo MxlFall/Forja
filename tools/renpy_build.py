@@ -6,8 +6,8 @@ import ast, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, t
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "8.5.0"
 PRIVATE_CANDIDATE = os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
-APP_VERSION = "0.4.0.1" if PRIVATE_CANDIDATE else "0.4.0.1-lab"
-APP_VERSION_CODE = 29
+APP_VERSION = "0.4.0.2" if PRIVATE_CANDIDATE else "0.4.0.2-lab"
+APP_VERSION_CODE = 30
 if PRIVATE_CANDIDATE and not os.environ.get("FORJA_RGSS_LAB_DIR"):
     raise RuntimeError("Private candidate requires integrated RGSS payload")
 def run(*args, **kwargs):
@@ -162,6 +162,7 @@ def inject(project):
             }
             if (!allowedGame || !allowedSave || !game.isDirectory() || !save.isDirectory())
                 throw new IllegalStateException("Invalid Forja game path");
+            nativeSetEnv("FORJA_EXTRACT_ONLY", getIntent().getBooleanExtra("forja_extract_only",false)?"1":"");
             nativeSetEnv("FORJA_GAME_DIR", game.getPath());
             nativeSetEnv("FORJA_SAVE_DIR", save.getPath());
             File slots = new File(save.getParentFile(),"Slots");
@@ -277,6 +278,7 @@ def inject(project):
         return common;
     }
 '''
+    helper=helper.replace(".forja-controls-407",".forja-controls-"+__import__("hashlib").sha256((ROOT/"runtime/forja_controls.rpy").read_bytes()).hexdigest())
     source_text=java[0].read_text()
     insert=source_text.rfind("}")
     if insert<0: raise RuntimeError("Missing Java class terminator")

@@ -31,6 +31,7 @@ public final class RpgLabLaunch {
         int rgss=RpgLaunchPlan.generation(PcGameValidator.rpg(original));
         if(rgss==0)throw new IOException("Somente XP, VX e VX Ace são aceitos por este laboratório.");
         boolean fixture=i.getBooleanExtra("forja_direct_fixture",false);
+        boolean extractOnly=i.getBooleanExtra("forja_extract_only",false)&&!fixture;
         if(fixture){
             if(!c.getPackageName().endsWith(".lab"))throw new IOException("Modo de teste indisponível.");
             File expected=new File(android.os.Environment.getExternalStorageDirectory(),"Documents/Forja-Lab-fixtures").getCanonicalFile();
@@ -50,6 +51,7 @@ public final class RpgLabLaunch {
         // Generate launcher-only files in private cache; never modify Game.ini/mkxp.json.
         File session=new File(c.getCacheDir(),"rgss-session-"+java.util.UUID.randomUUID());
         if(!session.mkdirs())throw new IOException("Não foi possível preparar a sessão.");
+        if(extractOnly){saves=ForjaFolders.dir(session,"Saves");slots=ForjaFolders.dir(session,"Slots");}
         File preload=new File(session,"forja-save-router.rb");
         try(InputStream in=c.getAssets().open("forja-rpg-save-router.rb");OutputStream out=new FileOutputStream(preload)){
             byte[] buffer=new byte[8192];int n;
@@ -62,15 +64,15 @@ public final class RpgLabLaunch {
                 File dir=ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"Traducao");
                 File raw=ForjaTranslations.file(dir,"rgss-catalog.hex");
                 File patch=new File(session,"translation.hex");
-                boolean extracting=fixture||ForjaTranslations.file(dir,"extract-request").isFile();
+                boolean extracting=fixture||extractOnly||ForjaTranslations.file(dir,"extract-request").isFile();
                 if(fixture){
                     GameData.write(ForjaTranslations.file(dir,"patch.json"),new JSONObject().put("Potion","Poção").toString());
                     ForjaTranslations.writeClassicPatch(dir,patch);
-                }else if(ForjaTranslations.enabled(dir))ForjaTranslations.writeClassicPatch(dir,patch);
-                String config="\nForjaRpgTranslations.install("+rgss+", "+rubyPath(patch)+", "+rubyPath(raw)+", "+extracting+")\n";
+                }else if(!extractOnly&&ForjaTranslations.enabled(dir))ForjaTranslations.writeClassicPatch(dir,patch);
+                String config="\nForjaRpgTranslations.install("+rgss+", "+rubyPath(patch)+", "+rubyPath(raw)+", "+extracting+", "+extractOnly+")\n";
                 out.write(config.getBytes(StandardCharsets.UTF_8));
                 // Extraction is an explicit one-launch request, never a normal startup scan.
-                if(extracting&&!fixture&&!ForjaTranslations.file(dir,"extract-request").delete())
+                if(extracting&&!fixture&&!extractOnly&&!ForjaTranslations.file(dir,"extract-request").delete())
                     throw new IOException("Não foi possível consumir o pedido de extração.");
             }
         }

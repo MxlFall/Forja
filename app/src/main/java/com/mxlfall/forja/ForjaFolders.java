@@ -43,10 +43,19 @@ final class ForjaFolders {
             for(int i=1;i<group.length;i++)dir(dir(parent,group[i]),GameData.DIR);
         }
         dir(root,"Capturas de Tela");
-        File assets=dir(root,".Dados");
-        for(String name:new String[]{"Capas","Icones","Cache"})dir(assets,name);
+        File assets=dataRoot(root);
+        for(String name:new String[]{"Capas","Icones","Cache","Traduções"})dir(assets,name);
         return root;
     }
+    static File dataRoot(File root)throws IOException{
+        File old=new File(root,".Dados"), next=new File(root,"- Dados");
+        if(old.isDirectory()&&!next.exists()&&old.getAbsolutePath().equals(old.getCanonicalPath())){
+            // Only rename if destination does not exist. Otherwise keep both intact.
+            old.renameTo(next);
+        }
+        return dir(root,"- Dados");
+    }
+    static File translations(Context c)throws IOException{return dir(dataRoot(ensure(c)),"Traduções");}
     static String identity(String value){
         try{
             Uri uri=Uri.parse(value);

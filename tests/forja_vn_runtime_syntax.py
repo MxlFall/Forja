@@ -18,3 +18,58 @@ for name in ("KEYDOWN","KEYUP"):
     assert {"key","unicode","mod","repeat","scancode"} <= keys[name].keys(),name
     assert isinstance(keys[name]["repeat"],ast.Constant) and keys[name]["repeat"].value is False
 print("Synthetic key event field regression checks passed.")
+
+# Exercise the actual translation block against a synthetic patch, not user data.
+import tempfile, os, json, types, sys, hashlib
+fragment=source.split("        # Text-only patches",1)[1].split("        # Slot labels are independent metadata",1)[0]
+fragment=textwrap.dedent("        # Text-only patches"+fragment)
+with tempfile.TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    (folder/"enabled").write_text("pt-BR")
+    (folder/"patch.json").write_text(json.dumps({"Hello [name]":"Olá [name]","Custom menu":"Menu próprio"}),encoding="utf-8")
+    renpy=types.ModuleType("renpy")
+    renpy.version_only="test"
+    renpy.game=types.SimpleNamespace(post_init=[])
+    renpy.translation=types.SimpleNamespace(translate_string=lambda text,*args,**kw:"native:"+text)
+    renpy.translate_string=renpy.translation.translate_string
+    config=types.SimpleNamespace(say_menu_text_filter=None,replace_text=None)
+    env={"renpy":renpy,"config":config,"_forja_os":os,"_forja_json":json}
+    previous=dict(os.environ)
+    try:
+        os.environ.update(FORJA_TRANSLATION_DIR=tmp,FORJA_LOG_DIR=tmp)
+        os.environ.pop("FORJA_EXTRACT_ONLY",None)
+        exec(compile(fragment,"translation-block","exec"),env)
+        config.say_menu_text_filter=lambda text:text+"!"
+        for callback in renpy.game.post_init:callback()
+        assert config.say_menu_text_filter("Hello [name]")=="Olá [name]!"
+        assert config.say_menu_text_filter("Other")=="Other!"
+        assert config.replace_text("Custom menu")=="Menu próprio"
+        assert config.replace_text("Start")=="Iniciar"
+        assert renpy.translation.translate_string("Custom menu")=="Menu próprio"
+        assert renpy.translation.translate_string("Custom menu",language="other")=="native:Custom menu"
+        env["_forja_report_translation"](True)
+        status=json.loads((folder/"translation-status.json").read_text())
+        assert status["loaded"]==2 and status["say_hits"]==1 and status["say_misses"]==1
+        ast_module=types.ModuleType("renpy.ast")
+        ast_module.Say=type("Say",(),{})
+        ast_module.Menu=type("Menu",(),{})
+        say=ast_module.Say();say.filename="game/script.rpy";say.what="Hello [name]"
+        menu=ast_module.Menu();menu.filename="game/script.rpy";menu.items=[("Custom menu",None,None)]
+        ignore=ast_module.Say();ignore.filename="game/tl/other/script.rpy";ignore.what="Ignored"
+        translator=types.SimpleNamespace(additional_strings={"game/screens.rpy":[(1,"Inventory")],"common/menu.rpy":[(1,"Ignored")]})
+        renpy.game.script=types.SimpleNamespace(namemap={1:say,2:menu,3:ignore},translator=translator)
+        renpy.ast=ast_module
+        sys.modules["renpy"]=renpy;sys.modules["renpy.ast"]=ast_module
+        assert env["_forja_build_catalog"]()==3
+        rows=json.loads((folder/"catalog.json").read_text())["entries"]
+        assert {row["source"] for row in rows}=={"Hello [name]","Custom menu","Inventory"}
+        assert all(row["id"]==hashlib.sha256(row["source"].encode()).hexdigest() for row in rows)
+        renpy.game.QuitException=type("QuitException",(Exception,),{})
+        try:env["_forja_extract_only"]()
+        except renpy.game.QuitException:pass
+        else:raise AssertionError("Extraction-only must stop before gameplay")
+        assert json.loads((folder/"extract-result.json").read_text())=={"ok":True,"count":3}
+    finally:
+        os.environ.clear();os.environ.update(previous)
+        sys.modules.pop("renpy.ast",None);sys.modules.pop("renpy",None)
+print("VN translation application, late init filter, UI strings, diagnostic and extraction-only checks passed.")

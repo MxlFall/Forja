@@ -34,6 +34,8 @@ public final class RpgModernActivity extends Activity {
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
     private boolean closing;
+    private FrameLayout videoContainer;
+    private WebChromeClient.CustomViewCallback videoCallback;
     static Intent intent(Context c,Game g){
         return new Intent(c,RpgModernActivity.class).putExtra("forja_name",g.name).putExtra("forja_uri",g.uri);
     }
@@ -94,6 +96,8 @@ public final class RpgModernActivity extends Activity {
             });
             web.setWebChromeClient(new WebChromeClient(){
                 @Override public void onPermissionRequest(PermissionRequest request){request.deny();}
+                @Override public void onShowCustomView(View view,CustomViewCallback callback){showGameVideo(view,callback);}
+                @Override public void onHideCustomView(){hideGameVideo();}
                 @Override public boolean onConsoleMessage(ConsoleMessage m){
                     if((getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0&&(m.message().startsWith("FORJA_MODERN_SMOKE")||m.message().startsWith("Forja: ")||m.messageLevel()==ConsoleMessage.MessageLevel.ERROR))
                         android.util.Log.i("ForjaModern",m.message());
@@ -115,6 +119,23 @@ public final class RpgModernActivity extends Activity {
             android.util.Log.e("ForjaModern","Falha ao iniciar MV/MZ",e);
             Toast.makeText(this,"RPG Maker: "+e.getMessage(),Toast.LENGTH_LONG).show();finish();
         }
+    }
+    private void showGameVideo(View view,WebChromeClient.CustomViewCallback callback){
+        if(videoContainer!=null){callback.onCustomViewHidden();return;}
+        ViewGroup content=findViewById(android.R.id.content);
+        if(content==null||view.getParent()!=null){callback.onCustomViewHidden();return;}
+        videoContainer=new FrameLayout(this);videoContainer.setBackgroundColor(Color.BLACK);
+        videoContainer.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        content.addView(videoContainer,new ViewGroup.LayoutParams(-1,-1));videoCallback=callback;
+        configureWindow();
+    }
+    private void hideGameVideo(){
+        if(videoContainer==null)return;
+        FrameLayout layer=videoContainer;WebChromeClient.CustomViewCallback callback=videoCallback;
+        videoContainer=null;videoCallback=null;
+        ViewParent parent=layer.getParent();if(parent instanceof ViewGroup)((ViewGroup)parent).removeView(layer);
+        layer.removeAllViews();if(callback!=null)callback.onCustomViewHidden();
+        configureWindow();
     }
     private void configureWindow(){
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -399,11 +420,12 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
-    @Override public void onBackPressed(){quit();}
+    @Override public void onBackPressed(){if(videoContainer!=null){hideGameVideo();return;}quit();}
     @Override protected void onPause(){releaseKeys();if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
     @Override protected void onDestroy(){
         closing=true;
+        hideGameVideo();
         if(Build.VERSION.SDK_INT>=24)ServiceWorkerController.getInstance().setServiceWorkerClient(null);
         if(web!=null){web.removeJavascriptInterface("ForjaSaves");web.stopLoading();android.view.ViewParent p=web.getParent();if(p instanceof ViewGroup)((ViewGroup)p).removeView(web);web.destroy();web=null;}
         super.onDestroy();

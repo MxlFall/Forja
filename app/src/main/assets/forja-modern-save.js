@@ -187,3 +187,25 @@
         poll:function(){if(!result)return null;var value=result;result=null;return value;}
     };
 })();
+
+/* MV/MZ stock cutscenes are inline game elements, not a separate player. */
+;(function(){
+    "use strict";
+    if(typeof document==="undefined"||typeof MutationObserver==="undefined")return;
+    function inlineVideo(){
+        var video=document.getElementById("GameVideo")||document.getElementById("gameVideo");
+        if(!video||String(video.tagName).toUpperCase()!=="VIDEO")return;
+        if(!video.hasAttribute("playsinline"))video.setAttribute("playsinline","");
+        if(!video.hasAttribute("webkit-playsinline"))video.setAttribute("webkit-playsinline","");
+        if(video.controls)video.controls=false;
+        if(video.hasAttribute("controls"))video.removeAttribute("controls");
+        video.playsInline=true;
+    }
+    // Set the attributes both when the engine creates its video element and
+    // before it begins playback. Leave plugin-specific media elements alone.
+    var observer=new MutationObserver(inlineVideo);
+    observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["controls","playsinline","webkit-playsinline","id"]});
+    document.addEventListener("loadstart",inlineVideo,true);
+    document.addEventListener("play",inlineVideo,true);
+    inlineVideo();
+})();

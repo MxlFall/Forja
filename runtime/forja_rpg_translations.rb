@@ -96,12 +96,13 @@ module ForjaRpgTranslations
       end
       data
     end
-    def install(generation,patch_path,catalog_path,extract)
+    def install(generation,patch_path,catalog_path,extract,extract_only=false)
       @generation=generation
       @ext=EXT.fetch(generation)
       @patch={}
       @catalog_path=catalog_path
       @extract=extract
+      @extract_only=extract_only
       @extracted=false
       @extracting=false
       if patch_path && File.file?(patch_path) && File.size(patch_path)<=64*1024*1024
@@ -144,6 +145,7 @@ module ForjaRpgTranslations
         end
         source
       end
+      completed=false
       begin
         maps=nil
         DB.each do |name|
@@ -178,12 +180,16 @@ module ForjaRpgTranslations
           out.flush
         end
         File.rename(tmp,@catalog_path)
+        completed=true
         puts("FORJA_RGSS_TRANSLATION_CATALOG OK #{texts.size} skipped=#{skipped}")
       rescue StandardError => e
         puts("FORJA_RGSS_TRANSLATION_CATALOG FAIL #{e.class}: #{e.message}")
       ensure
         @extracting=false
       end
+      # Stop the extraction-only session before returning the first database
+      # object to the game. Active saves are isolated by the Android launcher.
+      exit(completed ? 0 : 1) if @extract_only
     end
   end
   module LoadMethods
