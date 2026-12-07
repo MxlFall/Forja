@@ -7,6 +7,10 @@ mkdir -p rpgm-smoke-report
 adb install -r "$APK"
 if [ "$DIRECT" = 1 ]; then adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
 failed=0
+# Count real accessibility nodes, not labels inferred from a screenshot.
+expect_ok(){
+  python3 -c 'import sys, xml.etree.ElementTree as ET; n=sum(x.get("content-desc")=="Forja OK" for x in ET.parse(sys.argv[1]).iter("node")); expected=int(sys.argv[2]); print("Forja OK nodes=%d expected=%d"%(n,expected)); sys.exit(n!=expected)' "$1" "$2"
+}
 # Read the real application namespace observation; never infer success from OpenGL logs.
 observe(){
   adb exec-out run-as "$PKG" cat files/forja-direct-observation.json 2>/dev/null > "rpgm-smoke-report/rgss$rgss-observation.json" || return 1
@@ -59,11 +63,24 @@ for rgss in 1 2 3; do
   capture=0
   if [ "$started" = 1 ]; then
     adb exec-out screencap -p > "rpgm-smoke-report/rgss$rgss.png"
+    # Direct fixtures use the app default (hidden); isolated legacy fixtures
+    # start visible. Assert the actual UI state on both sides of the toggle.
+    initial=1
+    if [ "$DIRECT" = 1 ]; then initial=0; fi
+    opposite=$((1-initial))
     if python3 tools/rpgm_touch.py "Forja Abrir painel" "rpgm-smoke-report/rgss$rgss-menu-before.xml" &&
+       expect_ok "rpgm-smoke-report/rgss$rgss-menu-before.xml" "$initial" &&
        python3 tools/rpgm_touch.py "Ocultar / mostrar controles" "rpgm-smoke-report/rgss$rgss-menu.xml" &&
-       python3 tools/rpgm_touch.py "Forja Abrir painel" "rpgm-smoke-report/rgss$rgss-hidden.xml" &&
+       python3 tools/rpgm_touch.py "Forja Abrir painel" "rpgm-smoke-report/rgss$rgss-toggled.xml" &&
+       expect_ok "rpgm-smoke-report/rgss$rgss-toggled.xml" "$opposite" &&
        python3 tools/rpgm_touch.py "Ocultar / mostrar controles" "rpgm-smoke-report/rgss$rgss-menu2.xml"; then
-      menu=1
+      if [ "$initial" = 1 ]; then
+        menu=1
+      elif python3 tools/rpgm_touch.py "Forja Abrir painel" "rpgm-smoke-report/rgss$rgss-hidden.xml" &&
+           expect_ok "rpgm-smoke-report/rgss$rgss-hidden.xml" 0 &&
+           python3 tools/rpgm_touch.py "Ocultar / mostrar controles" "rpgm-smoke-report/rgss$rgss-show-for-input.xml"; then
+        menu=1
+      fi
     fi
     if python3 tools/rpgm_touch.py "Forja Captura" "rpgm-smoke-report/rgss$rgss-camera.xml"; then
       for attempt in $(seq 1 10); do
