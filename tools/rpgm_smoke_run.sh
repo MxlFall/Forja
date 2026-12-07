@@ -94,7 +94,7 @@ for rgss in 1 2 3; do
     echo "::endgroup::"
   fi
   printf 'RGSS%s graphics=%s touch=%s saves=%s translation=%s menu=%s capture=%s\n' "$rgss" "$started" "$input" "$saved" "$translated" "$menu" "$capture" | tee -a rpgm-smoke-report/results.txt
-  if [ "$started" != 1 ] || [ "$input" != 1 ] || [ "$saved" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then failed=1; fi
+  if [ "$started" != 1 ] || [ "$input" != 1 ] || [ "$saved" != 1 ] || [ "$translated" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then failed=1; fi
 done
 adb shell am force-stop "$PKG"
 exit "$failed"

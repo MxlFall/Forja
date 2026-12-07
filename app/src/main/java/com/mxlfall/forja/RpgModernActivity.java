@@ -36,7 +36,10 @@ public final class RpgModernActivity extends Activity {
     private boolean closing;
     private File diagnosticFile;
     private final StringBuilder diagnostic=new StringBuilder();
-    private FrameLayout videoContainer;
+    private FrameLayout videoContainer,nativeVideoLayer;
+    private VideoView nativeVideo;
+    private String nativeVideoToken;
+    private boolean nativePrepared,nativePaused;
     private WebChromeClient.CustomViewCallback videoCallback;
     static Intent intent(Context c,Game g){
         return new Intent(c,RpgModernActivity.class).putExtra("forja_name",g.name).putExtra("forja_uri",g.uri);
@@ -237,7 +240,62 @@ public final class RpgModernActivity extends Activity {
             return new WebResourceResponse(mime,encoding,status,status==206?"Partial Content":"OK",headers,body);
         }catch(Exception e){return message(403,"Forbidden");}
     }
+    private void stopNativeVideo(){
+        VideoView old=nativeVideo;FrameLayout layer=nativeVideoLayer;
+        nativeVideo=null;nativeVideoLayer=null;nativeVideoToken=null;nativePrepared=false;nativePaused=false;
+        if(old!=null)old.stopPlayback();
+        if(layer!=null&&layer.getParent() instanceof ViewGroup)((ViewGroup)layer.getParent()).removeView(layer);
+    }
+    private void nativeVideoResult(String token,boolean ok,int position,int duration){
+        if(!token.equals(nativeVideoToken))return;
+        recordDiagnostic("Video nativo "+(ok?"concluido":"falhou")+" position="+position+" duration="+duration);
+        if((getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0)
+            android.util.Log.i("ForjaModern","FORJA_NATIVE_VIDEO "+(ok?"COMPLETE":"ERROR")+" "+position+"/"+duration);
+        stopNativeVideo();
+        if(web!=null&&!closing)web.evaluateJavascript("window.ForjaNativeVideoResult&&window.ForjaNativeVideoResult("+
+            org.json.JSONObject.quote(token)+","+ok+","+position+","+duration+")",null);
+    }
+    private void startNativeVideo(File movie,String token,float volume){
+        if(closing||web==null||isFinishing())return;
+        stopNativeVideo();
+        nativeVideoToken=token;
+        try{
+            FrameLayout layer=new FrameLayout(this);layer.setBackgroundColor(Color.BLACK);
+            VideoView player=new VideoView(this);player.setFocusable(false);player.setFocusableInTouchMode(false);
+            nativeVideoLayer=layer;nativeVideo=player;
+            layer.addView(player,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+            overlay.addView(layer,1,new FrameLayout.LayoutParams(-1,-1));
+            player.setOnPreparedListener(mp->{
+                if(player!=nativeVideo)return;
+                nativePrepared=true;mp.setVolume(volume,volume);
+                if(!nativePaused)player.start();
+            });
+            player.setOnCompletionListener(mp->{
+                if(player!=nativeVideo)return;
+                int position=mp.getCurrentPosition(),duration=mp.getDuration();
+                nativeVideoResult(token,duration>0&&position>=duration-1000,position,duration);
+            });
+            player.setOnErrorListener((mp,what,extra)->{
+                if(player==nativeVideo){recordDiagnostic("Video nativo erro "+what+"/"+extra);nativeVideoResult(token,false,0,0);}
+                return true;
+            });
+            player.setVideoURI(Uri.fromFile(movie));
+            recordDiagnostic("Video nativo iniciado: "+movie.getName());
+        }catch(Exception e){nativeVideoResult(token,false,0,0);}
+    }
     public final class ResourceBridge {
+        @JavascriptInterface public boolean nativePlay(String src,String token,double volume){
+            if(token==null||!token.matches("[0-9]{1,16}")||Double.isNaN(volume)||Double.isInfinite(volume))return false;
+            try{
+                URI uri=URI.create(src);File movie=files.resolve(uri);
+                if(!uri.getPath().startsWith("/movies/")||!movie.getName().endsWith(".mp4")||!movie.isFile()||!movie.canRead())return false;
+                float v=(float)Math.max(0,Math.min(1,volume));
+                runOnUiThread(()->startNativeVideo(movie,token,v));return true;
+            }catch(Exception e){return false;}
+        }
+        @JavascriptInterface public void nativeStop(String token){
+            runOnUiThread(()->{if(token!=null&&token.equals(nativeVideoToken))stopNativeVideo();});
+        }
         // Only names of matching game resources; no filesystem read/write or OS API.
         @JavascriptInterface public String list(String group,String folder,String extension){
             try{return new JSONArray(RpgMvCompat.list(files,group,folder,extension)).toString();}
@@ -481,14 +539,15 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
-    @Override public void onBackPressed(){if(videoContainer!=null){hideGameVideo();return;}quit();}
-    @Override protected void onPause(){releaseKeys();if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
+    @Override public void onBackPressed(){if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
+    @Override protected void onPause(){releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
     @Override protected void onDestroy(){
         closing=true;
+        stopNativeVideo();
         hideGameVideo();
         if(Build.VERSION.SDK_INT>=24)ServiceWorkerController.getInstance().setServiceWorkerClient(null);
-        if(web!=null){web.removeJavascriptInterface("ForjaSaves");web.stopLoading();android.view.ViewParent p=web.getParent();if(p instanceof ViewGroup)((ViewGroup)p).removeView(web);web.destroy();web=null;}
+        if(web!=null){web.removeJavascriptInterface("ForjaResources");web.removeJavascriptInterface("ForjaSaves");web.stopLoading();android.view.ViewParent p=web.getParent();if(p instanceof ViewGroup)((ViewGroup)p).removeView(web);web.destroy();web=null;}
         super.onDestroy();
     }
 }

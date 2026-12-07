@@ -72,6 +72,13 @@ jobs:
           ref: 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
           path: upstream-mkxp
           persist-credentials: false
+      - name: Conferir acesso ao repositório de releases antes de compilar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = true
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" >/dev/null
       - name: Testar isolamento e manifesto antes da compilação nativa
         run: |
           python3 -m py_compile tools/rpgm_integrated_lab.py tools/rpgm_private_manifest.py tools/renpy_build.py

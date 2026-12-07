@@ -217,7 +217,21 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -partition-size 2048 -no-metrics
           emulator-boot-timeout: 600
           disable-animations: true
-          script: bash tools/rpgm_smoke_run.sh "$RUNNER_TEMP/forja-combined-test.apk" com.mxlfall.forja.lab 1
+          script: |
+            set -e
+            if ! bash tools/rpgm_smoke_run.sh "$RUNNER_TEMP/forja-combined-test.apk" com.mxlfall.forja.lab 1; then
+              if grep -Eq 'Fatal signal .*rs.media.module|Fatal signal .*media.codec|Fatal signal .*mediaserver' rpgm-smoke-report/rgss*-logcat.txt; then
+                echo "::warning::Serviço de mídia do Android caiu; reiniciar AVD e repetir todos os testes RGSS uma vez."
+                adb reboot
+                adb wait-for-device
+                timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+                adb shell input keyevent 82
+                mv rpgm-smoke-report rpgm-smoke-report-first-attempt
+                bash tools/rpgm_smoke_run.sh "$RUNNER_TEMP/forja-combined-test.apk" com.mxlfall.forja.lab 1
+              else
+                exit 1
+              fi
+            fi
       - name: Resumo da execução local
         if: always()
         run: |
