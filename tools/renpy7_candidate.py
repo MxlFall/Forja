@@ -26,7 +26,7 @@ def run(*args, **kwargs):
 def download(kind):
     name = "renpy-" + VERSION + "-" + kind
     path = WORK / name
-    run("curl", "--fail", "--location", "--retry", "3", "--output", path, BASE + name)
+    run("curl", "--fail", "--location", "--retry", "3", "--retry-all-errors", "--connect-timeout", "30", "--output", path, BASE + name)
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):

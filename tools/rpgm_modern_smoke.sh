@@ -25,6 +25,7 @@ for kind in MV MZ; do
   adb logcat -d -s ForjaModern:I | grep -F "FORJA_MODERN_SMOKE MEDIA_SEQUENCE $kind"
   if [ "$kind" = MV ]; then
     adb logcat -d -s ForjaModern:I | grep -F "FORJA_TRANSLATION_SMOKE OK"
+    adb logcat -d -s ForjaModern:I | grep -F "FORJA_MODERN_SMOKE MEDIA_FALLBACK MV"
   fi
   echo "$kind: local resource, offline block and save after reload passed." | tee -a "$GITHUB_STEP_SUMMARY"
 done

@@ -24,7 +24,7 @@ public final class RpgModernActivity extends Activity {
     private WebView web;
     private RpgWebFiles files;
     private RpgWebSaves saves;
-    private byte[] savePatch;
+    private byte[] savePatch,mediaPatch;
     private org.json.JSONObject translationPatch;
     private LinearLayout left,right,drawer;
     private ScrollView drawerContainer;
@@ -63,6 +63,7 @@ public final class RpgModernActivity extends Activity {
                 if(ForjaTranslations.enabled(translationDir))translationPatch=ForjaTranslations.patch(translationDir);
             }catch(Exception e){android.util.Log.w("ForjaModern","Translation unavailable; using original data",e);}
             try(InputStream in=getAssets().open("forja-modern-save.js")){savePatch=readBounded(in,65536);}
+            try(InputStream in=getAssets().open("forja-modern-media.js")){mediaPatch=readBounded(in,65536); }
             if(Build.VERSION.SDK_INT>=28&&!webDirectoryReady){
                 WebView.setDataDirectorySuffix("forja-modern");webDirectoryReady=true;
             }
@@ -85,6 +86,7 @@ public final class RpgModernActivity extends Activity {
             if(Build.VERSION.SDK_INT>=26)settings.setSafeBrowsingEnabled(false);
             web.setBackgroundColor(Color.BLACK);
             web.addJavascriptInterface(new SaveBridge(),"ForjaSaves");
+            web.addJavascriptInterface(new ResourceBridge(),"ForjaResources");
             web.setWebViewClient(new WebViewClient(){
                 @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return respond(request);}
                 @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !owns(request.getUrl());}
@@ -190,10 +192,21 @@ public final class RpgModernActivity extends Activity {
             if(files.managers(f)){
                 byte[] code;
                 try(InputStream in=new FileInputStream(f)){code=readBounded(in,16*1024*1024);}
-                headers.put("Content-Length",Long.toString((long)code.length+savePatch.length));
+                headers.put("Content-Length",Long.toString((long)code.length+savePatch.length+mediaPatch.length));
                 InputStream body="HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):
-                    new SequenceInputStream(new ByteArrayInputStream(code),new ByteArrayInputStream(savePatch));
+                    new SequenceInputStream(new ByteArrayInputStream(code),new SequenceInputStream(new ByteArrayInputStream(savePatch),new ByteArrayInputStream(mediaPatch)));
                 return new WebResourceResponse(mime,encoding,200,"OK",headers,body);
+            }
+            if(files.engine.equals("MV")&&f.getParentFile().equals(new File(files.root,"js/plugins"))&&
+                (f.getName().equals("SRD_GameUpgrade.js")||f.getName().equals("SRD_PreloaderCore.js"))&&f.length()<=2*1024*1024){
+                String source;
+                try(InputStream in=new FileInputStream(f)){source=new String(readBounded(in,2*1024*1024),StandardCharsets.UTF_8);}
+                String adapted=RpgMvCompat.adapt(f.getName(),source);
+                if(!source.equals(adapted)){
+                    byte[] data=adapted.getBytes(StandardCharsets.UTF_8);
+                    headers.put("Content-Length",Integer.toString(data.length));
+                    return new WebResourceResponse(mime,encoding,200,"OK",headers,new ByteArrayInputStream("HEAD".equals(method)?new byte[0]:data));
+                }
             }
             if(translationPatch!=null&&RpgModernTranslations.isData(files,f)){
                 byte[] data=null;
@@ -223,6 +236,17 @@ public final class RpgModernActivity extends Activity {
             InputStream body="HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):RpgWebFiles.stream(f,first,length);
             return new WebResourceResponse(mime,encoding,status,status==206?"Partial Content":"OK",headers,body);
         }catch(Exception e){return message(403,"Forbidden");}
+    }
+    public final class ResourceBridge {
+        // Only names of matching game resources; no filesystem read/write or OS API.
+        @JavascriptInterface public String list(String group,String folder,String extension){
+            try{return new JSONArray(RpgMvCompat.list(files,group,folder,extension)).toString();}
+            catch(Exception e){throw new IllegalArgumentException("Invalid game resource folder");}
+        }
+        @JavascriptInterface public String alternate(String src){
+            try{return RpgMvCompat.alternate(files,src);}
+            catch(Exception e){return "";}
+        }
     }
     public final class SaveBridge {
         // Java null can become JS undefined through Chromium's Java bridge.

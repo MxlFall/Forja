@@ -6,8 +6,8 @@ android {
         applicationId 'com.mxlfall.forja'
         minSdk 23
         targetSdk 34
-        versionCode 33
-        versionName '0.4.0.5-lab'
+        versionCode 34
+        versionName '0.4.0.6-lab'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
