@@ -60,6 +60,7 @@ with zipfile.ZipFile(repo/"Forja-recursos.zip") as archive:
         mapping={"up.png":"cursores_1/cima.png","down.png":"cursores_1/baixo.png",
                  "left.png":"cursores_1/esquerda.png","right.png":"cursores_1/direita.png",
                  "ok.png":"03_acao/ok.png","back.png":"02_funcoes/voltar.png",
+                 "advance.png":"02_funcoes/avancar.png","menu.png":"02_funcoes/menu.png","hide.png":"02_funcoes/ocultar.png",
                  "capture.png":"02_funcoes/captura_de_tela.png"}
         for name,entry in mapping.items():
             (buttons/name).write_bytes(inner.read(entry))

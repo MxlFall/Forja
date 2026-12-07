@@ -44,7 +44,10 @@ public final class RpgModernActivity extends Activity {
     private FrameLayout videoContainer,nativeVideoLayer;
     private VideoView nativeVideo;
     private String nativeVideoToken;
-    private boolean nativePrepared,nativePaused;
+    private boolean nativePrepared,nativePaused,activityPaused;
+    private AlertDialog videoFailureDialog;
+    private int nativeLastPosition;
+    private long nativeLastProgress;
     private WebChromeClient.CustomViewCallback videoCallback;
     static Intent intent(Context c,Game g){
         return new Intent(c,RpgModernActivity.class).putExtra("forja_name",g.name).putExtra("forja_uri",g.uri);
@@ -290,7 +293,7 @@ public final class RpgModernActivity extends Activity {
     private void startNativeVideo(File movie,String token,float volume){
         if(closing||web==null||isFinishing())return;
         stopNativeVideo();
-        nativeVideoToken=token;
+        nativeVideoToken=token;nativePaused=activityPaused;nativeLastPosition=0;nativeLastProgress=android.os.SystemClock.elapsedRealtime();
         try{
             FrameLayout layer=new FrameLayout(this);layer.setBackgroundColor(Color.BLACK);
             VideoView player=new VideoView(this);player.setFocusable(false);player.setFocusableInTouchMode(false);
@@ -299,7 +302,7 @@ public final class RpgModernActivity extends Activity {
             overlay.addView(layer,1,new FrameLayout.LayoutParams(-1,-1));
             player.setOnPreparedListener(mp->{
                 if(player!=nativeVideo)return;
-                nativePrepared=true;mp.setVolume(volume,volume);
+                nativePrepared=true;nativeLastProgress=android.os.SystemClock.elapsedRealtime();mp.setVolume(volume,volume);
                 if(!nativePaused)player.start();
             });
             player.setOnCompletionListener(mp->{
@@ -313,7 +316,36 @@ public final class RpgModernActivity extends Activity {
             });
             player.setVideoURI(Uri.fromFile(movie));
             recordDiagnostic("Video nativo iniciado: "+movie.getName());
+            overlay.postDelayed(()->checkNativeProgress(token,player),1000);
         }catch(Exception e){nativeVideoResult(token,false,0,0);}
+    }
+    private void checkNativeProgress(String token,VideoView player){
+        if(!token.equals(nativeVideoToken)||player!=nativeVideo||closing)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(nativePaused||activityPaused)nativeLastProgress=now;
+        else{
+            int position=0;
+            try{if(nativePrepared)position=player.getCurrentPosition();}catch(Exception ignored){}
+            if(position>nativeLastPosition+40){nativeLastPosition=position;nativeLastProgress=now;}
+            if(now-nativeLastProgress>=15000){
+                recordDiagnostic("Video nativo sem progresso: "+position);
+                nativeVideoResult(token,false,position,0);return;
+            }
+        }
+        overlay.postDelayed(()->checkNativeProgress(token,player),1000);
+    }
+    private void movieDecision(String id,String choice){
+        if(web!=null&&!closing)web.evaluateJavascript("window.ForjaVideoDecision&&window.ForjaVideoDecision("+org.json.JSONObject.quote(id)+","+org.json.JSONObject.quote(choice)+")",null);
+    }
+    private void showVideoFailure(String id,String name){
+        if(closing||isFinishing()||web==null)return;
+        if(videoFailureDialog!=null)videoFailureDialog.dismiss();
+        videoFailureDialog=new AlertDialog.Builder(this).setTitle("Não foi possível reproduzir o vídeo")
+            .setMessage(name+"\nO vídeo não avançou ou apresentou erro. Você pode tentar novamente ou ignorar esta cena de vídeo. Ignorar não é uma reprodução bem-sucedida.")
+            .setCancelable(false).setPositiveButton("Tentar novamente",(d,w)->movieDecision(id,"retry"))
+            .setNeutralButton("Ignorar vídeo",(d,w)->movieDecision(id,"skip"))
+            .setNegativeButton("Sair",(d,w)->quit()).create();
+        videoFailureDialog.show();
     }
     public final class DesktopBridge {
         private String ok(Object value)throws org.json.JSONException{return new org.json.JSONObject().put("ok",true).put("value",value==null?org.json.JSONObject.NULL:value).toString();}
@@ -374,6 +406,10 @@ public final class RpgModernActivity extends Activity {
                 runOnUiThread(()->startNativeVideo(movie,token,v));return true;
             }catch(Exception e){return false;}
         }
+        @JavascriptInterface public void videoFailure(String id,String name){
+            if(id==null||!id.matches("[0-9]{1,16}")||name==null||name.length()>300)return;
+            runOnUiThread(()->showVideoFailure(id,name));
+        }
         @JavascriptInterface public void nativeStop(String token){
             runOnUiThread(()->{if(token!=null&&token.equals(nativeVideoToken))stopNativeVideo();});
         }
@@ -418,7 +454,11 @@ public final class RpgModernActivity extends Activity {
         addKey(bottom,"▼","cursores_1/baixo.png",40,keySize,keySize);
         left.addView(new Space(this),new LinearLayout.LayoutParams(dp(5),cell));
         addKey(left,"OK","03_acao/ok.png",13,keySize,keySize);
+        addKey(right,"Avançar","02_funcoes/avancar.png",90,54,24);
         addKey(right,"Voltar","02_funcoes/voltar.png",27,54,24);
+        addKey(right,"Menu","02_funcoes/menu.png",88,54,24);
+        View hide=button("Ocultar","02_funcoes/ocultar.png");right.addView(hide,new LinearLayout.LayoutParams(dp(54),dp(24)));hide.setOnClickListener(v->setGameControls(false));
+        setGameControls(false);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT);
         lp.setMargins(dp(9),0,0,dp(9));root.addView(left,lp);
         FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);
@@ -475,10 +515,12 @@ public final class RpgModernActivity extends Activity {
     }
     private void send(int code,boolean down){
         if(web==null)return;
-        String key=code==13?"Enter":code==27?"Escape":code==37?"ArrowLeft":code==38?"ArrowUp":code==39?"ArrowRight":"ArrowDown";
-        web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+key+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
+        String key=code==13?"Enter":code==27?"Escape":code==90?"z":code==88?"x":code==37?"ArrowLeft":code==38?"ArrowUp":code==39?"ArrowRight":"ArrowDown";
+        String physical=code==90?"KeyZ":code==88?"KeyX":key;
+        web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+physical+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
     }
     private void releaseKeys(){for(Integer key:new ArrayList<>(pressed))send(key,false);pressed.clear();}
+    private void setGameControls(boolean visible){releaseKeys();int v=visible?View.VISIBLE:View.GONE;left.setVisibility(v);right.setVisibility(v);}
     private void drawerItem(String label,Runnable action){
         Button button=new Button(this);button.setText(label);button.setTextSize(13);button.setAllCaps(false);button.setTextColor(0xffe8dfcd);button.setBackgroundColor(0xff303030);
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
@@ -490,7 +532,7 @@ public final class RpgModernActivity extends Activity {
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
         drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
         drawerItem("Forja • "+files.engine,()->closeDrawer());
-        drawerItem("Ocultar / mostrar controles",()->{int v=left.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;left.setVisibility(v);right.setVisibility(v);closeDrawer();});
+        drawerItem(left.getVisibility()==View.VISIBLE?"Ocultar controles":"Mostrar controles",()->{setGameControls(left.getVisibility()!=View.VISIBLE);closeDrawer();});
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
         drawerItem("Compatibilidade MV/MZ",()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
@@ -622,9 +664,10 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
     @Override public void onBackPressed(){if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
-    @Override protected void onPause(){releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
+    @Override protected void onPause(){activityPaused=true;releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();activityPaused=false;nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
     @Override protected void onDestroy(){
+        if(videoFailureDialog!=null){videoFailureDialog.dismiss();videoFailureDialog=null;}
         closing=true;
         stopNativeVideo();
         hideGameVideo();

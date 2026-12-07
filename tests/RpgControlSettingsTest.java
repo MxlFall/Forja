@@ -19,7 +19,7 @@ public final class RpgControlSettingsTest {
         rejects("forja-rgss-controls-v1\n100\n75\ntrue\n");
         rejects("forja-rgss-controls-v1\n100\n75\n1\nextra\n");
         rejects("forja-rgss-controls-v1\n../\n75\n1\n");
-        check(RpgControlSettings.DEFAULT.visibleInitially&&RpgControlSettings.DEFAULT.sizePercent==100);
+        check(!RpgControlSettings.DEFAULT.visibleInitially&&RpgControlSettings.DEFAULT.sizePercent==100);
         System.out.println("RGSS controls: all 18 combinations, invalid config, defaults, scaling: PASS");
     }
 }

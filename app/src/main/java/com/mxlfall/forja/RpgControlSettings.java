@@ -2,7 +2,7 @@ package com.mxlfall.forja;
 
 /** Versioned, bounded preferences for the RGSS overlay; never engine or path options. */
 public final class RpgControlSettings {
-    public static final RpgControlSettings DEFAULT=new RpgControlSettings(100,100,true);
+    public static final RpgControlSettings DEFAULT=new RpgControlSettings(100,100,false);
     public final int sizePercent, opacityPercent;
     public final boolean visibleInitially;
     public RpgControlSettings(int sizePercent,int opacityPercent,boolean visibleInitially){
