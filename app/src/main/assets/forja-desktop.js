@@ -8,7 +8,7 @@
     // Stock detection treats any require/process as a complete desktop runtime.
     // Keep the original browser storage/input branches until full NW support exists.
     if(global.Utils&&typeof global.Utils.isNwjs==="function")global.Utils.isNwjs=function(){return false;};
-    var bridge=global.ForjaFiles,root="/game";
+    var bridge=global.ForjaFiles,root="/game",userRoot="/userdata";
     function normalize(p){
         p=String(p).replace(/\\/g,"/");var absolute=p.charAt(0)==="/",parts=[];
         p.split("/").forEach(function(x){
@@ -35,7 +35,7 @@
         // Normalize virtual relative paths, then enforce the game root.
         p=String(p).replace(/\\/g,"/");
         var n=path.resolve(p).replace(/\/$/,"");
-        if(n!==root&&n.indexOf(root+"/")!==0)throw Error("EACCES: virtual game root");
+        if(n!==root&&n.indexOf(root+"/")!==0&&n!==userRoot&&n.indexOf(userRoot+"/")!==0)throw Error("EACCES: virtual game root");
         return n;
     }
     function result(raw){var o=JSON.parse(String(raw));if(!o.ok)throw Error(o.error||"EIO");return o.value;}
@@ -75,11 +75,60 @@
         readFileSync:function(p,options){var a=decorate(bytesFromBase64(result(bridge.read(virtual(p))))),enc=typeof options==="string"?options:options&&options.encoding;return enc?a.toString(enc):a;}
     };
     fs.lstatSync=fs.statSync;
-    ["writeFileSync","appendFileSync","mkdirSync","unlinkSync","rmdirSync","renameSync","copyFileSync"].forEach(function(n){fs[n]=function(){throw Error("EROFS: game files are read-only");};});
+    function writable(p){
+        var n=virtual(p);
+        if(n!==userRoot&&n.indexOf(userRoot+"/")!==0)throw Error("EROFS: game files are read-only");
+        return n;
+    }
+    function write(p,v,o,append){
+        var enc=typeof o==="string"?o:o&&o.encoding;
+        if(o&&typeof o==="object"&&o.flag&&o.flag!=="w"&&o.flag!=="a")throw Error("Unsupported write flag");
+        var bytes=typeof v==="string"?encode(v,enc):Buffer.from(v);
+        if(bytes.length>4194304)throw Error("Plugin data limit");
+        result(bridge.write(writable(p),base64(bytes),append||!!(o&&o.flag==="a")));
+    }
+    fs.writeFileSync=function(p,v,o){write(p,v,o,false);};
+    fs.appendFileSync=function(p,v,o){write(p,v,o,true);};
+    fs.mkdirSync=function(p,o){result(bridge.mkdir(writable(p),!!(o&&o.recursive)));};
+    fs.unlinkSync=function(p){result(bridge.remove(writable(p),false));};
+    fs.rmdirSync=function(p){result(bridge.remove(writable(p),true));};
+    fs.copyFileSync=function(a,b){fs.writeFileSync(b,fs.readFileSync(a));};
+    fs.renameSync=function(){throw Error("Forja: renameSync ainda não implementado");};
     ["readFile","readdir","stat"].forEach(function(n){fs[n]=function(p,opt,cb){if(typeof opt==="function"){cb=opt;opt=undefined;}if(typeof cb!=="function")throw Error("Callback required");Promise.resolve().then(function(){try{var value=fs[n+"Sync"](p,opt);}catch(e){cb(e);return;}cb(null,value);});};});
     fs.promises={readFile:function(p,o){return Promise.resolve().then(function(){return fs.readFileSync(p,o);});},readdir:function(p){return Promise.resolve().then(function(){return fs.readdirSync(p);});},stat:function(p){return Promise.resolve().then(function(){return fs.statSync(p);});}};
     var process={platform:"android",versions:{},env:{},argv:[root+"/index.html"],mainModule:{filename:root+"/index.html"},cwd:function(){return root;},nextTick:function(fn){var args=Array.prototype.slice.call(arguments,1);Promise.resolve().then(function(){fn.apply(null,args);});}};
-    var modules={fs:fs,path:path,process:process,buffer:{Buffer:Buffer},os:{platform:function(){return "android";},homedir:function(){return root;},tmpdir:function(){return root;},EOL:"\n"}};
+    function EventEmitter(){this._events=Object.create(null);}
+    EventEmitter.prototype.on=function(n,f){if(typeof f!=="function")throw TypeError("Listener required");(this._events[n]||(this._events[n]=[])).push(f);return this;};
+    EventEmitter.prototype.addListener=EventEmitter.prototype.on;
+    EventEmitter.prototype.removeListener=function(n,f){var a=this._events[n];if(a){var i=a.lastIndexOf(f);if(i>=0)a.splice(i,1);}return this;};
+    EventEmitter.prototype.off=EventEmitter.prototype.removeListener;
+    EventEmitter.prototype.removeAllListeners=function(n){if(n===undefined)this._events=Object.create(null);else delete this._events[n];return this;};
+    EventEmitter.prototype.listeners=function(n){return (this._events[n]||[]).slice();};
+    EventEmitter.prototype.once=function(n,f){var self=this;function once(){self.removeListener(n,once);return f.apply(self,arguments);}return this.on(n,once);};
+    EventEmitter.prototype.emit=function(n){var args=Array.prototype.slice.call(arguments,1),list=this.listeners(n),self=this;list.forEach(function(f){f.apply(self,args);});return list.length>0;};
+    EventEmitter.EventEmitter=EventEmitter;
+    var win=new EventEmitter();
+    function action(n){if(!bridge.windowAction(n))throw Error("Forja: window action unavailable: "+n);}
+    win.focus=function(){action("focus");};
+    win.close=function(force){if(!force&&win.emit("close"))return;action("close");};
+    Object.defineProperties(win,{
+        title:{get:function(){return global.document?global.document.title:"";},set:function(v){if(global.document)global.document.title=String(v);}},
+        width:{get:function(){return global.innerWidth||0;}},
+        height:{get:function(){return global.innerHeight||0;}},
+        isFullscreen:{get:function(){return !!(global.document&&global.document.fullscreenElement);}}
+    });
+    win.enterFullscreen=function(){var el=global.document&&global.document.documentElement;if(!el||!el.requestFullscreen)throw Error("Fullscreen unavailable");return el.requestFullscreen();};
+    win.leaveFullscreen=function(){if(!global.document||!global.document.exitFullscreen)throw Error("Fullscreen unavailable");return global.document.exitFullscreen();};
+    win.toggleFullscreen=function(){return win.isFullscreen?win.leaveFullscreen():win.enterFullscreen();};
+    win.window=global;
+    ["resizeTo","moveTo","maximize","minimize","restore","setAlwaysOnTop","showDevTools","setMinimumSize","setMaximumSize","setResizable"].forEach(function(n){win[n]=function(){throw Error("Forja: operação de janela PC não suportada: "+n);};});
+    if(typeof global.addEventListener==="function")["resize","focus","blur"].forEach(function(n){global.addEventListener(n,function(){win.emit(n);});});
+    var nw={
+        Window:{get:function(){return win;},open:function(){throw Error("Forja: múltiplas janelas não suportadas");}},
+        App:{dataPath:userRoot,startPath:root,argv:[],quit:function(){action("close");},get manifest(){try{return JSON.parse(fs.readFileSync(root+"/package.json","utf8"));}catch(e){return {};}}},
+        Shell:{openExternal:function(){throw Error("Forja: acesso externo bloqueado");},openItem:function(){throw Error("Forja: acesso externo bloqueado");}}
+    };
+    var modules={fs:fs,path:path,process:process,buffer:{Buffer:Buffer},events:EventEmitter,"nw.gui":nw,nw:nw,os:{platform:function(){return "android";},homedir:function(){return userRoot;},tmpdir:function(){return userRoot;},EOL:"\n"}};
     var cache=Object.create(null);
     function locate(p,depth){
         if(depth>8)throw Error("Module directory nesting exceeds limit");
@@ -128,4 +177,5 @@
     if(typeof global.require==="undefined")global.require=require;
     if(typeof global.process==="undefined")global.process=process;
     if(typeof global.Buffer==="undefined")global.Buffer=Buffer;
+    if(typeof global.nw==="undefined")global.nw=nw;
 })(window);

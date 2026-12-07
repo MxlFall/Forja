@@ -26,6 +26,10 @@ public final class RpgModernActivity extends Activity {
     private RpgWebSaves saves;
     private byte[] savePatch,mediaPatch,desktopPatch;
     private RpgDesktopFiles desktop;
+    private RpgPluginData pluginData;
+    private RpgModernConfig modernConfig;
+    private RpgCoreOverrides coreOverrides;
+    private Game currentGame;
     private org.json.JSONObject translationPatch;
     private LinearLayout left,right,drawer;
     private ScrollView drawerContainer;
@@ -50,7 +54,7 @@ public final class RpgModernActivity extends Activity {
         try{
             String source=getIntent().getStringExtra("forja_uri"),name=getIntent().getStringExtra("forja_name");
             if(source==null||name==null||name.trim().isEmpty())throw new IOException("Selecione um jogo na biblioteca.");
-            Game game=new Game(name,"RPG Maker",source);
+            Game game=new Game(name,"RPG Maker",source);currentGame=game;
             File original=RenPyGames.resolveExternalFolder(this,source).getCanonicalFile();
             String kind=PcGameValidator.rpg(original);
             if(!kind.equals("RPG Maker MV")&&!kind.equals("RPG Maker MZ"))throw new IOException("Selecione um jogo MV ou MZ.");
@@ -62,6 +66,9 @@ public final class RpgModernActivity extends Activity {
             desktop=new RpgDesktopFiles(files);
             diagnosticFile=GameData.safeChild(ForjaFolders.dir(home,"logs"),"rpg-modern.txt");
             recordDiagnostic("Motor: "+files.engine+" / Android "+Build.VERSION.SDK_INT);
+            try{modernConfig=RpgModernConfig.read(home);}catch(IOException e){modernConfig=new RpgModernConfig();recordDiagnostic("Configuração MV/MZ inválida; usando padrão");}
+            if(modernConfig.cores)try{coreOverrides=RpgCoreOverrides.load(RpgModernConfig.coreFolder(home),files.engine);}catch(IOException e){recordDiagnostic("CoreScripts alternativos indisponíveis; usando conjunto original: "+e.getMessage());}
+            if(modernConfig.desktop)pluginData=new RpgPluginData(ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"PluginData"));
             saves=new RpgWebSaves(ForjaFolders.dir(ForjaFolders.dir(home,"Saves"),files.engine));
             try{
                 File translationDir=ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"Traducao");
@@ -69,7 +76,7 @@ public final class RpgModernActivity extends Activity {
             }catch(Exception e){android.util.Log.w("ForjaModern","Translation unavailable; using original data",e);}
             try(InputStream in=getAssets().open("forja-modern-save.js")){savePatch=readBounded(in,65536);}
             try(InputStream in=getAssets().open("forja-modern-media.js")){mediaPatch=readBounded(in,65536); }
-            try(InputStream in=getAssets().open("forja-desktop.js")){desktopPatch=readBounded(in,65536); }
+            if(modernConfig.desktop)try(InputStream in=getAssets().open("forja-desktop.js")){desktopPatch=readBounded(in,65536); }else desktopPatch=new byte[0];
             if(Build.VERSION.SDK_INT>=28&&!webDirectoryReady){
                 WebView.setDataDirectorySuffix("forja-modern");webDirectoryReady=true;
             }
@@ -202,12 +209,14 @@ public final class RpgModernActivity extends Activity {
                 }
                 if(!f.isFile()||!f.canRead())return message(404,"Not Found");
             }
+            if(coreOverrides!=null&&f.getParentFile().equals(new File(files.root,"js"))){File replacement=coreOverrides.file(f.getName());if(replacement!=null)f=replacement;}
             String mime=RpgWebFiles.mime(f);
             String encoding=mime.startsWith("text/")||mime.equals("application/javascript")||mime.equals("application/json")||mime.equals("image/svg+xml")?"UTF-8":null;
             Map<String,String> headers=new HashMap<>();
             headers.put("Cache-Control","no-store");
             headers.put("X-Content-Type-Options","nosniff");
-            if(f.equals(new File(files.root,"js/"+(files.engine.equals("MZ")?"rmmz_core.js":"rpg_core.js")))){
+            File requested=files.resolve(URI.create(request.getUrl().toString()));
+            if(requested.equals(new File(files.root,"js/"+(files.engine.equals("MZ")?"rmmz_core.js":"rpg_core.js")))){
                 byte[] code;
                 try(InputStream in=new FileInputStream(f)){code=readBounded(in,16*1024*1024);}
                 headers.put("Content-Length",Long.toString((long)desktopPatch.length+code.length+1));
@@ -215,7 +224,7 @@ public final class RpgModernActivity extends Activity {
                     new SequenceInputStream(new ByteArrayInputStream(code),new SequenceInputStream(new ByteArrayInputStream(new byte[]{10}),new ByteArrayInputStream(desktopPatch)));
                 return new WebResourceResponse(mime,encoding,200,"OK",headers,body);
             }
-            if(files.managers(f)){
+            if(files.managers(requested)){
                 byte[] code;
                 try(InputStream in=new FileInputStream(f)){code=readBounded(in,16*1024*1024);}
                 headers.put("Content-Length",Long.toString((long)code.length+savePatch.length+mediaPatch.length));
@@ -311,16 +320,18 @@ public final class RpgModernActivity extends Activity {
         private String error(Exception e){
             return "{\"ok\":false,\"error\":\"Game resource unavailable or access denied\"}";
         }
+        private boolean user(String path)throws IOException{if(!modernConfig.desktop)throw new IOException("Desktop disabled");if(RpgPluginData.owns(path)){if(pluginData==null)throw new IOException("Plugin storage disabled");return true;}return false;}
         @JavascriptInterface public String stat(String path){
-            try{long[] s=desktop.stat(path);return ok(s==null?null:new JSONArray().put(s[0]).put(s[1]).put(s[2]));}
+            try{long[] s=user(path)?pluginData.stat(path):desktop.stat(path);return ok(s==null?null:new JSONArray().put(s[0]).put(s[1]).put(s[2]));}
             catch(Exception e){return error(e);}
         }
         @JavascriptInterface public String list(String path){
-            try{return ok(new JSONArray(Arrays.asList(desktop.list(path))));}
+            try{return ok(new JSONArray(Arrays.asList(user(path)?pluginData.list(path):desktop.list(path))));}
             catch(Exception e){return error(e);}
         }
         @JavascriptInterface public String read(String path){
             try{
+                if(user(path))return ok(android.util.Base64.encodeToString(pluginData.read(path),android.util.Base64.NO_WRAP));
                 File f=desktop.resolve(path);byte[] data=null;
                 if(translationPatch!=null&&RpgModernTranslations.isData(files,f))
                     data=RpgModernTranslations.translated(files,f,translationPatch);
@@ -330,7 +341,27 @@ public final class RpgModernActivity extends Activity {
             }catch(Exception e){return error(e);}
         }
         @JavascriptInterface public String media(String src,String kind,boolean encrypted){
-            try{return desktop.media(src,kind,encrypted);}catch(Exception e){return "";}
+            try{return desktop.media(src,kind,encrypted,kind.equals("audio")?modernConfig.audio:modernConfig.video);}catch(Exception e){return "";}
+        }
+        @JavascriptInterface public String write(String path,String value,boolean append){
+            try{
+                if(!user(path)||value==null||value.length()>6*1024*1024)throw new IOException("Read only");
+                pluginData.write(path,android.util.Base64.decode(value,android.util.Base64.DEFAULT),append);return ok(true);
+            }catch(Exception e){return error(e);}
+        }
+        @JavascriptInterface public String mkdir(String path,boolean recursive){
+            try{if(!user(path))throw new IOException("Read only");pluginData.mkdir(path,recursive);return ok(true);}
+            catch(Exception e){return error(e);}
+        }
+        @JavascriptInterface public String remove(String path,boolean directory){
+            try{if(!user(path))throw new IOException("Read only");if(directory)pluginData.rmdir(path);else pluginData.unlink(path);return ok(true);}
+            catch(Exception e){return error(e);}
+        }
+        @JavascriptInterface public boolean windowAction(String action){
+            if(!modernConfig.desktop||closing)return false;
+            if(action.equals("close")){runOnUiThread(()->quit());return true;}
+            if(action.equals("focus")){runOnUiThread(()->{if(web!=null)web.requestFocus();});return true;}
+            return false;
         }
     }
     public final class ResourceBridge {
@@ -462,6 +493,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Ocultar / mostrar controles",()->{int v=left.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;left.setVisibility(v);right.setVisibility(v);closeDrawer();});
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
+        drawerItem("Compatibilidade MV/MZ",()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
         drawerItem("Diagnóstico RPG Maker",()->{closeDrawer();showDiagnostic();});
         drawerItem("Sair do jogo",()->quit());
         drawerItem("Fechar",()->closeDrawer());

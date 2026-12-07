@@ -53,6 +53,8 @@ public final class RpgModernSmokeActivity extends Activity {
             put(content,"index.html","<!doctype html><meta name='viewport' content='width=device-width'><script src='js/"+prefix+"_core.js'></script><script src='js/"+prefix+"_managers.js'></script>"+
                 "<body>FORJA "+kind+"<script>(async function(){try{"+
                 "if(Utils.isNwjs()||typeof require!=='function'||require('./js/compat-module.js')!==42||!require('fs').statSync('/game/img/pictures').isDirectory())throw Error('desktop bootstrap');"+
+                "var f=require('fs'),nw=require('nw.gui'),p=nw.App.dataPath+'/test.txt';if(sessionStorage.getItem('reload')){if(f.readFileSync(p,'utf8')!=='persist')throw Error('plugin persistence');}else f.writeFileSync(p,'persist');if(nw.Window.get().window!==window||f.existsSync('/etc/passwd'))throw Error('NW isolation');"+
+                (mz?"if(window.forjaCoreOverride!==true)throw Error('core override missing');":"")+
                 "var ac=new AudioContext();for(var ext of ['ogg','m4a']){var w=new WebAudio();w.initialize('audio/bgm/only_'+ext+'.'+(ext==='ogg'?'m4a':'ogg'));if(!w.url.endsWith('.'+ext))throw Error('audio format selection '+ext);var response=await fetch(w.url);var decoded=await ac.decodeAudioData(await response.arrayBuffer());if(decoded.duration<0.4)throw Error('audio decode '+ext);}await ac.close();console.log('FORJA_MODERN_SMOKE DESKTOP_AUDIO "+kind+"');"+
                 "var video=document.createElement('video');video.id='"+(mz?"gameVideo":"GameVideo")+"';video.controls=true;document.body.appendChild(video);"+
                 "await new Promise(function(resolve){setTimeout(resolve,100);});if(!video.playsInline||video.controls)throw Error('inline video startup');"+
@@ -82,6 +84,20 @@ public final class RpgModernSmokeActivity extends Activity {
             ForjaTranslations.enable(dir,true);
             if(!original.equals(GameData.read(new File(content,"data/Map001.json"),65536)))throw new IOException("Original changed");
             android.util.Log.i("ForjaModern","FORJA_RPG_TRANSLATION_CATALOG OK "+kind+" "+count);
+            if(mz){
+                File home=GameData.ensure(this,game),cores=RpgModernConfig.coreFolder(home);
+                for(String part:RpgCoreOverrides.PARTS){
+                    String name="rmmz_"+part+".js";File source=new File(content,"js/"+name);
+                    if(!source.isFile())put(content,"js/"+name,"// original fixture "+part);
+                    String body=GameData.read(source,65536);
+                    if(part.equals("core"))body+="\nwindow.forjaCoreOverride=true;";
+                    put(cores,name,body);
+                }
+                RpgModernConfig config=new RpgModernConfig();config.cores=true;config.video="mp4";config.save(home);
+                RpgModernConfig restored=RpgModernConfig.read(home);
+                if(!restored.cores||!restored.video.equals("mp4"))throw new IOException("Compatibility config roundtrip");
+                if(GameData.read(new File(content,"js/rmmz_core.js"),65536).contains("forjaCoreOverride"))throw new IOException("Original core modified");
+            }
             startActivity(RpgModernActivity.intent(this,game));
         }catch(Exception e){android.util.Log.e("ForjaModern","Fixture creation failed",e);}
         finally{finish();}

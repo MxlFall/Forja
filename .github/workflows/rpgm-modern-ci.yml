@@ -24,7 +24,7 @@ jobs:
       - name: Testar reconhecimento, caminhos e saves
         run: |
           mkdir -p "$RUNNER_TEMP/forja-modern-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-modern-tests" app/src/main/java/com/mxlfall/forja/{PcGameValidator,RpgWebFiles,RpgWebSaves,RpgMvCompat,RpgDesktopFiles}.java tests/{PcGameValidatorTest,RpgWebRuntimeTest}.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-modern-tests" app/src/main/java/com/mxlfall/forja/{PcGameValidator,RpgWebFiles,RpgWebSaves,RpgMvCompat,RpgDesktopFiles,RpgPluginData,RpgCoreOverrides}.java tests/{PcGameValidatorTest,RpgWebRuntimeTest}.java
           java -cp "$RUNNER_TEMP/forja-modern-tests" com.mxlfall.forja.PcGameValidatorTest
           java -cp "$RUNNER_TEMP/forja-modern-tests" com.mxlfall.forja.RpgWebRuntimeTest
           node tests/rpgm_modern_save_test.js

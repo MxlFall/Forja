@@ -45,7 +45,8 @@ final class RpgDesktopFiles {
         }
     }
     // Keep the same basename, origin and directory. Never substitute another language.
-    String media(String source,String kind,boolean encrypted)throws Exception{
+    String media(String source,String kind,boolean encrypted)throws Exception{return media(source,kind,encrypted,kind.equals("audio")?"ogg":"webm");}
+    String media(String source,String kind,boolean encrypted,String preference)throws Exception{
         URI uri=URI.create(source);
         File f=files.resolve(uri);String path=uri.getPath();
         String[] suffixes;
@@ -55,6 +56,7 @@ final class RpgDesktopFiles {
         String ext=suffixes[0],other=suffixes[1];
         if(!path.endsWith(ext)&&!path.endsWith(other))return "";
         String stem=path.substring(0,path.lastIndexOf('.'));
+        if(("original".equals(preference)&&path.endsWith(other))||other.equals("."+preference))suffixes=new String[]{other,ext};
         for(String suffix:suffixes){
             String actual=suffix;
             if(encrypted&&kind.equals("audio"))actual=files.engine.equals("MV")?(suffix.equals(".ogg")?".rpgmvo":".rpgmvm"):suffix+"_";
