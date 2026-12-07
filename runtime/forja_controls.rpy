@@ -5,6 +5,9 @@ init 999 python:
         if "forja_runtime_controls" not in config.overlay_screens:
             config.overlay_screens.append("forja_runtime_controls")
         import json as _forja_json
+        # Ren'Py's store shadows dict with RevertableDict. JSON returns native dict.
+        # Derive the native type directly from the same decoder in both Python 2/3.
+        _forja_json_dict_type = type(_forja_json.loads("{}"))
         _forja_cfg = _forja_json.loads(_forja_os.environ.get("FORJA_CONFIG", "{}"))
         _forja_fps = _forja_cfg.get("fps", 0)
         _forja_cache = _forja_cfg.get("cache", 0)
@@ -160,7 +163,7 @@ init 999 python:
                     return
                 path = _forja_os.path.join(folder, "translation-status.json")
                 data = dict(_forja_translation_stats)
-                data.update({"enabled":_forja_translation_enabled, "runtime":"0.4.0.2", "engine":renpy.version_only})
+                data.update({"enabled":_forja_translation_enabled, "runtime":"0.4.0.3", "engine":renpy.version_only})
                 with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
                     raw = _forja_json.dumps(data, ensure_ascii=True)
                     stream.write(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
@@ -210,7 +213,7 @@ init 999 python:
                         raise ValueError("patch_too_large")
                     with _forja_text_io.open(path, "r", encoding="utf-8") as stream:
                         data = _forja_json.load(stream)
-                    if not isinstance(data, dict):
+                    if not isinstance(data, _forja_json_dict_type):
                         raise ValueError("invalid_patch")
                     for source, target in data.items():
                         if isinstance(source, type(u"")) and isinstance(target, type(u"")) and target.strip():
@@ -221,7 +224,11 @@ init 999 python:
             except Exception as error:
                 _forja_translation_map.clear()
                 _forja_translation_stats["loaded"] = 0
-                _forja_translation_stats["error"] = type(error).__name__
+                # Safe diagnostic: distinguish known validation failures without logging game text.
+                if isinstance(error, ValueError) and str(error) in ("patch_too_large", "invalid_patch"):
+                    _forja_translation_stats["error"] = str(error)
+                else:
+                    _forja_translation_stats["error"] = type(error).__name__
             # Install after all game init code, so a later init block cannot
             # silently replace our filters. Preserve the game's original filters.
             if config.say_menu_text_filter is not _forja_translate_say:
@@ -343,7 +350,7 @@ init 999 python:
                 if _forja_os.path.getsize(path) <= 16384:
                     with _forja_text_io.open(path, "r", encoding="utf-8") as stream:
                         result = _forja_json.load(stream)
-                    return result if isinstance(result, dict) else {}
+                    return result if isinstance(result, _forja_json_dict_type) else {}
             except Exception:
                 pass
             return {}

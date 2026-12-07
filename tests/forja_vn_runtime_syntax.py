@@ -33,7 +33,12 @@ with tempfile.TemporaryDirectory() as tmp:
     renpy.translation=types.SimpleNamespace(translate_string=lambda text,*args,**kw:"native:"+text)
     renpy.translate_string=renpy.translation.translate_string
     config=types.SimpleNamespace(say_menu_text_filter=None,replace_text=None)
-    env={"renpy":renpy,"config":config,"_forja_os":os,"_forja_json":json}
+    class RevertableDict(dict): pass
+    # Emulate the actual RenPy store, which shadows the Python built-in dict.
+    assert not isinstance(json.loads("{}"),RevertableDict)
+    env={"renpy":renpy,"config":config,"_forja_os":os,"_forja_json":json,"dict":RevertableDict}
+    native_type_line=next(line.strip() for line in source.splitlines() if line.strip().startswith("_forja_json_dict_type ="))
+    exec(native_type_line,env)
     previous=dict(os.environ)
     try:
         os.environ.update(FORJA_TRANSLATION_DIR=tmp,FORJA_LOG_DIR=tmp)
@@ -49,7 +54,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert renpy.translation.translate_string("Custom menu",language="other")=="native:Custom menu"
         env["_forja_report_translation"](True)
         status=json.loads((folder/"translation-status.json").read_text())
-        assert status["loaded"]==2 and status["say_hits"]==1 and status["say_misses"]==1
+        assert status["loaded"]==2 and status["say_hits"]==1 and status["say_misses"]==1 and status["error"]==""
+        # Same native-dict regression affects persisted slot labels.
+        slots=source.split("        def _forja_slot_labels():",1)[1].split("        def _forja_slot_thumb",1)[0]
+        os.environ["FORJA_SAVE_DIR"]=tmp
+        exec(compile(textwrap.dedent("        def _forja_slot_labels():"+slots),"slot-labels","exec"),env)
+        (folder/"forja-slot-labels.json").write_text(json.dumps({"forja-1":"Antes"}),encoding="utf-8")
+        assert env["_forja_slot_labels"]()=={"forja-1":"Antes"}
+        env["_forja_set_slot_label"]("forja-2","Depois")
+        assert env["_forja_slot_labels"]()=={"forja-1":"Antes","forja-2":"Depois"}
         ast_module=types.ModuleType("renpy.ast")
         ast_module.Say=type("Say",(),{})
         ast_module.Menu=type("Menu",(),{})
@@ -69,6 +82,11 @@ with tempfile.TemporaryDirectory() as tmp:
         except renpy.game.QuitException:pass
         else:raise AssertionError("Extraction-only must stop before gameplay")
         assert json.loads((folder/"extract-result.json").read_text())=={"ok":True,"count":3}
+        # Invalid top-level JSON still fails closed and reports a precise reason.
+        (folder/"patch.json").write_text("[]",encoding="utf-8")
+        env["_forja_install_translation"]()
+        status=json.loads((folder/"translation-status.json").read_text())
+        assert status["loaded"]==0 and status["error"]=="invalid_patch"
     finally:
         os.environ.clear();os.environ.update(previous)
         sys.modules.pop("renpy.ast",None);sys.modules.pop("renpy",None)
