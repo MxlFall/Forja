@@ -199,12 +199,14 @@
         if(!video.hasAttribute("webkit-playsinline"))video.setAttribute("webkit-playsinline","");
         if(video.controls)video.controls=false;
         if(video.hasAttribute("controls"))video.removeAttribute("controls");
-        video.playsInline=true;
+        // The reflected playsinline attribute above already sets playsInline.
     }
     // Set the attributes both when the engine creates its video element and
     // before it begins playback. Leave plugin-specific media elements alone.
     var observer=new MutationObserver(inlineVideo);
-    observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["controls","playsinline","webkit-playsinline","id"]});
+    // Do not observe attributes written by this callback.
+    if(document.documentElement)observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["id"]});
+    document.addEventListener("DOMContentLoaded",inlineVideo,{once:true});
     document.addEventListener("loadstart",inlineVideo,true);
     document.addEventListener("play",inlineVideo,true);
     inlineVideo();

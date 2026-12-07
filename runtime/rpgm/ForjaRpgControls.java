@@ -120,20 +120,22 @@ final class ForjaRpgControls {
     ForjaRpgControls(MainActivity a,RelativeLayout parent){
         activity=a;loadControlSettings();overlay=new RelativeLayout(a);
         parent.addView(overlay,new RelativeLayout.LayoutParams(-1,-1));
-        keys=col();actions=col();drawer=col();
+        keys=row();actions=col();drawer=col();
         RelativeLayout.LayoutParams kp=position(-2,-2,RelativeLayout.ALIGN_PARENT_BOTTOM,RelativeLayout.ALIGN_PARENT_LEFT);
-        kp.setMargins(dp(4),0,0,dp(4));overlay.addView(keys,kp);
-        LinearLayout top=row(),middle=row(),bottom=row();
-        keys.addView(top);keys.addView(middle);keys.addView(bottom);
-        addControl(top,key("Cima","up.png",KeyEvent.KEYCODE_DPAD_UP),42,42);
-        addControl(middle,key("Esquerda","left.png",KeyEvent.KEYCODE_DPAD_LEFT),42,42);
-        addControl(middle,new Space(a),42,42);
-        addControl(middle,key("Direita","right.png",KeyEvent.KEYCODE_DPAD_RIGHT),42,42);
-        addControl(bottom,key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),42,42);
+        kp.setMargins(dp(9),0,0,dp(9));overlay.addView(keys,kp);
+        LinearLayout dpad=col(),top=row(),middle=row(),bottom=row();keys.addView(dpad);
+        final int keySize=29, cell=dp(Math.round(keySize*controlSize/100f));
+        for(LinearLayout strip:new LinearLayout[]{top,middle,bottom})dpad.addView(strip,new LinearLayout.LayoutParams(3*cell,cell));
+        addControl(top,key("Cima","up.png",KeyEvent.KEYCODE_DPAD_UP),keySize,keySize);
+        addControl(middle,key("Esquerda","left.png",KeyEvent.KEYCODE_DPAD_LEFT),keySize,keySize);
+        middle.addView(new Space(a),new LinearLayout.LayoutParams(cell,cell));
+        addControl(middle,key("Direita","right.png",KeyEvent.KEYCODE_DPAD_RIGHT),keySize,keySize);
+        addControl(bottom,key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),keySize,keySize);
+        keys.addView(new Space(a),new LinearLayout.LayoutParams(dp(5),cell));
+        addControl(keys,key("OK","ok.png",KeyEvent.KEYCODE_ENTER),keySize,keySize);
         RelativeLayout.LayoutParams ap=position(-2,-2,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_BOTTOM);
-        ap.setMargins(0,0,dp(4),dp(4));overlay.addView(actions,ap);
-        addControl(bottom,key("OK","ok.png",KeyEvent.KEYCODE_ENTER),50,50);
-        addControl(actions,key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),66,29);
+        ap.setMargins(0,0,dp(9),dp(9));overlay.addView(actions,ap);
+        addControl(actions,key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),54,24);
         LinearLayout toolbar=row();
         ImageButton camera=icon("Captura","capture.png"),menu=icon("Menu","forja-oval.png");
         add(toolbar,camera,66,29);add(toolbar,menu,66,29);
@@ -150,6 +152,12 @@ final class ForjaRpgControls {
         if(!controlVisible){keys.setVisibility(View.GONE);actions.setVisibility(View.GONE);}
         // Menu/capture always remain accessible, even at zero gameplay controls.
         toolbar.bringToFront();
+        overlay.setOnApplyWindowInsetsListener((v,insets)->{
+            kp.setMargins(dp(9)+insets.getSystemWindowInsetLeft(),0,0,dp(9)+insets.getSystemWindowInsetBottom());keys.setLayoutParams(kp);
+            ap.setMargins(0,0,dp(9)+insets.getSystemWindowInsetRight(),dp(9)+insets.getSystemWindowInsetBottom());actions.setLayoutParams(ap);
+            tp.topMargin=dp(4)+insets.getSystemWindowInsetTop();toolbar.setLayoutParams(tp);
+            return insets;
+        });
     }
     private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}}
     private void closeDrawer(){closePanel();drawerScroll.setVisibility(View.GONE);}

@@ -218,20 +218,24 @@ public final class RpgModernActivity extends Activity {
         FrameLayout root=new FrameLayout(this);overlay=root;
         root.setBackgroundColor(Color.BLACK);
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));
-        left=column();right=column();
-        LinearLayout top=row(),middle=row(),bottom=row();
-        left.addView(top);left.addView(middle);left.addView(bottom);
-        addKey(top,"▲","cursores_1/cima.png",38,46,46);
-        addKey(middle,"◀","cursores_1/esquerda.png",37,46,46);
-        middle.addView(new Space(this),new LinearLayout.LayoutParams(dp(46),dp(46)));
-        addKey(middle,"▶","cursores_1/direita.png",39,46,46);
-        addKey(bottom,"▼","cursores_1/baixo.png",40,46,46);
-        addKey(bottom,"OK","03_acao/ok.png",13,54,54);
-        addKey(right,"Voltar","02_funcoes/voltar.png",27,68,32);
+        left=row();right=column();
+        LinearLayout dpad=column(),top=row(),middle=row(),bottom=row();
+        left.addView(dpad);
+        final int keySize=29, cell=dp(keySize);
+        for(LinearLayout strip:new LinearLayout[]{top,middle,bottom})
+            dpad.addView(strip,new LinearLayout.LayoutParams(3*cell,cell));
+        addKey(top,"▲","cursores_1/cima.png",38,keySize,keySize);
+        addKey(middle,"◀","cursores_1/esquerda.png",37,keySize,keySize);
+        middle.addView(new Space(this),new LinearLayout.LayoutParams(cell,cell));
+        addKey(middle,"▶","cursores_1/direita.png",39,keySize,keySize);
+        addKey(bottom,"▼","cursores_1/baixo.png",40,keySize,keySize);
+        left.addView(new Space(this),new LinearLayout.LayoutParams(dp(5),cell));
+        addKey(left,"OK","03_acao/ok.png",13,keySize,keySize);
+        addKey(right,"Voltar","02_funcoes/voltar.png",27,54,24);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT);
-        lp.setMargins(dp(4),0,0,dp(4));root.addView(left,lp);
+        lp.setMargins(dp(9),0,0,dp(9));root.addView(left,lp);
         FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);
-        rp.setMargins(0,0,dp(4),dp(4));root.addView(right,rp);
+        rp.setMargins(0,0,dp(9),dp(9));root.addView(right,rp);
         View menu=button("Forja","11_forja/forja.png");
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(72),dp(32),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         mp.topMargin=dp(4);root.addView(menu,mp);
@@ -242,6 +246,14 @@ public final class RpgModernActivity extends Activity {
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
         FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);menu.bringToFront();
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            lp.setMargins(dp(9)+insets.getSystemWindowInsetLeft(),0,0,dp(9)+insets.getSystemWindowInsetBottom());left.setLayoutParams(lp);
+            rp.setMargins(0,0,dp(9)+insets.getSystemWindowInsetRight(),dp(9)+insets.getSystemWindowInsetBottom());right.setLayoutParams(rp);
+            mp.topMargin=dp(4)+insets.getSystemWindowInsetTop();menu.setLayoutParams(mp);
+            cp.topMargin=dp(5)+insets.getSystemWindowInsetTop();camera.setLayoutParams(cp);
+            dpLayout.setMargins(0,insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());scroll.setLayoutParams(dpLayout);
+            return insets;
+        });
         setContentView(root);
     }
     private View button(String text,String entry){

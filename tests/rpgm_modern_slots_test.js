@@ -32,13 +32,19 @@ async function run(mz){
 
 {
     const src=patch.slice(patch.indexOf("/* MV/MZ stock cutscenes"));
-    let attrs={controls:""},calls={};
-    const video={tagName:"VIDEO",controls:true,playsInline:false,hasAttribute:k=>k in attrs,setAttribute:(k,v)=>{attrs[k]=v;},removeAttribute:k=>{delete attrs[k];}};
+    const attrs={controls:""},calls={};let observeOptions,observer,pending=false,writes=0;
+    function mutation(k){writes++;if(observer&&observeOptions.attributes&&observeOptions.attributeFilter.includes(k))pending=true;}
+    const video={tagName:"VIDEO",hasAttribute:k=>k in attrs,setAttribute:(k,v)=>{attrs[k]=v;mutation(k);},removeAttribute:k=>{delete attrs[k];mutation(k);}};
+    Object.defineProperty(video,"playsInline",{get:()=>("playsinline" in attrs),set:v=>{if(v)video.setAttribute("playsinline","");else video.removeAttribute("playsinline");}});
+    Object.defineProperty(video,"controls",{get:()=>("controls" in attrs),set:v=>{if(v)video.setAttribute("controls","");else video.removeAttribute("controls");}});
     const document={documentElement:{},getElementById:id=>id==="GameVideo"?video:null,addEventListener:(e,f)=>{calls[e]=f;}};
-    class Observer{constructor(fn){this.fn=fn;}observe(){this.fn();}}
+    class Observer{constructor(fn){observer=fn;}observe(target,options){observeOptions=options;}}
     vm.runInNewContext(src,{document,MutationObserver:Observer});
+    function drain(){let turns=0;while(pending){if(++turns>10)throw Error("Infinite reflected attribute observer loop");pending=false;observer();}}
+    drain();
     if(video.controls||!video.playsInline||!("playsinline" in attrs)||("controls" in attrs))throw Error("Inline video attributes not applied");
-    video.controls=true;attrs.controls="";calls.play();
+    let before=writes;observer();drain();if(writes!==before)throw Error("Video normalization is not idempotent");
+    video.controls=true;calls.play();drain();
     if(video.controls||("controls" in attrs))throw Error("Video controls returned");
-    console.log("FORJA_INLINE_VIDEO markup OK");
+    console.log("FORJA_INLINE_VIDEO reflected attributes and event loop OK");
 }
