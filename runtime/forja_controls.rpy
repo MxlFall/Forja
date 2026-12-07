@@ -163,7 +163,7 @@ init 999 python:
                     return
                 path = _forja_os.path.join(folder, "translation-status.json")
                 data = dict(_forja_translation_stats)
-                data.update({"enabled":_forja_translation_enabled, "runtime":"0.4.0.6", "engine":renpy.version_only})
+                data.update({"enabled":_forja_translation_enabled, "runtime":"0.4.0.7", "engine":renpy.version_only})
                 with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
                     raw = _forja_json.dumps(data, ensure_ascii=True)
                     stream.write(raw.decode("utf-8") if isinstance(raw, bytes) else raw)

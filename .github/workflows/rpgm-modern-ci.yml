@@ -24,12 +24,13 @@ jobs:
       - name: Testar reconhecimento, caminhos e saves
         run: |
           mkdir -p "$RUNNER_TEMP/forja-modern-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-modern-tests" app/src/main/java/com/mxlfall/forja/{PcGameValidator,RpgWebFiles,RpgWebSaves,RpgMvCompat}.java tests/{PcGameValidatorTest,RpgWebRuntimeTest}.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/forja-modern-tests" app/src/main/java/com/mxlfall/forja/{PcGameValidator,RpgWebFiles,RpgWebSaves,RpgMvCompat,RpgDesktopFiles}.java tests/{PcGameValidatorTest,RpgWebRuntimeTest}.java
           java -cp "$RUNNER_TEMP/forja-modern-tests" com.mxlfall.forja.PcGameValidatorTest
           java -cp "$RUNNER_TEMP/forja-modern-tests" com.mxlfall.forja.RpgWebRuntimeTest
           node tests/rpgm_modern_save_test.js
           node tests/rpgm_modern_slots_test.js
           node tests/rpgm_modern_media_test.js
+          node tests/rpgm_desktop_test.js
           ruby tests/rpgm_translations_test.rb
           ruby tests/rpgm_saves_test.rb
           python3 -m py_compile tools/rpgm_integrated_lab.py
@@ -56,6 +57,8 @@ jobs:
         run: |
           command -v ffmpeg >/dev/null || (sudo apt-get update -y && sudo apt-get install -y ffmpeg)
           mkdir -p app/src/debug/assets/forja-media-test
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=0.5" -c:a libvorbis -y app/src/debug/assets/forja-media-test/only.ogg
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=550:sample_rate=44100:duration=0.5" -c:a aac -y app/src/debug/assets/forja-media-test/only.m4a
           for color in red green blue; do
             ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=$color:s=64x64:r=10:d=0.5" -c:v libvpx -b:v 30k -an -y "app/src/debug/assets/forja-media-test/$color.webm"
           done

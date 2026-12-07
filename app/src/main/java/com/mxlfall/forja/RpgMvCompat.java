@@ -4,7 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.List;
 
 /** Narrow MV compatibility adapters; never expose Node, OS APIs or write game files. */
@@ -49,18 +50,23 @@ final class RpgMvCompat {
             if(part.isEmpty()||part.equals(".")||part.equals("..")||part.indexOf('\\')>=0||part.indexOf('\0')>=0)
                 throw new IOException("Invalid resource path");
         File dir=files.resolve(new URI("https",files.host,"/"+group+"/"+folder,null));
-        List<String> names=new ArrayList<>();
-        if(!dir.exists())return names;
+        Set<String> names=new TreeSet<>();
+        if(!dir.exists())return new ArrayList<>(names);
         if(!dir.isDirectory())throw new IOException("Not a resource folder");
         File[] entries=dir.listFiles();
         if(entries==null)throw new IOException("Cannot list resources");
         for(File f:entries){
             String n=f.getName();
-            if(n.length()<=ext.length()||!n.endsWith(ext)||!f.isFile()||!f.canRead()||!f.getCanonicalFile().equals(f.getAbsoluteFile()))continue;
-            names.add(n.substring(0,n.length()-ext.length()));
+            String actual=ext;
+            if(group.equals("audio")){
+                String alt=ext.equals(".ogg")?".m4a":ext.equals(".m4a")?".ogg":ext.equals(".rpgmvo")?".rpgmvm":".rpgmvo";
+                if(n.endsWith(alt))actual=alt;
+            }
+            if(n.length()<=actual.length()||!n.endsWith(actual)||!f.isFile()||!f.canRead()||!f.getCanonicalFile().equals(f.getAbsoluteFile()))continue;
+            names.add(n.substring(0,n.length()-actual.length()));
             if(names.size()>20000)throw new IOException("Too many resources");
         }
-        Collections.sort(names);return names;
+        return new ArrayList<>(names);
     }
 
     static String alternate(RpgWebFiles files,String src)throws Exception{

@@ -6,8 +6,8 @@ import ast, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, t
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "8.5.0"
 PRIVATE_CANDIDATE = os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
-APP_VERSION = "0.4.0.6" if PRIVATE_CANDIDATE else "0.4.0.6-lab"
-APP_VERSION_CODE = 34
+APP_VERSION = "0.4.0.7" if PRIVATE_CANDIDATE else "0.4.0.7-lab"
+APP_VERSION_CODE = 35
 if PRIVATE_CANDIDATE and not os.environ.get("FORJA_RGSS_LAB_DIR"):
     raise RuntimeError("Private candidate requires integrated RGSS payload")
 def run(*args, **kwargs):
@@ -107,6 +107,7 @@ def inject(project):
         a("theme"):"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"})
     shutil.copy2(source/"assets/forja-modern-save.js",app/"assets/forja-modern-save.js")
     shutil.copy2(source/"assets/forja-modern-media.js",app/"assets/forja-modern-media.js")
+    shutil.copy2(source/"assets/forja-desktop.js",app/"assets/forja-desktop.js")
     launcher=ET.SubElement(application,"activity",{a("name"):"com.mxlfall.forja.MainActivity",a("exported"):"true"})
     intent=ET.SubElement(launcher,"intent-filter")
     ET.SubElement(intent,"action",{a("name"):"android.intent.action.MAIN"})
@@ -562,6 +563,7 @@ exec "$HERE/gradlew-original" "$@"
         if z.read("assets/forja-controls.rpy")!=(ROOT/"runtime/forja_controls.rpy").read_bytes(): raise RuntimeError("Bundled controls differ from source")
         if z.read("assets/forja-modern-save.js")!=(ROOT/"app/src/main/assets/forja-modern-save.js").read_bytes(): raise RuntimeError("Bundled MV/MZ bridge differs from source")
         if z.read("assets/forja-modern-media.js")!=(ROOT/"app/src/main/assets/forja-modern-media.js").read_bytes(): raise RuntimeError("Bundled MV media adapter differs from source")
+        if z.read("assets/forja-desktop.js")!=(ROOT/"app/src/main/assets/forja-desktop.js").read_bytes(): raise RuntimeError("Bundled desktop bridge differs from source")
         if (ROOT/"forja-oval.png").is_file() and z.read("assets/forja-oval.png")!=(ROOT/"forja-oval.png").read_bytes(): raise RuntimeError("Bundled oval icon differs from original")
         if "assets/forja-common.zip" not in names: raise RuntimeError("Forja common archive missing")
         import io

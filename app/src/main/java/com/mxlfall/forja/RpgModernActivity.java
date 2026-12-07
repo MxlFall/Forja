@@ -24,7 +24,8 @@ public final class RpgModernActivity extends Activity {
     private WebView web;
     private RpgWebFiles files;
     private RpgWebSaves saves;
-    private byte[] savePatch,mediaPatch;
+    private byte[] savePatch,mediaPatch,desktopPatch;
+    private RpgDesktopFiles desktop;
     private org.json.JSONObject translationPatch;
     private LinearLayout left,right,drawer;
     private ScrollView drawerContainer;
@@ -58,6 +59,7 @@ public final class RpgModernActivity extends Activity {
             if(op.equals(hp)||op.startsWith(hp+File.separator)||hp.startsWith(op+File.separator))
                 throw new IOException("Pasta do jogo e dados devem permanecer separadas.");
             files=new RpgWebFiles(original,RenPyGames.digest(home.getName()));
+            desktop=new RpgDesktopFiles(files);
             diagnosticFile=GameData.safeChild(ForjaFolders.dir(home,"logs"),"rpg-modern.txt");
             recordDiagnostic("Motor: "+files.engine+" / Android "+Build.VERSION.SDK_INT);
             saves=new RpgWebSaves(ForjaFolders.dir(ForjaFolders.dir(home,"Saves"),files.engine));
@@ -67,6 +69,7 @@ public final class RpgModernActivity extends Activity {
             }catch(Exception e){android.util.Log.w("ForjaModern","Translation unavailable; using original data",e);}
             try(InputStream in=getAssets().open("forja-modern-save.js")){savePatch=readBounded(in,65536);}
             try(InputStream in=getAssets().open("forja-modern-media.js")){mediaPatch=readBounded(in,65536); }
+            try(InputStream in=getAssets().open("forja-desktop.js")){desktopPatch=readBounded(in,65536); }
             if(Build.VERSION.SDK_INT>=28&&!webDirectoryReady){
                 WebView.setDataDirectorySuffix("forja-modern");webDirectoryReady=true;
             }
@@ -90,6 +93,7 @@ public final class RpgModernActivity extends Activity {
             web.setBackgroundColor(Color.BLACK);
             web.addJavascriptInterface(new SaveBridge(),"ForjaSaves");
             web.addJavascriptInterface(new ResourceBridge(),"ForjaResources");
+            web.addJavascriptInterface(new DesktopBridge(),"ForjaFiles");
             web.setWebViewClient(new WebViewClient(){
                 @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return respond(request);}
                 @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !owns(request.getUrl());}
@@ -186,12 +190,31 @@ public final class RpgModernActivity extends Activity {
         if(!"GET".equals(method)&&!"HEAD".equals(method))return message(405,"Method Not Allowed");
         try{
             File f=files.resolve(URI.create(request.getUrl().toString()));
-            if(!f.isFile()||!f.canRead())return message(404,"Not Found");
+            if(!f.isFile()||!f.canRead()){
+                URI u=URI.create(request.getUrl().toString());String p=u.getPath(),ext="";
+                if(p.startsWith("/audio/")){
+                    if(p.endsWith(".m4a"))ext=".ogg";else if(p.endsWith(".ogg"))ext=".m4a";
+                    else if(p.endsWith(".rpgmvm"))ext=".rpgmvo";else if(p.endsWith(".rpgmvo"))ext=".rpgmvm";
+                }
+                if(!ext.isEmpty()){
+                    File other=files.resolve(new URI("https",files.host,p.substring(0,p.lastIndexOf('.'))+ext,null));
+                    if(other.isFile()&&other.canRead())f=other;
+                }
+                if(!f.isFile()||!f.canRead())return message(404,"Not Found");
+            }
             String mime=RpgWebFiles.mime(f);
             String encoding=mime.startsWith("text/")||mime.equals("application/javascript")||mime.equals("application/json")||mime.equals("image/svg+xml")?"UTF-8":null;
             Map<String,String> headers=new HashMap<>();
             headers.put("Cache-Control","no-store");
             headers.put("X-Content-Type-Options","nosniff");
+            if(f.equals(new File(files.root,"js/"+(files.engine.equals("MZ")?"rmmz_core.js":"rpg_core.js")))){
+                byte[] code;
+                try(InputStream in=new FileInputStream(f)){code=readBounded(in,16*1024*1024);}
+                headers.put("Content-Length",Long.toString((long)desktopPatch.length+code.length+1));
+                InputStream body="HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):
+                    new SequenceInputStream(new ByteArrayInputStream(code),new SequenceInputStream(new ByteArrayInputStream(new byte[]{10}),new ByteArrayInputStream(desktopPatch)));
+                return new WebResourceResponse(mime,encoding,200,"OK",headers,body);
+            }
             if(files.managers(f)){
                 byte[] code;
                 try(InputStream in=new FileInputStream(f)){code=readBounded(in,16*1024*1024);}
@@ -282,6 +305,33 @@ public final class RpgModernActivity extends Activity {
             player.setVideoURI(Uri.fromFile(movie));
             recordDiagnostic("Video nativo iniciado: "+movie.getName());
         }catch(Exception e){nativeVideoResult(token,false,0,0);}
+    }
+    public final class DesktopBridge {
+        private String ok(Object value)throws org.json.JSONException{return new org.json.JSONObject().put("ok",true).put("value",value==null?org.json.JSONObject.NULL:value).toString();}
+        private String error(Exception e){
+            return "{\"ok\":false,\"error\":\"Game resource unavailable or access denied\"}";
+        }
+        @JavascriptInterface public String stat(String path){
+            try{long[] s=desktop.stat(path);return ok(s==null?null:new JSONArray().put(s[0]).put(s[1]).put(s[2]));}
+            catch(Exception e){return error(e);}
+        }
+        @JavascriptInterface public String list(String path){
+            try{return ok(new JSONArray(Arrays.asList(desktop.list(path))));}
+            catch(Exception e){return error(e);}
+        }
+        @JavascriptInterface public String read(String path){
+            try{
+                File f=desktop.resolve(path);byte[] data=null;
+                if(translationPatch!=null&&RpgModernTranslations.isData(files,f))
+                    data=RpgModernTranslations.translated(files,f,translationPatch);
+                if(data==null)data=desktop.read(path);
+                if(data.length>RpgDesktopFiles.MAX_READ)throw new IOException("File too large");
+                return ok(android.util.Base64.encodeToString(data,android.util.Base64.NO_WRAP));
+            }catch(Exception e){return error(e);}
+        }
+        @JavascriptInterface public String media(String src,String kind,boolean encrypted){
+            try{return desktop.media(src,kind,encrypted);}catch(Exception e){return "";}
+        }
     }
     public final class ResourceBridge {
         @JavascriptInterface public boolean nativePlay(String src,String token,double volume){
@@ -547,7 +597,7 @@ public final class RpgModernActivity extends Activity {
         stopNativeVideo();
         hideGameVideo();
         if(Build.VERSION.SDK_INT>=24)ServiceWorkerController.getInstance().setServiceWorkerClient(null);
-        if(web!=null){web.removeJavascriptInterface("ForjaResources");web.removeJavascriptInterface("ForjaSaves");web.stopLoading();android.view.ViewParent p=web.getParent();if(p instanceof ViewGroup)((ViewGroup)p).removeView(web);web.destroy();web=null;}
+        if(web!=null){web.removeJavascriptInterface("ForjaFiles");web.removeJavascriptInterface("ForjaResources");web.removeJavascriptInterface("ForjaSaves");web.stopLoading();android.view.ViewParent p=web.getParent();if(p instanceof ViewGroup)((ViewGroup)p).removeView(web);web.destroy();web=null;}
         super.onDestroy();
     }
 }

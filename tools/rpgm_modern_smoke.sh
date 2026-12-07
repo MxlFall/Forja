@@ -21,6 +21,7 @@ for kind in MV MZ; do
     echo "::error::MV/MZ synthetic runtime test failed: $kind"
     exit 1
   fi
+  adb logcat -d -s ForjaModern:I | grep -F "FORJA_MODERN_SMOKE DESKTOP_AUDIO $kind"
   adb logcat -d -s ForjaModern:I | grep -F "FORJA_MODERN_SMOKE VIDEO_READY $kind"
   adb logcat -d -s ForjaModern:I | grep -F "FORJA_MODERN_SMOKE MEDIA_SEQUENCE $kind"
   if [ "$kind" = MV ]; then

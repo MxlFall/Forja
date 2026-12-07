@@ -36,7 +36,12 @@ public final class RpgModernSmokeActivity extends Activity {
             put(content,"movies/fallback_ptbr.mp4","invalid media");
             try(InputStream in=getAssets().open("forja-media-test/red.webm");OutputStream out=new FileOutputStream(new File(movies,"fallback_ptbr.webm"))){byte[] bytes=new byte[4096];int n;while((n=in.read(bytes))!=-1)out.write(bytes,0,n);}
             put(content,"img/pictures/Test.png","test");
-            put(content,"js/"+prefix+"_core.js","// Forja original fixture");
+            put(content,"js/"+prefix+"_core.js","var Utils={isNwjs:function(){return typeof require==='function'&&typeof process==='object';}};function WebAudio(){};WebAudio.prototype.initialize=function(url){this.url=url;};");
+            put(content,"js/compat-module.js","module.exports=42;");
+            File audio=new File(content,"audio/bgm");if(!audio.mkdirs())throw new IOException("fixture audio");
+            for(String ext:new String[]{"ogg","m4a"}){
+                try(InputStream in=getAssets().open("forja-media-test/only."+ext);OutputStream out=new FileOutputStream(new File(audio,"only_"+ext+"."+ext))){byte[] bytes=new byte[4096];int n;while((n=in.read(bytes))!=-1)out.write(bytes,0,n);}
+            }
             put(content,"data/System.json","{\"fixture\":true,\"gameTitle\":\"Test game\",\"terms\":{\"commands\":[\"Attack\"],\"messages\":{\"victory\":\"%1 won!\"}}}");
             put(content,"data/Map001.json","{\"displayName\":\"Old town\",\"events\":[null,{\"pages\":[{\"list\":[{\"code\":101,\"parameters\":[\"Face\",0,0,2,\"Guide\"]},{\"code\":401,\"parameters\":[\"Hello \\\\V[1]!\"]},{\"code\":102,\"parameters\":[[\"Yes\",\"No\"],-1,0,2,0]},{\"code\":355,\"parameters\":[\"Hello \\\\V[1]!\"]}]}]}]}");
             put(content,"data/Items.json","[null,{\"name\":\"Potion\",\"description\":\"Restore HP\",\"note\":\"Potion\",\"iconIndex\":1}]");
@@ -45,8 +50,10 @@ public final class RpgModernSmokeActivity extends Activity {
             String operation=mz?
                 "if(!StorageManager.__forjaInstalled)throw Error('MZ bridge not installed');var v=await StorageManager.loadFromForage('file1');if(v===null){if(sessionStorage.getItem('reload'))throw Error('MZ missing after reload');await StorageManager.saveToForage('file1','persist');if(await StorageManager.loadFromForage('file1')!=='persist')throw Error('MZ immediate read');sessionStorage.setItem('reload','1');location.reload();return;}if(v!=='persist'||!StorageManager.forageExists('file1')||!sessionStorage.getItem('reload'))throw Error('MZ reload value '+typeof v+' '+JSON.stringify(v));":
                 "if(!StorageManager.__forjaInstalled)throw Error('MV bridge not installed');var v=localStorage.getItem('RPG File1');if(v===null){if(sessionStorage.getItem('reload'))throw Error('MV missing after reload');localStorage.setItem('RPG File1','persist');if(localStorage.getItem('RPG File1')!=='persist')throw Error('MV immediate read');if(JSON.parse(ForjaSaves.read('RPG File1'))[0]!=='persist')throw Error('MV native write');sessionStorage.setItem('reload','1');location.reload();return;}if(v!=='persist'||!sessionStorage.getItem('reload'))throw Error('MV reload value '+typeof v+' '+JSON.stringify(v));";
-            put(content,"index.html","<!doctype html><meta name='viewport' content='width=device-width'><script src='js/"+prefix+"_managers.js'></script>"+
+            put(content,"index.html","<!doctype html><meta name='viewport' content='width=device-width'><script src='js/"+prefix+"_core.js'></script><script src='js/"+prefix+"_managers.js'></script>"+
                 "<body>FORJA "+kind+"<script>(async function(){try{"+
+                "if(Utils.isNwjs()||typeof require!=='function'||require('./js/compat-module.js')!==42||!require('fs').statSync('/game/img/pictures').isDirectory())throw Error('desktop bootstrap');"+
+                "var ac=new AudioContext();for(var ext of ['ogg','m4a']){var w=new WebAudio();w.initialize('audio/bgm/only_'+ext+'.'+(ext==='ogg'?'m4a':'ogg'));if(!w.url.endsWith('.'+ext))throw Error('audio format selection '+ext);var response=await fetch(w.url);var decoded=await ac.decodeAudioData(await response.arrayBuffer());if(decoded.duration<0.4)throw Error('audio decode '+ext);}await ac.close();console.log('FORJA_MODERN_SMOKE DESKTOP_AUDIO "+kind+"');"+
                 "var video=document.createElement('video');video.id='"+(mz?"gameVideo":"GameVideo")+"';video.controls=true;document.body.appendChild(video);"+
                 "await new Promise(function(resolve){setTimeout(resolve,100);});if(!video.playsInline||video.controls)throw Error('inline video startup');"+
                 "video.controls=true;video.dispatchEvent(new Event('play'));if(video.controls)throw Error('inline video play');"+
