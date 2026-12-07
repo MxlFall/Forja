@@ -45,6 +45,10 @@ public final class RpgWebRuntimeTest {
             ByteArrayOutputStream b=new ByteArrayOutputStream();int n;while((n=in.read())!=-1)b.write(n);
             check(b.toString("UTF-8").equals("2345"),"bounded stream");
         }
+        try(InputStream in=RpgWebFiles.stream(www.resolve("audio/a.ogg").toFile(),2,4)){
+            check(in.available()==4&&in.skip(2)==2&&in.available()==2,"media range seek");
+            check(in.read()=='4'&&in.skip(100)==1&&in.read()==-1&&in.available()==0,"media range boundary");
+        }
         Path a=Files.createDirectory(tmp.resolve("saves-mv")),b=Files.createDirectory(tmp.resolve("saves-mz"));
         RpgWebSaves s=new RpgWebSaves(a.toFile()),other=new RpgWebSaves(b.toFile());
         check(s.get("RPG File1")==null,"empty");

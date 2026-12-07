@@ -109,7 +109,7 @@ final class RpgModernTranslations {
         boolean[] changed={false};
         Object doc=walk(f,source->{
             Object value=patch.opt(source);
-            if(value instanceof String&&ForjaTranslations.safeText(source,(String)value)){
+            if(value instanceof String&&ForjaTranslations.safeText(source,(String)value,true)){
                 changed[0]|=!source.equals(value);return (String)value;
             }
             return source;

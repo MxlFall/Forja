@@ -56,31 +56,35 @@ final class GameData {
         if(files==null)throw new IOException("Não foi possível ler os dados.");
         Arrays.sort(files,Comparator.comparing(File::getName,String.CASE_INSENSITIVE_ORDER));return files;
     }
+    // An engine save_directory can be reused by unrelated games or templates.
+    // Only an exclusive original source is proof of ownership. Old ambiguous
+    // folders are deliberately not assigned or modified by automatic recovery.
+    static boolean ownsSource(JSONObject j,String source){
+        JSONArray a=j.optJSONArray("sources");
+        return a!=null&&a.length()==1&&source.equals(a.optString(0));
+    }
     static File find(Context c,Game g)throws Exception{
         File root=base(c,g.system);
-        String bound=prefs(c).getString(binding(g),"");
+        String origin=source(g),bound=prefs(c).getString(binding(g),"");
         if(!bound.isEmpty()){
             File f=safeChild(root,bound);
-            if(f.isDirectory()&&new File(f,"jogo.json").isFile())return f;
+            if(f.isDirectory()&&new File(f,"jogo.json").isFile())
+                try{if(ownsSource(meta(f),origin))return f;}catch(IOException ignored){}
         }
-        String source=source(g),id=engineId(c,g);
-        File exact=null,match=null;int count=0,exactCount=0;
+        File exact=null;int count=0;
         for(File f:homes(c,g.system)){
             JSONObject j;try{j=meta(f);}catch(IOException e){continue;}
-            JSONArray sources=j.optJSONArray("sources");
-            if(sources!=null)for(int i=0;i<sources.length();i++)if(source.equals(sources.optString(i))){exact=f;exactCount++;break;}
-            if(!id.isEmpty()&&id.equals(j.optString("engineId"))){match=f;count++;}
+            if(ownsSource(j,origin)){exact=f;count++;}
         }
-        return exactCount==1?exact:exactCount==0&&count==1?match:null;
+        return count==1?exact:null;
     }
-    static void bind(Context c,Game g,File home)throws Exception{
+    static synchronized void bind(Context c,Game g,File home)throws Exception{
         if(!home.getCanonicalFile().getParentFile().equals(base(c,g.system).getCanonicalFile()))throw new IOException("Dados fora do sistema.");
-        JSONObject j=meta(home);JSONArray a=j.optJSONArray("sources");if(a==null)a=new JSONArray();
-        boolean present=false;for(int i=0;i<a.length();i++)if(source(g).equals(a.optString(i)))present=true;
-        if(!present){a.put(source(g));j.put("sources",a);write(safeChild(home,"jogo.json"),j.toString(2));}
+        JSONObject j=meta(home);
+        if(!ownsSource(j,source(g)))throw new IOException("Dados de outra origem ou de jogos misturados. Pasta preservada; recupere manualmente apenas saves identificados.");
         prefs(c).edit().putString(binding(g),home.getName()).apply();
     }
-    static File ensure(Context c,Game g)throws Exception{
+    static synchronized File ensure(Context c,Game g)throws Exception{
         File home=find(c,g);
         if(home==null){
             String name=g.name.replaceAll("[^\\p{L}\\p{N} ._-]","_").trim().replaceAll("^\\.+","");

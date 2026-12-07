@@ -34,6 +34,8 @@ public final class RpgModernActivity extends Activity {
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
     private boolean closing;
+    private File diagnosticFile;
+    private final StringBuilder diagnostic=new StringBuilder();
     private FrameLayout videoContainer;
     private WebChromeClient.CustomViewCallback videoCallback;
     static Intent intent(Context c,Game g){
@@ -53,6 +55,8 @@ public final class RpgModernActivity extends Activity {
             if(op.equals(hp)||op.startsWith(hp+File.separator)||hp.startsWith(op+File.separator))
                 throw new IOException("Pasta do jogo e dados devem permanecer separadas.");
             files=new RpgWebFiles(original,RenPyGames.digest(home.getName()));
+            diagnosticFile=GameData.safeChild(ForjaFolders.dir(home,"logs"),"rpg-modern.txt");
+            recordDiagnostic("Motor: "+files.engine+" / Android "+Build.VERSION.SDK_INT);
             saves=new RpgWebSaves(ForjaFolders.dir(ForjaFolders.dir(home,"Saves"),files.engine));
             try{
                 File translationDir=ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"Traducao");
@@ -96,9 +100,14 @@ public final class RpgModernActivity extends Activity {
             });
             web.setWebChromeClient(new WebChromeClient(){
                 @Override public void onPermissionRequest(PermissionRequest request){request.deny();}
+                @Override public android.graphics.Bitmap getDefaultVideoPoster(){
+                    android.graphics.Bitmap poster=android.graphics.Bitmap.createBitmap(2,2,android.graphics.Bitmap.Config.ARGB_8888);poster.eraseColor(Color.BLACK);return poster;
+                }
                 @Override public void onShowCustomView(View view,CustomViewCallback callback){showGameVideo(view,callback);}
                 @Override public void onHideCustomView(){hideGameVideo();}
                 @Override public boolean onConsoleMessage(ConsoleMessage m){
+                    if(m.message().startsWith("FORJA_DIAG ")||m.messageLevel()==ConsoleMessage.MessageLevel.ERROR)
+                        recordDiagnostic(m.message()+" @ "+m.sourceId()+":"+m.lineNumber());
                     if((getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0&&(m.message().startsWith("FORJA_MODERN_SMOKE")||m.message().startsWith("Forja: ")||m.messageLevel()==ConsoleMessage.MessageLevel.ERROR))
                         android.util.Log.i("ForjaModern",m.message());
                     return true;
@@ -121,9 +130,10 @@ public final class RpgModernActivity extends Activity {
         }
     }
     private void showGameVideo(View view,WebChromeClient.CustomViewCallback callback){
-        if(videoContainer!=null){callback.onCustomViewHidden();return;}
+        if(videoContainer!=null){if(callback!=null)callback.onCustomViewHidden();return;}
+        recordDiagnostic("Video: fullscreen solicitado");
         ViewGroup content=findViewById(android.R.id.content);
-        if(content==null||view.getParent()!=null){callback.onCustomViewHidden();return;}
+        if(content==null||view.getParent()!=null){if(callback!=null)callback.onCustomViewHidden();return;}
         videoContainer=new FrameLayout(this);videoContainer.setBackgroundColor(Color.BLACK);
         videoContainer.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         content.addView(videoContainer,new ViewGroup.LayoutParams(-1,-1));videoCallback=callback;
@@ -136,6 +146,20 @@ public final class RpgModernActivity extends Activity {
         ViewParent parent=layer.getParent();if(parent instanceof ViewGroup)((ViewGroup)parent).removeView(layer);
         layer.removeAllViews();if(callback!=null)callback.onCustomViewHidden();
         configureWindow();
+    }
+    private void recordDiagnostic(String message){
+        if(diagnosticFile==null)return;
+        String line=message.length()>4096?message.substring(0,4096):message;
+        diagnostic.append(android.os.SystemClock.elapsedRealtime()).append(" ").append(line).append("\n");
+        if(diagnostic.length()>48000)diagnostic.delete(0,diagnostic.length()-48000);
+        try{GameData.write(diagnosticFile,diagnostic.toString());}catch(IOException ignored){}
+    }
+    private void showDiagnostic(){
+        String report=diagnostic.length()==0?"Nenhum evento registrado.":diagnostic.toString();
+        new AlertDialog.Builder(this).setTitle("Diagnóstico RPG Maker").setMessage(report)
+            .setPositiveButton("Fechar",null).setNeutralButton("Copiar",(d,w)->{
+                ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Forja RPG Maker",report));
+            }).show();
     }
     private void configureWindow(){
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -306,6 +330,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Ocultar / mostrar controles",()->{int v=left.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE;left.setVisibility(v);right.setVisibility(v);closeDrawer();});
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
+        drawerItem("Diagnóstico RPG Maker",()->{closeDrawer();showDiagnostic();});
         drawerItem("Sair do jogo",()->quit());
         drawerItem("Fechar",()->closeDrawer());
     }

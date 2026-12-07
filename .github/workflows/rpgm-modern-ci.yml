@@ -51,6 +51,13 @@ jobs:
           mkdir -p app/src/main/assets/forja-art
           unzip -p Forja-recursos.zip virtual-buttons.zip > app/src/main/assets/forja-art/virtual-buttons.zip
           cp forja-oval.png app/src/main/assets/forja-oval.png
+      - name: Gerar três vídeos sintéticos para teste de sequência
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -y && sudo apt-get install -y ffmpeg)
+          mkdir -p app/src/debug/assets/forja-media-test
+          for color in red green blue; do
+            ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=$color:s=64x64:r=10:d=0.5" -c:v libvpx -b:v 30k -an -y "app/src/debug/assets/forja-media-test/$color.webm"
+          done
       - name: Compilar biblioteca Android de teste
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Preparar Android virtual e garantir espaço após instalação

@@ -28,6 +28,10 @@ public final class RpgModernSmokeActivity extends Activity {
             boolean mz=kind.equals("MZ");
             File content=mz?root:new File(root,"www");
             String prefix=mz?"rmmz":"rpg";
+            File movies=new File(content,"movies");if(!movies.mkdirs())throw new IOException("fixture movies");
+            for(String color:new String[]{"red","green","blue"}){
+                try(InputStream in=getAssets().open("forja-media-test/"+color+".webm");OutputStream out=new FileOutputStream(new File(movies,color+".webm"))){byte[] bytes=new byte[4096];int n;while((n=in.read(bytes))!=-1)out.write(bytes,0,n);}
+            }
             put(content,"js/"+prefix+"_core.js","// Forja original fixture");
             put(content,"data/System.json","{\"fixture\":true,\"gameTitle\":\"Test game\",\"terms\":{\"commands\":[\"Attack\"],\"messages\":{\"victory\":\"%1 won!\"}}}");
             put(content,"data/Map001.json","{\"displayName\":\"Old town\",\"events\":[null,{\"pages\":[{\"list\":[{\"code\":101,\"parameters\":[\"Face\",0,0,2,\"Guide\"]},{\"code\":401,\"parameters\":[\"Hello \\\\V[1]!\"]},{\"code\":102,\"parameters\":[[\"Yes\",\"No\"],-1,0,2,0]},{\"code\":355,\"parameters\":[\"Hello \\\\V[1]!\"]}]}]}]}");
@@ -46,6 +50,8 @@ public final class RpgModernSmokeActivity extends Activity {
                 "var r=await fetch('data/System.json');var sys=await r.json();if(!sys.fixture||sys.gameTitle!=='Jogo de teste'||sys.terms.messages.victory!=='%1 venceu!')throw Error('translated system');"+
                 "var map=await (await fetch('data/Map001.json')).json();var cmds=map.events[1].pages[0].list;if(cmds[0].parameters[0]!=='Face'||cmds[1].parameters[0]!=='Olá \\\\V[1]!'||cmds[2].parameters[0][0]!=='Sim'||cmds[3].parameters[0]!=='Hello \\\\V[1]!')throw Error('translated event/script isolation');"+
                 "var items=await (await fetch('data/Items.json')).json();if(items[1].name!=='Poção'||items[1].note!=='Potion'||items[1].iconIndex!==1)throw Error('translated item/note isolation');"+
+                "var ended=[];for(var color of ['red','green','blue']){await new Promise(function(resolve,reject){var timer=setTimeout(function(){reject(Error('video timeout '+color));},10000);video.onended=function(){clearTimeout(timer);ended.push(color);resolve();};video.onerror=function(){clearTimeout(timer);reject(Error('video error '+color));};video.loop=false;video.muted=true;video.src='movies/'+color+'.webm';video.play().catch(function(e){clearTimeout(timer);reject(e);});});}"+
+                "if(ended.join(',')!=='red,green,blue')throw Error('video sequence');console.log('FORJA_MODERN_SMOKE MEDIA_SEQUENCE "+kind+"');"+
                 "var blocked=false;try{var e=await fetch('https://example.invalid/forja');blocked=!e.ok;}catch(x){blocked=true;}if(!blocked)throw Error('network');"+
                 "console.log('FORJA_MODERN_SMOKE OK "+kind+"');}catch(e){console.log('FORJA_MODERN_SMOKE FAIL "+kind+" '+e);}})();</script>");
             String uri=DocumentsContract.buildTreeDocumentUri(ForjaFolders.AUTH,"primary:"+relative).toString();

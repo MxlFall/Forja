@@ -14,6 +14,7 @@ final class ForjaTranslations {
     static final int MAX_TOTAL=32*1024*1024,MAX_ENTRY=2*1024*1024,MAX_ROWS=100000;
     static final String FORMAT="forja-vn-text-v1"; // stable, shared text-only ZIP protocol
     private static final Pattern TAGS=Pattern.compile("\\\\(?:[A-Za-z]+(?:\\[[^\\]\\r\\n]*\\])?|[.$|!><^{}\\\\])|\\[\\[|\\{\\{|\\[[^\\]\\r\\n]*\\]|\\{[^}\\r\\n]*\\}|%(?:\\([^)]+\\))?[#0+ .0-9]*[diouxXeEfFgGcrsa%]|%[0-9]+");
+    private static final Pattern RPG_TAGS=Pattern.compile("\\\\(?:[A-Za-z]+(?:\\[[^\\]\\r\\n]*\\])?|[.$|!><^{}\\\\])|%(?:\\([^)]+\\))?[#0+ .0-9]*[diouxXeEfFgGcrsa%]|%[0-9]+");
     static File folder(Context c,Game g)throws Exception{
         return ForjaFolders.dir(ForjaFolders.dir(GameData.ensure(c,g),"Confs"),"Traducao");
     }
@@ -24,13 +25,15 @@ final class ForjaTranslations {
         for(byte b:bytes){int n=b&255;out.append("0123456789abcdef".charAt(n>>>4)).append("0123456789abcdef".charAt(n&15));}
         return out.toString();
     }
-    static List<String> tags(String s){
-        ArrayList<String> out=new ArrayList<>();Matcher m=TAGS.matcher(s);while(m.find())out.add(m.group());return out;
+    static List<String> tags(String s){return tags(s,false);}
+    static List<String> tags(String s,boolean rpg){
+        ArrayList<String> out=new ArrayList<>();Matcher m=(rpg?RPG_TAGS:TAGS).matcher(s);while(m.find())out.add(m.group());return out;
     }
-    static boolean safeText(String source,String target){
+    static boolean safeText(String source,String target){return safeText(source,target,false);}
+    static boolean safeText(String source,String target,boolean rpg){
         if(target==null||target.length()>65536||target.indexOf('\0')>=0||target.trim().isEmpty())return false;
         // Preserve control/format tokens in order. Never filter the vocabulary.
-        return tags(source).equals(tags(target));
+        return tags(source,rpg).equals(tags(target,rpg));
     }
     static void prepareClassicCatalog(File dir)throws Exception{
         File raw=file(dir,"rgss-catalog.hex");
@@ -70,7 +73,7 @@ final class ForjaTranslations {
             Iterator<String> it=patch.keys();
             while(it.hasNext()){
                 String source=it.next();Object translated=patch.opt(source);
-                if(!(translated instanceof String)||!safeText(source,(String)translated))continue;
+                if(!(translated instanceof String)||!safeText(source,(String)translated,true))continue;
                 String line=hex(source)+"\t"+hex((String)translated)+"\n";
                 count+=line.length();
                 if(count>64L*1024*1024)throw new IOException("Tradução RGSS excede limite técnico.");
@@ -137,11 +140,25 @@ final class ForjaTranslations {
             if(rows.length()>0)entry(out,String.format(Locale.ROOT,"textos_%04d.json",part),new JSONObject().put("entries",rows).toString());
         }
     }
+    static final class ImportResult {
+        int accepted,rejected,blank;
+        final JSONArray issues=new JSONArray();
+        void reject(String id,String reason)throws JSONException{
+            rejected++;if(issues.length()<MAX_ROWS)issues.put(new JSONObject().put("id",id).put("reason",reason));
+        }
+        boolean reportSaved=true;
+        String message(){return accepted+" textos importados; "+rejected+" rejeitados; "+blank+" não preenchidos."+ (rejected>0?(reportSaved?" Veja import-report.json na pasta Traducao.":" Não foi possível salvar o relatório.")+" Textos rejeitados mantêm a tradução anterior ou o original.":"")+(accepted>0?" Tradução ativada para a próxima abertura.":"");}
+    }
     static int importZip(File dir,InputStream stream)throws Exception{
+        ImportResult result=importZip(dir,stream,false);
+        if(result.accepted==0)throw new IOException(result.message());
+        return result.accepted;
+    }
+    static ImportResult importZip(File dir,InputStream stream,boolean rpg)throws Exception{
         LinkedHashMap<String,String> cat=catalog(dir);String wanted=manifestId(cat);
         JSONObject manifest=null,updates=new JSONObject();
         HashSet<String> seenFiles=new HashSet<>(),seenIds=new HashSet<>();
-        int total=0,entries=0,accepted=0;
+        int total=0,entries=0;ImportResult result=new ImportResult();
         try(ZipInputStream in=new ZipInputStream(new BufferedInputStream(stream))){
             ZipEntry ze;
             while((ze=in.getNextEntry())!=null){
@@ -161,22 +178,25 @@ final class ForjaTranslations {
                         JSONObject row=rows.getJSONObject(i);String id=row.getString("id"),source=row.getString("source");
                         if(seenIds.size()>=MAX_ROWS||!seenIds.add(id)||!source.equals(cat.get(id)))throw new IOException("Texto não corresponde ao catálogo: "+id);
                         Object value=row.opt("translation");
-                        if(value==null||value==JSONObject.NULL||"".equals(value))continue;
-                        if(!(value instanceof String)||!safeText(source,(String)value))throw new IOException("Variável, tag ou texto inválido no item "+id);
-                        updates.put(source,value);accepted++;
+                        if(value==null||value==JSONObject.NULL||"".equals(value)){result.blank++;continue;}
+                        if(!(value instanceof String)||!safeText(source,(String)value,rpg)){
+                            result.reject(id,!(value instanceof String)?"tipo inválido":"variável, tag ou texto inválido");continue;
+                        }
+                        updates.put(source,value);result.accepted++;
                     }
                 }
                 in.closeEntry();
             }
         }
-        if(manifest==null||!FORMAT.equals(manifest.optString("format"))||!wanted.equals(manifest.optString("catalog"))||!"pt-BR".equals(manifest.optString("language")))
+        if(manifest==null||!FORMAT.equals(manifest.optString("format"))||!wanted.equals(manifest.optString("catalog"))||!"pt-BR".equals(manifest.optString("language"))||manifest.optInt("count",-1)!=cat.size())
             throw new IOException("O pacote não corresponde a este catálogo do jogo.");
-        if(accepted==0)throw new IOException("Não há novos textos traduzidos.");
+        if(result.accepted==0&&result.rejected==0)throw new IOException("Não há novos textos traduzidos.");
         JSONObject combined=patch(dir);
         Iterator<String> keys=updates.keys();while(keys.hasNext()){String k=keys.next();combined.put(k,updates.getString(k));}
         String value=combined.toString();
         if(value.getBytes(StandardCharsets.UTF_8).length>MAX_TOTAL)throw new IOException("Tradução excede limite técnico.");
-        GameData.write(file(dir,"patch.json"),value);enable(dir,true);
-        return accepted;
+        if(result.accepted>0){GameData.write(file(dir,"patch.json"),value);enable(dir,true);}
+        try{GameData.write(file(dir,"import-report.json"),new JSONObject().put("accepted",result.accepted).put("rejected",result.rejected).put("blank",result.blank).put("issues",result.issues).toString());}catch(IOException e){result.reportSaved=false;}
+        return result;
     }
 }

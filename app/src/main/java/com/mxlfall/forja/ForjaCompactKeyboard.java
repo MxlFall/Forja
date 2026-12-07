@@ -18,7 +18,7 @@ public final class ForjaCompactKeyboard extends LinearLayout {
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     public ForjaCompactKeyboard(Activity activity,ViewGroup overlay,Sink target,Runnable onClose){
         super(activity);host=activity;parent=overlay;sink=target;closed=onClose;
-        setOrientation(VERTICAL);setPadding(dp(3),dp(3),dp(3),dp(3));setBackgroundColor(0xf5222222);setElevation(dp(8));setClickable(true);
+        setOrientation(VERTICAL);setPadding(dp(3),dp(3),dp(3),dp(3));setBackgroundColor(0xf5222222);setElevation(dp(24));setClickable(true);setFocusable(false);
         LinearLayout header=row();
         TextView drag=new TextView(host);drag.setText("⋮⋮  Teclado Forja");drag.setTextSize(12);drag.setTextColor(0xffd7b66d);drag.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(drag,new LinearLayout.LayoutParams(0,dp(26),1));
@@ -33,11 +33,17 @@ public final class ForjaCompactKeyboard extends LinearLayout {
         });
         addView(header,new LinearLayout.LayoutParams(-1,-2));
         keys=new LinearLayout(host);keys.setOrientation(VERTICAL);addView(keys,new LinearLayout.LayoutParams(-1,-2));rebuild();
-        int width=Math.min(dp(300),Math.max(dp(210),overlay.getWidth()-dp(8)));
+        int available=overlay.getWidth()>0?overlay.getWidth():getResources().getDisplayMetrics().widthPixels;
+        int width=Math.max(1,Math.min(dp(300),available-dp(10)));
         if(parent instanceof FrameLayout)parent.addView(this,new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.LEFT));
-        else if(parent instanceof RelativeLayout)parent.addView(this,new RelativeLayout.LayoutParams(width,-2));
+        else if(parent instanceof RelativeLayout){RelativeLayout.LayoutParams p=new RelativeLayout.LayoutParams(width,-2);p.addRule(RelativeLayout.ALIGN_PARENT_TOP);p.addRule(RelativeLayout.ALIGN_PARENT_LEFT);parent.addView(this,p);}
         else parent.addView(this,new ViewGroup.LayoutParams(width,-2));
-        post(()->place(parent.getWidth()-getWidth()-dp(5),parent.getHeight()-getHeight()-dp(5)));
+        bringToFront();
+        addOnLayoutChangeListener(new OnLayoutChangeListener(){public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+            if(getWidth()<=0||getHeight()<=0||parent.getWidth()<=0)return;
+            removeOnLayoutChangeListener(this);place(parent.getWidth()-getWidth()-dp(5),parent.getHeight()-getHeight()-dp(5));bringToFront();
+        }});
+        requestLayout();invalidate();
     }
     private void place(float x,float y){
         setX(Math.max(0,Math.min(x,Math.max(0,parent.getWidth()-getWidth()))));
@@ -73,5 +79,5 @@ public final class ForjaCompactKeyboard extends LinearLayout {
         key(tools,"OK",1,()->sink.key("\n"));
         post(()->place(getX(),getY()));
     }
-    public void dismiss(){if(getParent()==parent)parent.removeView(this);if(closed!=null)closed.run();}
+    public void dismiss(){if(getParent()!=parent)return;parent.removeView(this);if(closed!=null)closed.run();}
 }

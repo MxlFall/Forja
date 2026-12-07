@@ -113,8 +113,8 @@ public final class ForjaEdgeControls extends RelativeLayout {
     }
     private void updateVisibility(){
         top.setVisibility(ready&&!interfaceHidden?VISIBLE:GONE);
-        left.setVisibility(ready&&!interfaceHidden&&visible&&!opened?VISIBLE:GONE);
-        right.setVisibility(ready&&!interfaceHidden&&visible&&!opened?VISIBLE:GONE);
+        left.setVisibility(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null?VISIBLE:GONE);
+        right.setVisibility(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null?VISIBLE:GONE);
         drawer.setVisibility(ready&&!interfaceHidden&&opened?VISIBLE:GONE);
     }
     private void send(String command){
@@ -132,7 +132,14 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private void closeKeyboard(){if(keyboard!=null){ForjaCompactKeyboard old=keyboard;keyboard=null;old.dismiss();}}
     private String encoded(String s){return android.util.Base64.encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8),android.util.Base64.NO_WRAP);}
     private void hideAndroidKeyboard(){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)host.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(host.getWindow().getDecorView().getWindowToken(),0);}
-    private void gameKeyboard(){opened=false;mode="";slotPanelBusy=false;updateVisibility();closeKeyboard();hideAndroidKeyboard();keyboard=new ForjaCompactKeyboard(host,this,s->{hideAndroidKeyboard();send("text:"+encoded(s));},()->keyboard=null);}
+    private void gameKeyboard(){
+        closeKeyboard();opened=false;mode="";slotPanelBusy=false;hideAndroidKeyboard();
+        keyboard=new ForjaCompactKeyboard(host,this,s->{hideAndroidKeyboard();send("text:"+encoded(s));},()->{keyboard=null;updateVisibility();});
+        updateVisibility();keyboard.bringToFront();bringToFront();requestLayout();invalidate();
+    }
+    // Modal Forja panels and the game keyboard consume blank-area touches so
+    // they cannot accidentally activate an underlying save or quit action.
+    @Override public boolean onTouchEvent(MotionEvent event){return opened||keyboard!=null||super.onTouchEvent(event);}
     private TextView title(String s){TextView t=new TextView(host);t.setText(s);t.setTextColor(0xffD7B66D);t.setTextSize(14);t.setPadding(dp(4),dp(3),dp(4),dp(3));return t;}
     private void item(String text,boolean enabled,Runnable click){item(text,0,enabled,click);}
     private void item(String text,int icon,boolean enabled,Runnable click){

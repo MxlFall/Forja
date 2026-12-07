@@ -86,6 +86,25 @@ if legacy_dir:
                 filenames += [fn for fn in os.listdir(slotdir) if fn.startswith("forja-")]
             for fn in filenames:''')
     replace_once(location, 'os.path.getmtime(os.path.join(self.directory, fn))', 'os.path.getmtime(self.filename(slotname))')
+    replace_once(location, "    # 1. User savedir.\n    location.add(FileLocation(renpy.config.savedir))\n\n    # 2. Game-local savedir.\n    if (not renpy.mobile) and (not renpy.macapp):\n        path = os.path.join(renpy.config.gamedir, \"saves\")\n        location.add(FileLocation(path))\n\n    # 3. Extra savedirs.\n    for i in renpy.config.extra_savedirs:\n        location.add(FileLocation(i))", '''    selected = os.environ.get("FORJA_SAVE_DIR")
+    if selected:
+        renpy.config.savedir = selected
+        location.add(FileLocation(selected))
+    else:
+        location.add(FileLocation(renpy.config.savedir))
+        if (not renpy.mobile) and (not renpy.macapp):
+            location.add(FileLocation(os.path.join(renpy.config.gamedir, "saves")))
+        for i in renpy.config.extra_savedirs:
+            location.add(FileLocation(i))''')
+    replace_once(sdk/"renpy/loadsave.py", '    roots, log = loads(log_data)\n\n    log.unfreeze(roots, label="_after_load")', '''    try:
+        roots, log = loads(log_data)
+    except (AttributeError, ImportError, EOFError, ValueError):
+        if not __import__("os").environ.get("FORJA_SAVE_DIR"):
+            raise
+        renpy.exports.notify("Save incompativel com este jogo ou versao. Arquivo preservado.")
+        return
+
+    log.unfreeze(roots, label="_after_load")''')
     common = sdk / "renpy/common"
     with zipfile.ZipFile(payload / "common.zip", "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for item in sorted(common.rglob("*")):

@@ -211,3 +211,28 @@
     document.addEventListener("play",inlineVideo,true);
     inlineVideo();
 })();
+
+
+/* Keep the original engine in charge of playback and error handling.
+ * The local diagnostic distinguishes repeated media starts from buffering
+ * and records a caught JS stack without swallowing or changing the error.
+ */
+;(function(){
+    "use strict";
+    if(typeof window==="undefined"||typeof document==="undefined")return;
+    function report(message){try{console.log("FORJA_DIAG "+String(message).slice(0,3500));}catch(e){}}
+    function videoEvent(e){
+        var v=e.target;if(!v||String(v.tagName).toUpperCase()!=="VIDEO")return;
+        var src=String(v.currentSrc||v.src||"").split("?")[0].split("/").pop();
+        report("video "+e.type+" "+src+" time="+Number(v.currentTime||0).toFixed(2)+" loop="+!!v.loop+" ready="+v.readyState+(v.error?" mediaError="+v.error.code:""));
+    }
+    ["loadstart","playing","ended","error","waiting","seeking"].forEach(function(event){
+        document.addEventListener(event,videoEvent,true);
+    });
+    window.addEventListener("error",function(e){if(e.error||e.message)report("JS "+(e.error&&e.error.stack||e.message));});
+    window.addEventListener("unhandledrejection",function(e){report("promise "+(e.reason&&e.reason.stack||e.reason));});
+    if(typeof SceneManager!=="undefined"&&typeof SceneManager.catchException==="function"){
+        var original=SceneManager.catchException;
+        SceneManager.catchException=function(error){report("engine "+(error&&error.stack||error));return original.apply(this,arguments);};
+    }
+})();

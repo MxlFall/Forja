@@ -6,8 +6,8 @@ import ast, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, t
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "8.5.0"
 PRIVATE_CANDIDATE = os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
-APP_VERSION = "0.4.0.4" if PRIVATE_CANDIDATE else "0.4.0.4-lab"
-APP_VERSION_CODE = 32
+APP_VERSION = "0.4.0.5" if PRIVATE_CANDIDATE else "0.4.0.5-lab"
+APP_VERSION_CODE = 33
 if PRIVATE_CANDIDATE and not os.environ.get("FORJA_RGSS_LAB_DIR"):
     raise RuntimeError("Private candidate requires integrated RGSS payload")
 def run(*args, **kwargs):
@@ -442,6 +442,26 @@ def build():
                 filenames += [fn for fn in os.listdir(slotdir) if fn.startswith("forja-")]
             for fn in filenames:''')
     replace_once(savelocation,'os.path.getmtime(os.path.join(self.directory, fn))','os.path.getmtime(self.filename(slotname))')
+    # Forja launches may not scan shared extra_savedirs or game-local paths.
+    replace_once(savelocation, "    # 1. User savedir.\n    location_add(renpy.config.savedir)\n\n    # 2. Game-local savedir.\n    if (not renpy.mobile) and (not renpy.macapp):\n        path = os.path.join(renpy.config.gamedir, \"saves\")\n        location_add(path)\n\n    # 3. Extra savedirs.\n    for i in renpy.config.extra_savedirs:\n        location_add(i)", '''    selected = os.environ.get("FORJA_SAVE_DIR")
+    if selected:
+        renpy.config.savedir = selected
+        location_add(selected)
+    else:
+        location_add(renpy.config.savedir)
+        if (not renpy.mobile) and (not renpy.macapp):
+            location_add(os.path.join(renpy.config.gamedir, "saves"))
+        for i in renpy.config.extra_savedirs:
+            location_add(i)''')
+    replace_once(sdk/"renpy/loadsave.py", '    roots, log = loads(log_data)\n\n    log.unfreeze(roots, label="_after_load")', '''    try:
+        roots, log = loads(log_data)
+    except (AttributeError, ImportError, EOFError, ValueError):
+        if not __import__("os").environ.get("FORJA_SAVE_DIR"):
+            raise
+        renpy.exports.notify("Save incompativel com este jogo ou versao. Arquivo preservado.")
+        return
+
+    log.unfreeze(roots, label="_after_load")''')
     # Send actual phase progress via a small atomically replaced file.
     # Do not run filesystem IO for every script: throttle to 0.5 seconds.
     from forja_progress import PROGRESS

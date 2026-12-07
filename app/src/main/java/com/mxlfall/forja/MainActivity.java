@@ -866,7 +866,7 @@ public class MainActivity extends Activity {
                 }else{
                     try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
                         if(in==null)throw new java.io.IOException("Não foi possível ler ZIP.");
-                        int count=ForjaTranslations.importZip(dir,in);message=count+" textos importados. Tradução ativada para a próxima abertura.";
+                        ForjaTranslations.ImportResult result=ForjaTranslations.importZip(dir,in,"RPG Maker".equals(g.system));message=result.message();
                     }
                 }
             }catch(Exception e){message="Tradução: "+e.getMessage();}
@@ -923,7 +923,7 @@ public class MainActivity extends Activity {
             if(homes.length==0){toast("Nenhum dado existente.");return;}
             String[] names=new String[homes.length];for(int i=0;i<homes.length;i++)names[i]=homes[i].getName();
             new AlertDialog.Builder(this).setTitle("Vincular dados existentes").setItems(names,(d,w)->{
-                new AlertDialog.Builder(this).setMessage("Usar estes dados neste jogo? Os dados anteriores serão mantidos na pasta original.").setPositiveButton("Vincular",(a,b)->{try{GameData.bind(this,g,homes[w]);render();toast("Dados vinculados.");}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Cancelar",null).show();
+                new AlertDialog.Builder(this).setMessage("Usar estes dados neste jogo? Apenas pastas pertencentes exclusivamente a este jogo podem ser vinculadas. Dados antigos compartilhados ficam preservados para recuperação manual.").setPositiveButton("Vincular",(a,b)->{try{GameData.bind(this,g,homes[w]);render();toast("Dados vinculados.");}catch(Exception e){toast(e.getMessage());}}).setNegativeButton("Cancelar",null).show();
             }).show();
         }catch(Exception e){toast(e.getMessage());}
     }

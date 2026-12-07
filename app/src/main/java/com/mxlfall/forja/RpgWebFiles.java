@@ -117,6 +117,10 @@ final class RpgWebFiles {
                 if(remaining<=0)return -1;
                 int n=in.read(b,off,(int)Math.min(len,remaining));if(n>0)remaining-=n;return n;
             }
+            @Override public int available(){return (int)Math.min(Integer.MAX_VALUE,Math.max(0,remaining));}
+            @Override public long skip(long n)throws IOException{
+                long count=Math.min(Math.max(0,n),remaining);if(count>0){in.seek(in.getFilePointer()+count);remaining-=count;}return count;
+            }
             @Override public void close()throws IOException{in.close();}
         };
     }

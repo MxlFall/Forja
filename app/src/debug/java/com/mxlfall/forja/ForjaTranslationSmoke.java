@@ -27,6 +27,14 @@ final class ForjaTranslationSmoke {
         return bytes.toByteArray();
     }
     static void run(Context c)throws Exception{
+        check(ForjaTranslations.safeText("[A quiet thought]","[Um pensamento silencioso]",true),"RPG literal brackets");
+        check(!ForjaTranslations.safeText("[player]","[jogador]",false),"VN interpolation");
+        check(!ForjaTranslations.safeText("\\V[1]","\\V[2]",true),"RPG variable changed");
+        String token=UUID.randomUUID().toString();
+        JSONObject exclusive=new JSONObject().put("sources",new JSONArray().put(token));
+        check(GameData.ownsSource(exclusive,token)&&!GameData.ownsSource(exclusive,"other"),"source isolation");
+        exclusive.getJSONArray("sources").put("other");
+        check(!GameData.ownsSource(exclusive,token)&&!GameData.ownsSource(exclusive,"other"),"ambiguous source rejected");
         File dir=new File(c.getCacheDir(),"forja-translations-"+UUID.randomUUID());check(dir.mkdir(),"temp dir");
         String source="Damn it, [player]! {i}Stop!{/i}";
         String target="Porra, [player]! {i}Pare!{/i}";
@@ -45,6 +53,26 @@ final class ForjaTranslationSmoke {
             check(rejected,"invalid zip accepted");
             check(ForjaTranslations.patch(dir).getString(source).equals(target),"existing patch changed");
         }
-        android.util.Log.i("ForjaModern","FORJA_TRANSLATION_SMOKE OK roundtrip, verbatim vocabulary, tags, traversal, toggle");
+        // Mixed RPG import must commit the valid row but retain the prior
+        // translation for a row with a damaged control token.
+        File rpg=new File(dir,"rpg");check(rpg.mkdir(),"rpg temp dir");
+        String a="[A quiet thought]",b="Count %1";
+        JSONArray rows=new JSONArray().put(new JSONObject().put("id",ForjaTranslations.digest(a)).put("source",a))
+            .put(new JSONObject().put("id",ForjaTranslations.digest(b)).put("source",b));
+        GameData.write(ForjaTranslations.file(rpg,"catalog.json"),new JSONObject().put("entries",rows).toString());
+        GameData.write(ForjaTranslations.file(rpg,"patch.json"),new JSONObject().put(b,"Total %1").toString());
+        rows.getJSONObject(0).put("translation","[Um pensamento silencioso]");
+        rows.getJSONObject(1).put("translation","Total");
+        ByteArrayOutputStream mixed=new ByteArrayOutputStream();
+        try(ZipOutputStream out=new ZipOutputStream(mixed)){
+            ForjaTranslations.entry(out,"manifesto.json",new JSONObject().put("format",ForjaTranslations.FORMAT)
+                .put("catalog",ForjaTranslations.manifestId(ForjaTranslations.catalog(rpg))).put("language","pt-BR").put("count",2).toString());
+            ForjaTranslations.entry(out,"textos_0001.json",new JSONObject().put("entries",rows).toString());
+        }
+        ForjaTranslations.ImportResult result=ForjaTranslations.importZip(rpg,new ByteArrayInputStream(mixed.toByteArray()),true);
+        JSONObject saved=ForjaTranslations.patch(rpg);
+        check(result.accepted==1&&result.rejected==1&&saved.getString(a).equals("[Um pensamento silencioso]")&&saved.getString(b).equals("Total %1"),"partial import");
+        check(ForjaTranslations.file(rpg,"import-report.json").isFile(),"rejection report");
+        android.util.Log.i("ForjaModern","FORJA_TRANSLATION_SMOKE OK roundtrip, partial import, engine tokens, source isolation, traversal, toggle");
     }
 }
