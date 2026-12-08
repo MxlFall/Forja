@@ -64,6 +64,8 @@ jobs:
           java -cp /tmp/forja-input ForjaInputStateTest
           javac -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaProfileRules.java tools/ForjaProfileRulesTest.java
           java -cp /tmp/forja-input ForjaProfileRulesTest
+          javac -cp /tmp/forja-input -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaPlayerInput.java tools/ForjaPlayerInputTest.java
+          java -cp /tmp/forja-input ForjaPlayerInputTest
       - name: Usar Android SDK preinstalado no runner
         run: |
           test -d "$ANDROID_HOME"
