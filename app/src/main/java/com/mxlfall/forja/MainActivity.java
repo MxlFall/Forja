@@ -335,21 +335,22 @@ public class MainActivity extends Activity {
             }catch(Exception e){studioAfterExtract=false;ensureTranslationPanel(g);translationMessage("Extração não concluída. "+e.getMessage());}
     }
     private void installBundledArtwork(){
-        boolean logos=ConsoleArtwork.active(this).isEmpty(),buttons=false;
-        try{buttons=VirtualButtons.current(this)==null;}catch(Exception ignored){}
-        if(!logos&&!buttons)return;
-        final boolean needLogos=logos,needButtons=buttons;
+        boolean logos=ConsoleArtwork.active(this).isEmpty(),buttons=false,modern=false;
+        try{buttons=VirtualButtons.current(this)==null;modern=VirtualButtons.modern(this);}catch(Exception ignored){}
         String[] available;
         try{available=getAssets().list("forja-art");}catch(Exception e){return;}
         if(available==null||available.length==0)return;
         final java.util.List<String> names=Arrays.asList(available);
-        if(!(needLogos&&names.contains("console-art.zip"))&&!(needButtons&&names.contains("virtual-buttons.zip")))return;
+        final boolean hasNewPack=names.contains("Forja_Botoes.zip");
+        final boolean needLogos=logos,needButtons=hasNewPack?!modern:buttons;
+        final String bundledButtons=hasNewPack?"Forja_Botoes.zip":"virtual-buttons.zip";
+        if(!(needLogos&&names.contains("console-art.zip"))&&!(needButtons&&names.contains(bundledButtons)))return;
         scanning=true;importStatus="Preparando imagens originais do Forja...";render();
         new Thread(()->{
             String error="";
             try{
                 if(needLogos&&names.contains("console-art.zip"))try(java.io.InputStream in=getAssets().open("forja-art/console-art.zip")){ConsoleArtwork.install(this,in);}
-                if(needButtons&&names.contains("virtual-buttons.zip"))try(java.io.InputStream in=getAssets().open("forja-art/virtual-buttons.zip")){VirtualButtons.install(this,in);}
+                if(needButtons&&names.contains(bundledButtons))try(java.io.InputStream in=getAssets().open("forja-art/"+bundledButtons)){VirtualButtons.install(this,in);}
             }catch(Exception e){error=e.getMessage();}
             final String report=error;
             runOnUiThread(()->{
