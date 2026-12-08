@@ -1,0 +1,50 @@
+import com.mxlfall.forja.ForjaProfileRules;
+import java.util.*;
+
+public final class ForjaProfileRulesTest {
+    static Map<String,String> map(String... pairs){
+        Map<String,String> m=new LinkedHashMap<>();
+        for(int i=0;i<pairs.length;i+=2)m.put(pairs[i],pairs[i+1]);
+        return m;
+    }
+    static void eq(Object a,Object b){if(!Objects.equals(a,b))throw new AssertionError(a+" != "+b);}
+    static void reject(Runnable task){
+        try{task.run();}catch(IllegalArgumentException e){return;}
+        throw new AssertionError("Expected rejection");
+    }
+    public static void main(String[] args){
+        Map<String,String> original=map("action.primary","A","opacity","75");
+        ForjaProfileRules.Profile mario=ForjaProfileRules.Profile.create("Mario","n64",original);
+        original.put("opacity","1");
+        eq("75",mario.settings.get("opacity"));
+        ForjaProfileRules.Profile renamed=mario.rename("Mario 64");
+        eq(mario.id,renamed.id);
+        ForjaProfileRules.Profile copy=renamed.duplicate("Zelda");
+        if(copy.id.equals(mario.id))throw new AssertionError("Copy shares identity");
+        eq("75",renamed.settings.get("opacity"));
+        eq("40",copy.edit(map("opacity","40")).settings.get("opacity"));
+        eq(true,mario.compatible("n64"));eq(false,mario.compatible("ps1"));
+        ForjaProfileRules.Profile universal=ForjaProfileRules.Profile.create("USB",null,map("opacity","90","action.primary","X","action.extra","R3"));
+        ForjaProfileRules.UniversalSelection on=new ForjaProfileRules.UniversalSelection(universal,true);
+        Map<String,String> factory=map("opacity","100","action.primary","default","essential","yes");
+        Map<String,String> general=map("opacity","60","model","general");
+        Map<String,String> console=map("model","n64","action.primary","B");
+        Map<String,String> game=map("opacity","45","gameOnly","yes");
+        Map<String,String> normal=ForjaProfileRules.resolve("n64",factory,general,console,renamed,game,on.setActive(false),null);
+        eq("45",normal.get("opacity"));eq("n64",normal.get("model"));
+        eq("A",normal.get("action.primary"));
+        ForjaProfileRules.Projection projection=(system,values)->map("opacity",values.get("opacity"),"action.primary",values.get("action.primary"));
+        Map<String,String> override=ForjaProfileRules.resolve("n64",factory,general,console,renamed,game,on,projection);
+        eq("90",override.get("opacity"));eq("X",override.get("action.primary"));eq("yes",override.get("essential"));
+        eq(null,override.get("gameOnly"));eq(null,override.get("model"));eq(null,override.get("action.extra"));
+        eq(normal,ForjaProfileRules.resolve("n64",factory,general,console,renamed,game,on.setActive(false),null));
+        eq("45",game.get("opacity"));eq("75",renamed.settings.get("opacity"));
+        eq("90",ForjaProfileRules.resolve("ps1",factory,null,null,null,null,on,projection).get("opacity"));
+        reject(()->ForjaProfileRules.resolve("ps1",factory,null,null,mario,null,on.setActive(false),null));
+        reject(()->ForjaProfileRules.resolve("ps1",factory,null,null,universal,null,on.setActive(false),null));
+        reject(()->new ForjaProfileRules.UniversalSelection(mario,true));
+        reject(()->new ForjaProfileRules.UniversalSelection(null,true));
+        reject(()->ForjaProfileRules.resolve("n64",factory,null,null,null,null,on,null));
+        System.out.println("ForjaProfileRules: OK");
+    }
+}
