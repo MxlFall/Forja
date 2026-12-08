@@ -46,6 +46,7 @@ public final class RpgModernActivity extends Activity {
     private ForjaProfileMenu profileMenu;
     private boolean universalControls;
     private String inheritedStick;
+    private int inheritedStickModel=1;
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
@@ -477,6 +478,7 @@ public final class RpgModernActivity extends Activity {
         controls.add("hide","Ocultar",hide,54,24,true,9,9);
         hide.setOnClickListener(v->setGameControls(false));
         virtualStick=new ForjaVirtualStick(this,inputState);
+        virtualStick.setModel(preferredStickModel());
         controls.add("stick","Joystick",virtualStick,87,87,false,9,9);
         useVirtualStick(controlPrefs!=null&&controlPrefs.getBoolean("joystick",false));
         setGameControls(false);
@@ -588,8 +590,24 @@ public final class RpgModernActivity extends Activity {
     private Map<String,String> captureControlProfile(){
         Map<String,String> values=controls==null?new LinkedHashMap<>():controls.snapshot();
         values.put("joystick",Boolean.toString(usingVirtualStick()));
+        values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         if(gamepad!=null)values.putAll(gamepad.snapshot());
         return values;
+    }
+    private int preferredStickModel(){
+        int model=inheritedStickModel;
+        if(!universalControls&&controlPrefs!=null)model=controlPrefs.getInt("joystick.model",model);
+        return Math.max(1,Math.min(5,model));
+    }
+    private void chooseStickModel(){
+        if(!canEditGameControls()||virtualStick==null)return;
+        String[] labels={"Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
+        new AlertDialog.Builder(this).setTitle("Modelo do joystick")
+            .setSingleChoiceItems(labels,virtualStick.model()-1,(dialog,index)->{
+                dialog.dismiss();releaseKeys();
+                if(controlPrefs!=null)controlPrefs.edit().putInt("joystick.model",index+1).apply();
+                virtualStick.setModel(index+1);
+            }).setNegativeButton("Cancelar",null).show();
     }
     private boolean preferredStick(){
         boolean inherited="true".equals(inheritedStick);
@@ -602,6 +620,9 @@ public final class RpgModernActivity extends Activity {
         universalControls=state.universalActive;
         Map<String,String> values=chosen==null?Collections.emptyMap():chosen.settings;
         inheritedStick=values.get("joystick");
+        inheritedStickModel=1;
+        try{inheritedStickModel=Integer.parseInt(values.get("joystick.model"));}catch(NumberFormatException ignored){}
+        if(virtualStick!=null)virtualStick.setModel(preferredStickModel());
         controls.useProfile(values,universalControls);
         if(gamepad!=null)gamepad.useProfile(values,universalControls);
         useVirtualStick(preferredStick());
@@ -679,6 +700,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
         drawerItem("Mapeamento de controle",()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
+        drawerItem("Modelo do joystick",()->{closeDrawer();chooseStickModel();});
         drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",()->{
             if(!canEditGameControls())return;
             boolean enabled=!usingVirtualStick();
