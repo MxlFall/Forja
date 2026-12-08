@@ -31,13 +31,17 @@ public final class RpgModernActivity extends Activity {
     private RpgCoreOverrides coreOverrides;
     private Game currentGame;
     private org.json.JSONObject translationPatch;
-    private LinearLayout left,right,drawer;
+    private LinearLayout drawer;
+    private ForjaControlLayout controls;
+    private LinearLayout editorToolbar;
+    private View menuControl,cameraControl;
+    private boolean controlsBeforeEdit;
     private ScrollView drawerContainer;
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
     private ForjaGamepad gamepad;
     private ForjaVirtualStick virtualStick;
-    private LinearLayout directionPad;
+    private final java.util.List<View> directionButtons=new java.util.ArrayList<>();
     private android.content.SharedPreferences controlPrefs;
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
@@ -156,7 +160,7 @@ public final class RpgModernActivity extends Activity {
         }
     }
     private void showGameVideo(View view,WebChromeClient.CustomViewCallback callback){
-        releaseKeys();
+        finishControlLayout(false);releaseKeys();
         if(videoContainer!=null){if(callback!=null)callback.onCustomViewHidden();return;}
         recordDiagnostic("Video: fullscreen solicitado");
         ViewGroup content=findViewById(android.R.id.content);
@@ -300,7 +304,7 @@ public final class RpgModernActivity extends Activity {
     }
     private void startNativeVideo(File movie,String token,float volume){
         if(closing||web==null||isFinishing())return;
-        releaseKeys();
+        finishControlLayout(false);releaseKeys();
         stopNativeVideo();
         nativeVideoToken=token;nativePaused=activityPaused;nativeLastPosition=0;nativeLastProgress=android.os.SystemClock.elapsedRealtime();
         try{
@@ -451,43 +455,35 @@ public final class RpgModernActivity extends Activity {
         root.setMotionEventSplittingEnabled(true);
         root.setBackgroundColor(Color.BLACK);
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));
-        left=row();right=column();
-        LinearLayout dpad=column(),top=row(),middle=row(),bottom=row();
-        directionPad=dpad;
-        left.addView(dpad);
-        final int keySize=29, cell=dp(keySize);
-        for(LinearLayout strip:new LinearLayout[]{top,middle,bottom})
-            dpad.addView(strip,new LinearLayout.LayoutParams(3*cell,cell));
-        addKey(top,"▲","cursores_1/cima.png",38,keySize,keySize);
-        addKey(middle,"◀","cursores_1/esquerda.png",37,keySize,keySize);
-        middle.addView(new Space(this),new LinearLayout.LayoutParams(cell,cell));
-        addKey(middle,"▶","cursores_1/direita.png",39,keySize,keySize);
-        addKey(bottom,"▼","cursores_1/baixo.png",40,keySize,keySize);
+        controls=new ForjaControlLayout(this,controlPrefs);
+        root.addView(controls,new FrameLayout.LayoutParams(-1,-1));
+        directionButtons.add(addKey("up","▲","cursores_1/cima.png",38,29,29,false,38,67));
+        directionButtons.add(addKey("left","◀","cursores_1/esquerda.png",37,29,29,false,9,38));
+        directionButtons.add(addKey("right","▶","cursores_1/direita.png",39,29,29,false,67,38));
+        directionButtons.add(addKey("down","▼","cursores_1/baixo.png",40,29,29,false,38,9));
+        addKey("ok","OK","03_acao/ok.png",13,29,29,false,101,38);
+        addKey("advance","Avançar","02_funcoes/avancar.png",90,54,24,true,9,81);
+        addKey("back","Voltar","02_funcoes/voltar.png",27,54,24,true,9,57);
+        addKey("menu","Menu","02_funcoes/menu.png",88,54,24,true,9,33);
+        View hide=button("Ocultar","02_funcoes/ocultar.png");
+        controls.add("hide","Ocultar",hide,54,24,true,9,9);
+        hide.setOnClickListener(v->setGameControls(false));
+        virtualStick=new ForjaVirtualStick(this,inputState);
+        controls.add("stick","Joystick",virtualStick,87,87,false,9,9);
         useVirtualStick(controlPrefs!=null&&controlPrefs.getBoolean("joystick",false));
-        left.addView(new Space(this),new LinearLayout.LayoutParams(dp(5),cell));
-        addKey(left,"OK","03_acao/ok.png",13,keySize,keySize);
-        addKey(right,"Avançar","02_funcoes/avancar.png",90,54,24);
-        addKey(right,"Voltar","02_funcoes/voltar.png",27,54,24);
-        addKey(right,"Menu","02_funcoes/menu.png",88,54,24);
-        View hide=button("Ocultar","02_funcoes/ocultar.png");right.addView(hide,new LinearLayout.LayoutParams(dp(54),dp(24)));hide.setOnClickListener(v->setGameControls(false));
         setGameControls(false);
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT);
-        lp.setMargins(dp(9),0,0,dp(9));root.addView(left,lp);
-        FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);
-        rp.setMargins(0,0,dp(9),dp(9));root.addView(right,rp);
-        View menu=button("Forja","11_forja/forja.png");
+        View menu=button("Forja","11_forja/forja.png");menuControl=menu;
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(72),dp(32),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         mp.topMargin=dp(4);root.addView(menu,mp);
         menu.setOnClickListener(v->options());
-        View camera=button("Captura","02_funcoes/captura_de_tela.png");
+        View camera=button("Captura","02_funcoes/captura_de_tela.png");cameraControl=camera;
         FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(62),dp(28),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         cp.topMargin=dp(5);root.addView(camera,cp);camera.setTranslationX(-dp(70));camera.setOnClickListener(v->captureScene());
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
         FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);menu.bringToFront();
         root.setOnApplyWindowInsetsListener((v,insets)->{
-            lp.setMargins(dp(9)+insets.getSystemWindowInsetLeft(),0,0,dp(9)+insets.getSystemWindowInsetBottom());left.setLayoutParams(lp);
-            rp.setMargins(0,0,dp(9)+insets.getSystemWindowInsetRight(),dp(9)+insets.getSystemWindowInsetBottom());right.setLayoutParams(rp);
+            controls.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             mp.topMargin=dp(4)+insets.getSystemWindowInsetTop();menu.setLayoutParams(mp);
             cp.topMargin=dp(5)+insets.getSystemWindowInsetTop();camera.setLayoutParams(cp);
             dpLayout.setMargins(0,insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());scroll.setLayoutParams(dpLayout);
@@ -522,8 +518,8 @@ public final class RpgModernActivity extends Activity {
         float scale=active?1.08f:1f;
         view.animate().scaleX(scale).scaleY(scale).setDuration(active?65:90).start();
     }
-    private void addKey(LinearLayout row,String text,String entry,int key,int w,int h){
-        View b=button(text,entry);row.addView(b,new LinearLayout.LayoutParams(dp(w),dp(h)));
+    private View addKey(String id,String text,String entry,int key,int w,int h,boolean right,int edgeX,int bottom){
+        View b=button(text,entry);controls.add(id,text,b,w,h,right,edgeX,bottom);
         final String prefix="touch:"+touchPointers.size()+":";
         final java.util.Set<Integer> pointers=new java.util.HashSet<>();
         touchPointers.put(b,pointers);
@@ -542,6 +538,7 @@ public final class RpgModernActivity extends Activity {
             }
             return true;
         });
+        return b;
     }
     private void send(int code,boolean down){
         if(web==null)return;
@@ -563,7 +560,7 @@ public final class RpgModernActivity extends Activity {
         if(!focused)releaseKeys();
     }
     private boolean gamepadInGame(){
-        return !activityPaused&&!closing&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&keyboard==null&&nativeVideo==null&&videoContainer==null;
+        return !activityPaused&&!closing&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing());
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         if(gamepad!=null&&gamepadInGame()&&gamepad.key(event))return true;
@@ -575,16 +572,56 @@ public final class RpgModernActivity extends Activity {
     }
     private boolean usingVirtualStick(){return virtualStick!=null&&virtualStick.getVisibility()==View.VISIBLE;}
     private void useVirtualStick(boolean enabled){
-        if(directionPad==null||left==null)return;
+        if(controls==null)return;
         releaseKeys();
-        if(enabled&&virtualStick==null){
-            virtualStick=new ForjaVirtualStick(this,inputState);
-            left.addView(virtualStick,0,new LinearLayout.LayoutParams(dp(87),dp(87)));
-        }
-        directionPad.setVisibility(enabled?View.GONE:View.VISIBLE);
+        for(View v:directionButtons)v.setVisibility(enabled?View.GONE:View.VISIBLE);
         if(virtualStick!=null)virtualStick.setVisibility(enabled?View.VISIBLE:View.GONE);
     }
-    private void setGameControls(boolean visible){releaseKeys();int v=visible?View.VISIBLE:View.GONE;left.setVisibility(v);right.setVisibility(v);}
+    private boolean gameControlsVisible(){return controls!=null&&controls.getVisibility()==View.VISIBLE;}
+    private void setGameControls(boolean visible){
+        releaseKeys();
+        if(controls!=null)controls.setVisibility(visible?View.VISIBLE:View.GONE);
+    }
+    private void editControlLayout(){
+        if(controls==null||controls.isEditing()||nativeVideo!=null||videoContainer!=null)return;
+        closeDrawer();releaseKeys();controlsBeforeEdit=gameControlsVisible();setGameControls(true);
+        menuControl.setVisibility(View.GONE);cameraControl.setVisibility(View.GONE);
+        editorToolbar=column();editorToolbar.setBackgroundColor(0xee242424);editorToolbar.setPadding(dp(6),dp(3),dp(6),dp(3));editorToolbar.setClickable(true);
+        TextView title=new TextView(this);title.setTextColor(0xfff2e7d4);title.setTextSize(12);editorToolbar.addView(title);
+        LinearLayout sliders=row();editorToolbar.addView(sliders,new LinearLayout.LayoutParams(-1,-2));
+        SeekBar size=new SeekBar(this);size.setMax(120);
+        SeekBar alpha=new SeekBar(this);alpha.setMax(80);
+        TextView sizeText=new TextView(this);sizeText.setTextColor(Color.WHITE);sizeText.setTextSize(11);
+        TextView alphaText=new TextView(this);alphaText.setTextColor(Color.WHITE);alphaText.setTextSize(11);
+        sliders.addView(sizeText);sliders.addView(size,new LinearLayout.LayoutParams(0,dp(28),1));
+        sliders.addView(alphaText);sliders.addView(alpha,new LinearLayout.LayoutParams(0,dp(28),1));
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar v){}
+            public void onStopTrackingTouch(SeekBar v){}
+            public void onProgressChanged(SeekBar v,int progress,boolean fromUser){sizeText.setText("Tam. "+(60+progress)+"%");if(fromUser)controls.size(60+progress);}
+        });
+        alpha.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar v){}
+            public void onStopTrackingTouch(SeekBar v){}
+            public void onProgressChanged(SeekBar v,int progress,boolean fromUser){alphaText.setText("Opac. "+(20+progress)+"%");if(fromUser)controls.opacity(20+progress);}
+        });
+        LinearLayout actions=row();editorToolbar.addView(actions);
+        for(String label:new String[]{"Padrão","Cancelar","Salvar"}){
+            Button b=new Button(this);b.setText(label);b.setTextSize(11);b.setAllCaps(false);b.setMinHeight(0);b.setMinimumHeight(0);
+            actions.addView(b,new LinearLayout.LayoutParams(dp(92),dp(36)));
+            b.setOnClickListener(v->{if(label.equals("Padrão"))controls.defaults();else finishControlLayout(label.equals("Salvar"));});
+        }
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(380),getResources().getDisplayMetrics().widthPixels),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        overlay.addView(editorToolbar,lp);
+        controls.begin((label,scale,opacity)->{title.setText(label+" • arraste para posicionar");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeText.setText("Tam. "+scale+"%");alphaText.setText("Opac. "+opacity+"%");});
+    }
+    private void finishControlLayout(boolean save){
+        if(controls==null||!controls.isEditing())return;
+        controls.finish(save);
+        if(editorToolbar!=null){overlay.removeView(editorToolbar);editorToolbar=null;}
+        menuControl.setVisibility(View.VISIBLE);cameraControl.setVisibility(View.VISIBLE);
+        setGameControls(controlsBeforeEdit);
+    }
     private void drawerItem(String label,Runnable action){
         Button button=new Button(this);button.setText(label);button.setTextSize(13);button.setAllCaps(false);button.setTextColor(0xffe8dfcd);button.setBackgroundColor(0xff303030);
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
@@ -596,7 +633,8 @@ public final class RpgModernActivity extends Activity {
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
         drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
         drawerItem("Forja • "+files.engine,()->closeDrawer());
-        drawerItem(left.getVisibility()==View.VISIBLE?"Ocultar controles":"Mostrar controles",()->{setGameControls(left.getVisibility()!=View.VISIBLE);closeDrawer();});
+        drawerItem(gameControlsVisible()?"Ocultar controles":"Mostrar controles",()->{setGameControls(!gameControlsVisible());closeDrawer();});
+        drawerItem("Editar layout dos controles",()->editControlLayout());
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
         drawerItem("Mapeamento de controle",()->{closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
@@ -735,8 +773,8 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
-    @Override public void onBackPressed(){if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
-    @Override protected void onPause(){activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
+    @Override public void onBackPressed(){if(controls!=null&&controls.isEditing()){finishControlLayout(false);return;}if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
+    @Override protected void onPause(){finishControlLayout(false);activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();activityPaused=false;if(gamepad!=null)gamepad.start();nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
     @Override protected void onDestroy(){
         if(gamepad!=null)gamepad.stop();releaseKeys();
