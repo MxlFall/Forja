@@ -71,6 +71,8 @@ public final class RpgModernActivity extends Activity {
     private FrameLayout videoContainer,nativeVideoLayer;
     private VideoView nativeVideo;
     private String nativeVideoToken;
+    private View hiddenSceneCover;
+    private boolean controlsBeforeHide;
     private boolean nativePrepared,nativePaused,activityPaused;
     private AlertDialog videoFailureDialog;
     private int nativeLastPosition;
@@ -493,7 +495,7 @@ public final class RpgModernActivity extends Activity {
         View hide=button("Ocultar","02_funcoes/ocultar.png");
         controls.add("hide","Ocultar",hide,54,24,true,9,9);
         registerSkin("hide",hide);
-        hide.setOnClickListener(v->setGameControls(false));
+        hide.setOnClickListener(v->hideScene());
         virtualStick=new ForjaVirtualStick(this,inputState);
         virtualStick.setModel(preferredStickModel());
         controls.add("stick","Joystick",virtualStick,87,87,false,9,9);
@@ -590,7 +592,7 @@ public final class RpgModernActivity extends Activity {
         if(!focused)releaseKeys();
     }
     private boolean gamepadInGame(){
-        return !activityPaused&&!closing&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing());
+        return !activityPaused&&!closing&&hiddenSceneCover==null&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing());
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         if(gamepad!=null&&gamepadInGame()&&gamepad.key(event))return true;
@@ -876,6 +878,26 @@ public final class RpgModernActivity extends Activity {
         }
         return true;
     }
+    private void hideScene(){
+        if(hiddenSceneCover!=null||overlay==null||web==null||closing||nativeVideo!=null||videoContainer!=null)return;
+        controlsBeforeHide=gameControlsVisible();
+        closeDrawer();releaseKeys();setGameControls(false);
+        menuControl.setVisibility(View.GONE);cameraControl.setVisibility(View.GONE);
+        // PIXI renderable is independent of a window's game-managed visibility.
+        // Restrict this to the standard dialogue windows; never change game data.
+        web.evaluateJavascript("(function(){try{var s=window.SceneManager&&SceneManager._scene;if(!s)return;var a=[],m=s._messageWindow;function add(w){if(w&&typeof w.renderable==='boolean'&&!a.some(function(x){return x.w===w;})){a.push({w:w,r:w.renderable});w.renderable=false;}}add(m);if(m&&typeof m.subWindows==='function'){var l=m.subWindows();if(l)l.forEach(add);}['_nameBoxWindow','_choiceListWindow','_numberInputWindow','_eventItemWindow','_goldWindow'].forEach(function(k){add(s[k]);if(m)add(m[k]);});window.ForjaHiddenMessageWindows=a;}catch(e){}})();",null);
+        View cover=new View(this);cover.setBackgroundColor(Color.TRANSPARENT);
+        cover.setContentDescription("Toque para mostrar a interface");
+        cover.setClickable(true);cover.setOnClickListener(v->showScene());
+        hiddenSceneCover=cover;overlay.addView(cover,new FrameLayout.LayoutParams(-1,-1));
+    }
+    private void showScene(){
+        if(hiddenSceneCover==null)return;
+        overlay.removeView(hiddenSceneCover);hiddenSceneCover=null;
+        if(web!=null)web.evaluateJavascript("(function(){var a=window.ForjaHiddenMessageWindows||[];delete window.ForjaHiddenMessageWindows;a.forEach(function(x){try{if(x.w&&!x.w.destroyed)x.w.renderable=x.r;}catch(e){}});})();",null);
+        menuControl.setVisibility(View.VISIBLE);cameraControl.setVisibility(View.VISIBLE);
+        setGameControls(controlsBeforeHide);
+    }
     private boolean gameControlsVisible(){return controls!=null&&controls.getVisibility()==View.VISIBLE;}
     private void setGameControls(boolean visible){
         releaseKeys();
@@ -932,6 +954,7 @@ public final class RpgModernActivity extends Activity {
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
         drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
         drawerItem("Forja • "+files.engine,()->closeDrawer());
+        drawerItem("Ocultar interface",()->hideScene());
         drawerItem(gameControlsVisible()?"Ocultar controles":"Mostrar controles",()->{setGameControls(!gameControlsVisible());closeDrawer();});
         drawerItem(universalControls?"Perfis de controle • universal ativo":"Perfis de controle",()->{closeDrawer();releaseKeys();if(profileMenu!=null)profileMenu.show();});
         drawerItem("Editar layout dos controles",()->editControlLayout());
@@ -1077,8 +1100,8 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
-    @Override public void onBackPressed(){if(controls!=null&&controls.isEditing()){finishControlLayout(false);return;}if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
-    @Override protected void onPause(){finishControlLayout(false);activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
+    @Override public void onBackPressed(){if(hiddenSceneCover!=null){showScene();return;}if(controls!=null&&controls.isEditing()){finishControlLayout(false);return;}if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
+    @Override protected void onPause(){showScene();finishControlLayout(false);activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();activityPaused=false;if(gamepad!=null)gamepad.start();nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
     @Override protected void onDestroy(){
         if(gamepad!=null)gamepad.stop();releaseKeys();
