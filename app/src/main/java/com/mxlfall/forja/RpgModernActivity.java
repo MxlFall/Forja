@@ -503,13 +503,31 @@ public final class RpgModernActivity extends Activity {
         }catch(Exception ignored){}
         Button b=new Button(this);b.setText(text);b.setContentDescription(text);b.setAllCaps(false);return b;
     }
-    private final Set<Integer> pressed=new HashSet<>();
+    private final ForjaInputState inputState=new ForjaInputState(this::send);
+    private final java.util.Map<View,java.util.Set<Integer>> touchPointers=new java.util.LinkedHashMap<>();
+    private void pulse(View view,boolean active){
+        view.animate().cancel();
+        float scale=active?1.08f:1f;
+        view.animate().scaleX(scale).scaleY(scale).setDuration(active?65:90).start();
+    }
     private void addKey(LinearLayout row,String text,String entry,int key,int w,int h){
         View b=button(text,entry);row.addView(b,new LinearLayout.LayoutParams(dp(w),dp(h)));
+        final String prefix="touch:"+touchPointers.size()+":";
+        final java.util.Set<Integer> pointers=new java.util.HashSet<>();
+        touchPointers.put(b,pointers);
         b.setOnTouchListener((v,event)->{
             int action=event.getActionMasked();
-            if(action==MotionEvent.ACTION_DOWN){if(pressed.add(key))send(key,true);}
-            else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){if(pressed.remove(key))send(key,false);if(action==MotionEvent.ACTION_UP)v.performClick();}
+            if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+                int id=event.getPointerId(event.getActionIndex());
+                if(pointers.add(id)){inputState.replace(prefix+id,key);pulse(v,true);}
+            }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+                int id=event.getPointerId(event.getActionIndex());
+                if(pointers.remove(id))inputState.release(prefix+id);
+                if(pointers.isEmpty())pulse(v,false);
+                if(action==MotionEvent.ACTION_UP)v.performClick();
+            }else if(action==MotionEvent.ACTION_CANCEL){
+                pointers.clear();inputState.releasePrefix(prefix);pulse(v,false);
+            }
             return true;
         });
     }
@@ -519,7 +537,17 @@ public final class RpgModernActivity extends Activity {
         String physical=code==90?"KeyZ":code==88?"KeyX":key;
         web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+physical+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
     }
-    private void releaseKeys(){for(Integer key:new ArrayList<>(pressed))send(key,false);pressed.clear();}
+    private void releaseKeys(){
+        inputState.releaseAll();
+        for(java.util.Map.Entry<View,java.util.Set<Integer>> item:touchPointers.entrySet()){
+            item.getValue().clear();
+            View view=item.getKey();view.animate().cancel();view.setScaleX(1f);view.setScaleY(1f);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused)releaseKeys();
+    }
     private void setGameControls(boolean visible){releaseKeys();int v=visible?View.VISIBLE:View.GONE;left.setVisibility(v);right.setVisibility(v);}
     private void drawerItem(String label,Runnable action){
         Button button=new Button(this);button.setText(label);button.setTextSize(13);button.setAllCaps(false);button.setTextColor(0xffe8dfcd);button.setBackgroundColor(0xff303030);
