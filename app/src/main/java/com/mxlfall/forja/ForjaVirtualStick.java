@@ -20,7 +20,8 @@ final class ForjaVirtualStick extends View {
     private final ForjaInputState input;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final RectF rect=new RectF();
-    private final Bitmap base,thumb;
+    private Bitmap base,thumb;
+    private int model;
     private int pointer=-1,horizontal,vertical;
     private float offsetX,offsetY;
 
@@ -28,12 +29,19 @@ final class ForjaVirtualStick extends View {
         super(context);
         this.input=input;
         setContentDescription("Forja Joystick");
-        base=load(context,"base");
-        thumb=load(context,"circulo");
+        setModel(1);
     }
-    private static Bitmap load(Context context,String part){
-        String modern="01_joysticks/joystick_1_"+part+".png";
-        String legacy="07_joysticks/joystick_1_"+part+".png";
+    int model(){return model;}
+    void setModel(int requested){
+        int next=Math.max(1,Math.min(5,requested));
+        if(model==next)return;
+        reset();model=next;
+        base=load(getContext(),next,"base");thumb=load(getContext(),next,"circulo");
+        invalidate();
+    }
+    static Bitmap load(Context context,int model,String part){
+        String modern="01_joysticks/joystick_"+model+"_"+part+".png";
+        String legacy="07_joysticks/joystick_"+model+"_"+part+".png";
         try{
             File current=VirtualButtons.current(context);
             if(current!=null)for(String name:new String[]{modern,legacy}){
@@ -44,7 +52,7 @@ final class ForjaVirtualStick extends View {
                 }
             }
         }catch(Exception ignored){}
-        try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("forja-art/virtual-buttons.zip"))){
+        for(String pack:new String[]{"Forja_Botoes.zip","virtual-buttons.zip"})try(ZipInputStream zip=new ZipInputStream(context.getAssets().open("forja-art/"+pack))){
             ZipEntry entry;
             while((entry=zip.getNextEntry())!=null){
                 if(modern.equals(entry.getName())||legacy.equals(entry.getName())){
@@ -61,10 +69,12 @@ final class ForjaVirtualStick extends View {
         float cx=getWidth()/2f,cy=getHeight()/2f,s=Math.min(getWidth(),getHeight());
         float br=s/2f,tr=s*176f/1024f;
         rect.set(cx-br,cy-br,cx+br,cy+br);
+        paint.setColor(0xffffffff);
         if(base!=null)canvas.drawBitmap(base,null,rect,paint);
         else{paint.setColor(0x55444444);canvas.drawCircle(cx,cy,br,paint);paint.setColor(0xaacccccc);canvas.drawCircle(cx,cy,br*0.85f,paint);}
         float tx=cx+offsetX,ty=cy+offsetY;
         rect.set(tx-tr,ty-tr,tx+tr,ty+tr);
+        paint.setColor(0xffffffff);
         if(thumb!=null)canvas.drawBitmap(thumb,null,rect,paint);
         else{paint.setColor(0xff777777);canvas.drawCircle(tx,ty,tr,paint);}
     }
