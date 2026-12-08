@@ -60,7 +60,7 @@ final class ForjaLocalControllers implements InputManager.InputDeviceListener {
     private void remove(int id){devices.remove(id);players.disconnect(id);}
     @Override public void onInputDeviceAdded(int id){if(registered)sync(id);}
     @Override public void onInputDeviceRemoved(int id){if(registered)remove(id);}
-    @Override public void onInputDeviceChanged(int id){if(registered){players.deviceInput(id,"changed");sync(id);}}
+    @Override public void onInputDeviceChanged(int id){if(registered){players.releaseDevice(id);sync(id);}}
     int player(int device){return players.player(device);}
     void input(int device,String source,int... keys){
         if(!registered)return;
