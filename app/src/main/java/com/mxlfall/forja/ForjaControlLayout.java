@@ -1,0 +1,167 @@
+package com.mxlfall.forja;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Independent control positions in normalized usable-screen coordinates.
+ * Editing intercepts game input. Save and cancel are separate operations.
+ */
+final class ForjaControlLayout extends FrameLayout {
+    interface Selection { void changed(String label,int size,int opacity); }
+    private static final String PREFIX="layout.v1.";
+    private final SharedPreferences prefs;
+    private final Map<View,Item> items=new LinkedHashMap<>();
+    private final Paint outline=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Selection listener;
+    private Item selected;
+    private boolean editing;
+    private int pointer=-1;
+    private float deltaX,deltaY;
+    private int insetLeft,insetTop,insetRight,insetBottom;
+
+    private static final class Item {
+        final String id,label;
+        final View view;
+        final int width,height,edgeX,bottom;
+        final boolean right;
+        float x=-1f,y=-1f;
+        int size=100,opacity=100;
+        Item(String id,String label,View view,int width,int height,boolean right,int edgeX,int bottom){
+            this.id=id;this.label=label;this.view=view;this.width=width;this.height=height;
+            this.right=right;this.edgeX=edgeX;this.bottom=bottom;
+        }
+    }
+    ForjaControlLayout(Context context,SharedPreferences prefs){
+        super(context);
+        this.prefs=prefs;
+        setMotionEventSplittingEnabled(true);setClipChildren(false);
+        setClipToPadding(false);setClickable(false);
+        outline.setColor(0xffe0b85f);outline.setStyle(Paint.Style.STROKE);
+        outline.setStrokeWidth(dp(2));
+    }
+    private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private static float clamp(float n,float lo,float hi){return Math.max(lo,Math.min(hi,n));}
+    private static float normalized(float n){return Float.isNaN(n)||Float.isInfinite(n)||n<0f?-1f:clamp(n,0f,1f);}
+    void add(String id,String label,View view,int w,int h,boolean right,int edgeX,int bottom){
+        Item item=new Item(id,label,view,w,h,right,edgeX,bottom);
+        items.put(view,item);
+        addView(view,new FrameLayout.LayoutParams(dp(w),dp(h)));
+        restore(item);
+    }
+    private void restore(Item i){
+        i.x=i.y=-1f;i.size=i.opacity=100;
+        if(prefs!=null)try{
+            String p=PREFIX+i.id+".";
+            i.x=normalized(prefs.getFloat(p+"x",-1));i.y=normalized(prefs.getFloat(p+"y",-1));
+            i.size=(int)clamp(prefs.getInt(p+"size",100),60,180);
+            i.opacity=(int)clamp(prefs.getInt(p+"opacity",100),20,100);
+        }catch(ClassCastException ignored){i.x=i.y=-1f;i.size=i.opacity=100;}
+        appearance(i);
+    }
+    private void appearance(Item i){
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)i.view.getLayoutParams();
+        lp.width=Math.max(1,dp(i.width*i.size/100f));lp.height=Math.max(1,dp(i.height*i.size/100f));
+        i.view.setLayoutParams(lp);
+        i.view.setAlpha(editing?Math.max(.45f,i.opacity/100f):i.opacity/100f);
+    }
+    void insets(int left,int top,int right,int bottom){
+        insetLeft=left;insetTop=top;insetRight=right;insetBottom=bottom;requestLayout();
+    }
+    private int availableWidth(){return Math.max(1,getWidth()-insetLeft-insetRight);}
+    private int availableHeight(){return Math.max(1,getHeight()-insetTop-insetBottom);}
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+        int aw=availableWidth(),ah=availableHeight();
+        for(Item i:items.values()){
+            View v=i.view;if(v.getVisibility()==GONE)continue;
+            int w=v.getMeasuredWidth(),h=v.getMeasuredHeight();
+            float cx=i.x>=0?i.x*aw:i.right?aw-dp(i.edgeX)-w/2f:dp(i.edgeX)+w/2f;
+            float cy=i.y>=0?i.y*ah:ah-dp(i.bottom)-h/2f;
+            int x=insetLeft+Math.round(clamp(cx-w/2f,0f,Math.max(0,aw-w)));
+            int y=insetTop+Math.round(clamp(cy-h/2f,0f,Math.max(0,ah-h)));
+            v.layout(x,y,x+w,y+h);
+        }
+    }
+    boolean isEditing(){return editing;}
+    void begin(Selection listener){
+        this.listener=listener;editing=true;selected=null;pointer=-1;
+        for(Item i:items.values())appearance(i);
+        for(Item i:items.values())if(i.view.getVisibility()==VISIBLE){select(i);break;}
+        invalidate();
+    }
+    private void select(Item i){
+        selected=i;if(listener!=null)listener.changed(i.label,i.size,i.opacity);
+        invalidate();
+    }
+    void size(int value){
+        if(!editing||selected==null)return;
+        selected.size=(int)clamp(value,60,180);appearance(selected);invalidate();
+    }
+    void opacity(int value){
+        if(!editing||selected==null)return;
+        selected.opacity=(int)clamp(value,20,100);appearance(selected);invalidate();
+    }
+    void defaults(){
+        if(!editing)return;
+        for(Item i:items.values()){i.x=i.y=-1f;i.size=i.opacity=100;appearance(i);}
+        if(selected!=null)select(selected);requestLayout();
+    }
+    void finish(boolean save){
+        if(!editing)return;
+        if(save&&prefs!=null){
+            SharedPreferences.Editor e=prefs.edit();
+            for(Item i:items.values()){
+                String p=PREFIX+i.id+".";
+                e.putFloat(p+"x",i.x).putFloat(p+"y",i.y).putInt(p+"size",i.size).putInt(p+"opacity",i.opacity);
+            }
+            e.apply();
+        }
+        editing=false;pointer=-1;selected=null;listener=null;
+        for(Item i:items.values())if(save)appearance(i);else restore(i);
+        requestLayout();invalidate();
+    }
+    @Override public boolean onInterceptTouchEvent(MotionEvent e){return editing||super.onInterceptTouchEvent(e);}
+    @Override public boolean onTouchEvent(MotionEvent e){
+        if(!editing)return super.onTouchEvent(e);
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            pointer=e.getPointerId(0);
+            ArrayList<Item> ordered=new ArrayList<>(items.values());
+            for(int n=ordered.size()-1;n>=0;n--){
+                Item i=ordered.get(n);View v=i.view;
+                if(v.getVisibility()==VISIBLE&&e.getX()>=v.getLeft()&&e.getX()<=v.getRight()&&
+                    e.getY()>=v.getTop()&&e.getY()<=v.getBottom()){
+                    select(i);deltaX=(v.getLeft()+v.getRight())/2f-e.getX();
+                    deltaY=(v.getTop()+v.getBottom())/2f-e.getY();return true;
+                }
+            }
+            pointer=-1;
+        }else if(action==MotionEvent.ACTION_MOVE&&selected!=null&&pointer>=0){
+            int index=e.findPointerIndex(pointer);
+            if(index>=0){
+                int aw=availableWidth(),ah=availableHeight();
+                float hw=Math.min(aw/2f,selected.view.getWidth()/2f);
+                float hh=Math.min(ah/2f,selected.view.getHeight()/2f);
+                selected.x=clamp(e.getX(index)+deltaX-insetLeft,hw,aw-hw)/aw;
+                selected.y=clamp(e.getY(index)+deltaY-insetTop,hh,ah-hh)/ah;
+                requestLayout();invalidate();
+            }
+        }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||
+            (action==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(e.getActionIndex())==pointer))pointer=-1;
+        return true;
+    }
+    @Override protected void dispatchDraw(Canvas canvas){
+        super.dispatchDraw(canvas);
+        if(editing&&selected!=null&&selected.view.getVisibility()==VISIBLE){
+            View v=selected.view;
+            canvas.drawRect(v.getLeft(),v.getTop(),v.getRight(),v.getBottom(),outline);
+        }
+    }
+}
