@@ -6,6 +6,7 @@ on:
       - 'app/src/main/java/**'
       - 'app/src/main/assets/forja-art/**'
       - 'tools/Forja*Test.java'
+      - 'runtime/android/**'
       - '.github/workflows/controls-check.yml'
       - '**/*.gradle'
   workflow_dispatch:
@@ -76,5 +77,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Preparar overlay Ren'Py para compilação isolada
+        run: |
+          mkdir -p app/src/main/java/org/renpy/android
+          cp runtime/android/ForjaEdgeControls.java app/src/main/java/org/renpy/android/
+          sed 's/^package com.mxlfall.forja;/package org.renpy.android;/' app/src/main/java/com/mxlfall/forja/ForjaCompactKeyboard.java > app/src/main/java/org/renpy/android/ForjaCompactKeyboard.java
       - name: Validar compilação Java Android
         run: gradle :app:compileDebugJavaWithJavac --no-daemon
