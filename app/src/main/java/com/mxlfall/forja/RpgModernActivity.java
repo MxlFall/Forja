@@ -47,6 +47,11 @@ public final class RpgModernActivity extends Activity {
     private boolean universalControls;
     private String inheritedStick;
     private int inheritedStickModel=1;
+    private ForjaButtonArt buttonArt;
+    private final Map<String,ImageButton> skinButtons=new LinkedHashMap<>();
+    private final Map<String,android.graphics.drawable.Drawable> defaultSkins=new HashMap<>();
+    private final Map<String,String> currentSkins=new LinkedHashMap<>();
+    private Map<String,String> inheritedSkins=Collections.emptyMap();
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
@@ -465,6 +470,7 @@ public final class RpgModernActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));
         controls=new ForjaControlLayout(this,controlPrefs);
+        buttonArt=new ForjaButtonArt(this);
         root.addView(controls,new FrameLayout.LayoutParams(-1,-1));
         directionButtons.add(addKey("up","▲","cursores_1/cima.png",38,29,29,false,38,67));
         directionButtons.add(addKey("left","◀","cursores_1/esquerda.png",37,29,29,false,9,38));
@@ -476,6 +482,7 @@ public final class RpgModernActivity extends Activity {
         addKey("menu","Menu","02_funcoes/menu.png",88,54,24,true,9,33);
         View hide=button("Ocultar","02_funcoes/ocultar.png");
         controls.add("hide","Ocultar",hide,54,24,true,9,9);
+        registerSkin("hide",hide);
         hide.setOnClickListener(v->setGameControls(false));
         virtualStick=new ForjaVirtualStick(this,inputState);
         virtualStick.setModel(preferredStickModel());
@@ -530,6 +537,7 @@ public final class RpgModernActivity extends Activity {
     }
     private View addKey(String controlId,String text,String entry,int key,int w,int h,boolean right,int edgeX,int bottom){
         View b=button(text,entry);controls.add(controlId,text,b,w,h,right,edgeX,bottom);
+        registerSkin(controlId,b);
         final String prefix="touch:"+touchPointers.size()+":";
         final java.util.Set<Integer> pointers=new java.util.HashSet<>();
         touchPointers.put(b,pointers);
@@ -587,10 +595,74 @@ public final class RpgModernActivity extends Activity {
         for(View v:directionButtons)v.setVisibility(enabled?View.GONE:View.VISIBLE);
         if(virtualStick!=null)virtualStick.setVisibility(enabled?View.VISIBLE:View.GONE);
     }
+    private void registerSkin(String id,View view){
+        if(!(view instanceof ImageButton))return;
+        ImageButton b=(ImageButton)view;
+        skinButtons.put(id,b);defaultSkins.put(id,b.getDrawable());
+        applySkin(id,skinPreference(id));
+    }
+    private String skinPreference(String id){
+        String key="skin.v1."+id;
+        String inherited=inheritedSkins.get(key);
+        if(inherited==null)inherited="";
+        return !universalControls&&controlPrefs!=null?controlPrefs.getString(key,inherited):inherited;
+    }
+    private void applySkin(String id,String path){
+        ImageButton b=skinButtons.get(id);
+        if(b==null)return;
+        android.graphics.Bitmap bitmap=buttonArt.load(path);
+        if(bitmap!=null){b.setImageBitmap(bitmap);currentSkins.put(id,path);}
+        else{b.setImageDrawable(defaultSkins.get(id));currentSkins.put(id,"");}
+    }
+    private void refreshSkins(Map<String,String> values){
+        inheritedSkins=new LinkedHashMap<>(values);
+        for(String id:skinButtons.keySet())applySkin(id,skinPreference(id));
+    }
+    private void chooseButtonSkin(){
+        if(!canEditGameControls()||buttonArt==null)return;
+        List<String> ids=new ArrayList<>(skinButtons.keySet());
+        if(ids.isEmpty()){Toast.makeText(this,"Nenhuma imagem de controle disponível.",Toast.LENGTH_SHORT).show();return;}
+        String[] labels=new String[ids.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=String.valueOf(skinButtons.get(ids.get(i)).getContentDescription());
+        new AlertDialog.Builder(this).setTitle("Aparência dos botões").setItems(labels,(d,i)->chooseSkinCategory(ids.get(i))).setNegativeButton("Fechar",null).show();
+    }
+    private void chooseSkinCategory(String id){
+        List<String> categories=buttonArt.categories();
+        List<String> labels=new ArrayList<>();labels.add("Restaurar aparência padrão");
+        for(String category:categories)labels.add(category.substring(3).replace('_',' '));
+        new AlertDialog.Builder(this).setTitle("Escolher categoria")
+            .setItems(labels.toArray(new String[0]),(d,i)->{
+                if(i==0)saveSkin(id,"");else chooseSkinImage(id,categories.get(i-1));
+            }).setNegativeButton("Voltar",(d,i)->chooseButtonSkin()).show();
+    }
+    private void chooseSkinImage(String id,String category){
+        List<String> paths=buttonArt.inCategory(category);
+        String[] labels=new String[paths.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=paths.get(i).substring(category.length()+1).replace(".png","").replace('_',' ');
+        new AlertDialog.Builder(this).setTitle("Escolher imagem")
+            .setItems(labels,(d,i)->previewSkin(id,paths.get(i)))
+            .setNegativeButton("Voltar",(d,i)->chooseSkinCategory(id)).show();
+    }
+    private void previewSkin(String id,String path){
+        android.graphics.Bitmap bitmap=buttonArt.load(path);
+        if(bitmap==null){Toast.makeText(this,"Imagem indisponível.",Toast.LENGTH_SHORT).show();return;}
+        ImageView preview=new ImageView(this);preview.setImageBitmap(bitmap);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setAdjustViewBounds(true);
+        preview.setMaxHeight(dp(120));preview.setPadding(dp(16),dp(8),dp(16),dp(8));
+        new AlertDialog.Builder(this).setTitle("Prévia do botão").setView(preview)
+            .setPositiveButton("Aplicar",(d,i)->saveSkin(id,path))
+            .setNegativeButton("Cancelar",null).show();
+    }
+    private void saveSkin(String id,String path){
+        if(!canEditGameControls())return;
+        if(controlPrefs!=null)controlPrefs.edit().putString("skin.v1."+id,path).apply();
+        releaseKeys();applySkin(id,path);
+    }
     private Map<String,String> captureControlProfile(){
         Map<String,String> values=controls==null?new LinkedHashMap<>():controls.snapshot();
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
+        for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
         if(gamepad!=null)values.putAll(gamepad.snapshot());
         return values;
     }
@@ -624,6 +696,7 @@ public final class RpgModernActivity extends Activity {
         try{inheritedStickModel=Integer.parseInt(values.get("joystick.model"));}catch(NumberFormatException ignored){}
         if(virtualStick!=null)virtualStick.setModel(preferredStickModel());
         controls.useProfile(values,universalControls);
+        refreshSkins(values);
         if(gamepad!=null)gamepad.useProfile(values,universalControls);
         useVirtualStick(preferredStick());
     }
@@ -700,6 +773,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
         drawerItem("Mapeamento de controle",()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
+        drawerItem("Aparência dos botões",()->{closeDrawer();chooseButtonSkin();});
         drawerItem("Modelo do joystick",()->{closeDrawer();chooseStickModel();});
         drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",()->{
             if(!canEditGameControls())return;
