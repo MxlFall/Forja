@@ -5,7 +5,7 @@ on:
     paths:
       - 'app/src/main/java/**'
       - 'app/src/main/assets/forja-art/**'
-      - 'tools/ForjaInputStateTest.java'
+      - 'tools/Forja*Test.java'
       - '.github/workflows/controls-check.yml'
       - '**/*.gradle'
   workflow_dispatch:
@@ -62,6 +62,8 @@ jobs:
           mkdir -p /tmp/forja-input
           javac -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaInputState.java tools/ForjaInputStateTest.java
           java -cp /tmp/forja-input ForjaInputStateTest
+          javac -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaProfileRules.java tools/ForjaProfileRulesTest.java
+          java -cp /tmp/forja-input ForjaProfileRulesTest
       - name: Usar Android SDK preinstalado no runner
         run: |
           test -d "$ANDROID_HOME"
