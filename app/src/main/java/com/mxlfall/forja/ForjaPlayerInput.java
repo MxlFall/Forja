@@ -72,6 +72,10 @@ public final class ForjaPlayerInput {
         assigned.put(device,target);
         remembered[target-1]=connected.get(device);
     }
+    public void releaseDevice(int device){
+        int port=player(device);
+        if(port>0)inputs[port-1].releasePrefix(prefix(device));
+    }
     public void disconnect(int device){
         int old=player(device);
         if(old>0)inputs[old-1].releasePrefix(prefix(device));
