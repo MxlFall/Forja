@@ -853,9 +853,8 @@ public final class RpgModernActivity extends Activity {
     private void applyControlProfile(ForjaProfileStore.Snapshot state,String system,String gameId){
         if(controls==null||closing)return;
         finishControlLayout(false);releaseKeys();
-        ForjaProfileRules.Profile chosen=state.universalActive?state.profiles.get(state.universalId):state.selected(system,gameId);
         universalControls=state.universalActive;
-        Map<String,String> values=chosen==null?Collections.emptyMap():chosen.settings;
+        Map<String,String> values=state.inherited(system,gameId);
         inheritedStick=values.get("joystick");
         inheritedStickModel=1;
         try{inheritedStickModel=Integer.parseInt(values.get("joystick.model"));}catch(NumberFormatException ignored){}
