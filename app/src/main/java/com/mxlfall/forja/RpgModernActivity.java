@@ -36,6 +36,9 @@ public final class RpgModernActivity extends Activity {
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
     private ForjaGamepad gamepad;
+    private ForjaVirtualStick virtualStick;
+    private LinearLayout directionPad;
+    private android.content.SharedPreferences controlPrefs;
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
@@ -59,7 +62,9 @@ public final class RpgModernActivity extends Activity {
             String source=getIntent().getStringExtra("forja_uri"),name=getIntent().getStringExtra("forja_name");
             if(source==null||name==null||name.trim().isEmpty())throw new IOException("Selecione um jogo na biblioteca.");
             Game game=new Game(name,"RPG Maker",source);currentGame=game;
-            gamepad=new ForjaGamepad(this,inputState,RenPyGames.digest(source));
+            String controlId=RenPyGames.digest(source);
+            gamepad=new ForjaGamepad(this,inputState,controlId);
+            controlPrefs=getSharedPreferences("forja-touch-v1-"+controlId,MODE_PRIVATE);
             File original=RenPyGames.resolveExternalFolder(this,source).getCanonicalFile();
             String kind=PcGameValidator.rpg(original);
             if(!kind.equals("RPG Maker MV")&&!kind.equals("RPG Maker MZ"))throw new IOException("Selecione um jogo MV ou MZ.");
@@ -151,6 +156,7 @@ public final class RpgModernActivity extends Activity {
         }
     }
     private void showGameVideo(View view,WebChromeClient.CustomViewCallback callback){
+        releaseKeys();
         if(videoContainer!=null){if(callback!=null)callback.onCustomViewHidden();return;}
         recordDiagnostic("Video: fullscreen solicitado");
         ViewGroup content=findViewById(android.R.id.content);
@@ -294,6 +300,7 @@ public final class RpgModernActivity extends Activity {
     }
     private void startNativeVideo(File movie,String token,float volume){
         if(closing||web==null||isFinishing())return;
+        releaseKeys();
         stopNativeVideo();
         nativeVideoToken=token;nativePaused=activityPaused;nativeLastPosition=0;nativeLastProgress=android.os.SystemClock.elapsedRealtime();
         try{
@@ -437,14 +444,16 @@ public final class RpgModernActivity extends Activity {
         @JavascriptInterface public String keys(){try{return new JSONArray(Arrays.asList(saves.keys())).toString();}catch(IOException e){throw new IllegalStateException(e);}}
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER);return v;}
-    private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);v.setGravity(Gravity.CENTER_HORIZONTAL);return v;}
+    private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER);v.setClipChildren(false);v.setMotionEventSplittingEnabled(true);return v;}
+    private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);v.setGravity(Gravity.CENTER_HORIZONTAL);v.setClipChildren(false);v.setMotionEventSplittingEnabled(true);return v;}
     private void buildLayout(){
         FrameLayout root=new FrameLayout(this);overlay=root;
+        root.setMotionEventSplittingEnabled(true);
         root.setBackgroundColor(Color.BLACK);
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));
         left=row();right=column();
         LinearLayout dpad=column(),top=row(),middle=row(),bottom=row();
+        directionPad=dpad;
         left.addView(dpad);
         final int keySize=29, cell=dp(keySize);
         for(LinearLayout strip:new LinearLayout[]{top,middle,bottom})
@@ -454,6 +463,7 @@ public final class RpgModernActivity extends Activity {
         middle.addView(new Space(this),new LinearLayout.LayoutParams(cell,cell));
         addKey(middle,"▶","cursores_1/direita.png",39,keySize,keySize);
         addKey(bottom,"▼","cursores_1/baixo.png",40,keySize,keySize);
+        useVirtualStick(controlPrefs!=null&&controlPrefs.getBoolean("joystick",false));
         left.addView(new Space(this),new LinearLayout.LayoutParams(dp(5),cell));
         addKey(left,"OK","03_acao/ok.png",13,keySize,keySize);
         addKey(right,"Avançar","02_funcoes/avancar.png",90,54,24);
@@ -540,6 +550,7 @@ public final class RpgModernActivity extends Activity {
         web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+physical+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
     }
     private void releaseKeys(){
+        if(virtualStick!=null)virtualStick.reset();
         if(gamepad!=null)gamepad.clear();
         inputState.releaseAll();
         for(java.util.Map.Entry<View,java.util.Set<Integer>> item:touchPointers.entrySet()){
@@ -562,6 +573,17 @@ public final class RpgModernActivity extends Activity {
         if(gamepad!=null&&gamepadInGame()&&gamepad.motion(event))return true;
         return super.dispatchGenericMotionEvent(event);
     }
+    private boolean usingVirtualStick(){return virtualStick!=null&&virtualStick.getVisibility()==View.VISIBLE;}
+    private void useVirtualStick(boolean enabled){
+        if(directionPad==null||left==null)return;
+        releaseKeys();
+        if(enabled&&virtualStick==null){
+            virtualStick=new ForjaVirtualStick(this,inputState);
+            left.addView(virtualStick,0,new LinearLayout.LayoutParams(dp(87),dp(87)));
+        }
+        directionPad.setVisibility(enabled?View.GONE:View.VISIBLE);
+        if(virtualStick!=null)virtualStick.setVisibility(enabled?View.VISIBLE:View.GONE);
+    }
     private void setGameControls(boolean visible){releaseKeys();int v=visible?View.VISIBLE:View.GONE;left.setVisibility(v);right.setVisibility(v);}
     private void drawerItem(String label,Runnable action){
         Button button=new Button(this);button.setText(label);button.setTextSize(13);button.setAllCaps(false);button.setTextColor(0xffe8dfcd);button.setBackgroundColor(0xff303030);
@@ -578,6 +600,12 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
         drawerItem("Mapeamento de controle",()->{closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
+        drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",()->{
+            boolean enabled=!usingVirtualStick();
+            useVirtualStick(enabled);
+            if(controlPrefs!=null)controlPrefs.edit().putBoolean("joystick",enabled).apply();
+            closeDrawer();
+        });
         drawerItem("Compatibilidade MV/MZ",()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
         drawerItem("Diagnóstico RPG Maker",()->{closeDrawer();showDiagnostic();});
         drawerItem("Sair do jogo",()->quit());
