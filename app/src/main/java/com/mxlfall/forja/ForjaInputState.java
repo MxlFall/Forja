@@ -41,7 +41,8 @@ public final class ForjaInputState {
         }
         for (int key : next) {
             if (old.contains(key)) continue;
-            int n = counts.getOrDefault(key, 0);
+            Integer count = counts.get(key);
+            int n = count == null ? 0 : count;
             counts.put(key, n + 1);
             if (n == 0) downs.add(key);
         }
@@ -71,8 +72,8 @@ public final class ForjaInputState {
 
     /** Radial deadzone with rescaling and unit-circle clamping. */
     public static float[] stick(float x, float y, float deadzone) {
-        if (!Float.isFinite(x) || !Float.isFinite(y) ||
-            !Float.isFinite(deadzone) || deadzone < 0f || deadzone >= 1f)
+        if (Float.isNaN(x) || Float.isInfinite(x) || Float.isNaN(y) || Float.isInfinite(y) ||
+            Float.isNaN(deadzone) || Float.isInfinite(deadzone) || deadzone < 0f || deadzone >= 1f)
             return new float[]{0f, 0f};
         double length = Math.hypot(x, y);
         if (length <= deadzone) return new float[]{0f, 0f};
