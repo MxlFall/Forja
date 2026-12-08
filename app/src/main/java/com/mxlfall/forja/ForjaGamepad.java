@@ -24,6 +24,10 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private final ForjaInputState state;
     private final InputManager manager;
     private final SharedPreferences profile;
+    private static final String PAD_PREFIX="pad.v1.";
+    private static final String[] ACTIONS={"confirm","cancel","advance","menu","left","up","right","down"};
+    private Map<String,String> inherited=new HashMap<>();
+    private boolean exclusive;
     private final Map<String,Integer> directions=new HashMap<>();
     private final Map<String,int[]> bindings=new HashMap<>();
     private boolean registered;
@@ -76,11 +80,49 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private static String setting(InputDevice device,int key){
         return device.getDescriptor()+":key:"+key;
     }
+    private static String semantic(String value){
+        StringBuilder out=new StringBuilder();
+        if(value==null||value.isEmpty())return "";
+        for(String token:value.split(",")){
+            try{
+                int code=Integer.parseInt(token);
+                for(int i=0;i<COMMANDS.length;i++)if(COMMANDS[i]==code){
+                    if(out.length()>0)out.append(',');out.append(ACTIONS[i]);break;
+                }
+            }catch(NumberFormatException ignored){}
+        }
+        return out.toString();
+    }
+    private static String digital(String value){
+        if(value==null)return null;
+        if(value.isEmpty())return "";
+        StringBuilder out=new StringBuilder();
+        for(String token:value.split(",")){
+            for(int i=0;i<ACTIONS.length;i++)if(ACTIONS[i].equals(token)){
+                if(out.length()>0)out.append(',');out.append(COMMANDS[i]);break;
+            }
+        }
+        // A mapping containing only unsupported commands should use the engine default.
+        return out.length()==0?null:out.toString();
+    }
+    void useProfile(Map<String,String> settings,boolean exclusive){
+        clear();bindings.clear();this.exclusive=exclusive;
+        inherited=new HashMap<>();
+        for(Map.Entry<String,String> e:settings.entrySet())
+            if(e.getKey().startsWith(PAD_PREFIX))inherited.put(e.getKey(),e.getValue());
+    }
+    Map<String,String> snapshot(){
+        Map<String,String> result=new HashMap<>(inherited);
+        if(!exclusive)for(Map.Entry<String,?> e:profile.getAll().entrySet())
+            if(e.getValue() instanceof String)result.put(PAD_PREFIX+e.getKey(),semantic((String)e.getValue()));
+        return result;
+    }
     private int[] mapping(InputDevice device,int key){
         String id=setting(device,key);
         int[] cached=bindings.get(id);
         if(cached!=null)return cached;
-        String value=profile.getString(id,null);
+        String value=digital(inherited.get(PAD_PREFIX+id));
+        if(!exclusive)value=profile.getString(id,value);
         int[] result=defaults(key);
         if(value!=null){
             ArrayList<Integer> list=new ArrayList<>();
@@ -142,6 +184,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     }
     void showMapping(Activity activity){
         clear();
+        if(exclusive){android.widget.Toast.makeText(activity,"Desative o perfil universal para alterar o jogo.",android.widget.Toast.LENGTH_SHORT).show();return;}
         new AlertDialog.Builder(activity).setTitle("Mapeamento • este jogo")
             .setItems(new String[]{"Mapear botão ou combinação","Restaurar mapeamento padrão"},(dialog,which)->{
                 if(which==0)chooseCommands(activity);
