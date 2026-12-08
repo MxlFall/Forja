@@ -4,6 +4,7 @@ on:
     branches: [controls-v050]
     paths:
       - 'app/src/main/java/**'
+      - 'app/src/main/assets/forja-art/**'
       - 'tools/ForjaInputStateTest.java'
       - '.github/workflows/controls-check.yml'
       - '**/*.gradle'
@@ -19,6 +20,39 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Validar pacote original de controles e migração
+        run: |
+          python3 - <<'PY'
+          import zipfile, json, re, hashlib, struct
+          from pathlib import Path
+          p = Path("app/src/main/assets/forja-art/Forja_Botoes.zip")
+          print("SHA256:", hashlib.sha256(p.read_bytes()).hexdigest())
+          with zipfile.ZipFile(p) as z:
+              entries = z.infolist()
+              assert len(entries) <= 1024
+              assert sum(e.file_size for e in entries) <= 24 * 1024 * 1024
+              assert all(e.file_size <= 4 * 1024 * 1024 for e in entries)
+              assert len(set(z.namelist())) == len(entries)
+              assert z.testzip() is None
+              pngs = {e.filename for e in entries if e.filename.endswith(".png")}
+              catalog = json.loads(z.read("catalogo.json"))
+              aliases = json.loads(z.read("migracao_v4.json"))
+              assert set(catalog["arquivos"]) == pngs
+              for name in pngs:
+                  assert re.fullmatch(r"[a-z0-9_]+(/[a-z0-9_]+)*[.]png", name), name
+                  b = z.read(name)
+                  assert b[:8] == bytes.fromhex("89504e470d0a1a0a") and b[12:16] == b"IHDR"
+                  w, h = struct.unpack(">II", b[16:24])
+                  assert 0 < w <= 1024 and 0 < h <= 1024
+                  assert (w, h) == (catalog["arquivos"][name]["largura"], catalog["arquivos"][name]["altura"])
+              for old, new in aliases.items():
+                  assert re.fullmatch(r"[a-z0-9_]+(/[a-z0-9_]+)*[.]png", old), old
+                  assert new in pngs, new
+                  assert old not in pngs, old
+              required = "cursores_1/cima.png cursores_1/baixo.png cursores_1/esquerda.png cursores_1/direita.png 03_acao/ok.png 02_funcoes/captura_de_tela.png 02_funcoes/avancar.png 02_funcoes/voltar.png 02_funcoes/menu.png 02_funcoes/ocultar.png 02_funcoes/mostrar.png 11_forja/forja.png".split()
+              assert all(x in aliases or x in pngs for x in required)
+              print(f"Validado: {len(pngs)} PNGs e {len(aliases)} aliases")
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
