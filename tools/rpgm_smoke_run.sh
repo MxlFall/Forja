@@ -4,6 +4,7 @@ APK="$1"
 PKG="${2:-com.hatkid.mkxpz.debug}"
 DIRECT="${3:-0}"
 mkdir -p rpgm-smoke-report
+: > rpgm-smoke-report/results.txt
 adb install -r "$APK"
 if [ "$DIRECT" = 1 ]; then adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow; fi
 failed=0
@@ -17,19 +18,22 @@ observe(){
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get("rgss")==int(sys.argv[2]) and d.get(sys.argv[3]) is True else 1)' "rpgm-smoke-report/rgss$rgss-observation.json" "$rgss" "$1"
 }
 for rgss in 1 2 3; do
+  # Retry only the affected generation, on the same boot, if the system
+  # MediaProvider crash disconnected its external storage during startup.
+  for round in 1 2; do
   adb shell am force-stop "$PKG"
   adb logcat -c
   dir="files/forja-smoke/rgss$rgss"
   savedir="files/forja-smoke/saves-rgss$rgss"
   if [ "$DIRECT" = 1 ]; then
-    adb shell run-as "$PKG" rm -f files/forja-direct-test.json files/forja-direct-observation.json
+    adb shell run-as "$PKG" rm -f files/forja-direct-test.json files/forja-direct-observation.json "files/forja-smoke-captures/rgss$rgss.png"
     adb shell am start -W -n "$PKG/com.hatkid.mkxpz.ForjaDirectSmokeActivity" --ei rgss "$rgss"
     for attempt in $(seq 1 30); do
       if adb shell run-as "$PKG" cat files/forja-direct-test.json > "rpgm-smoke-report/rgss$rgss-paths.json" 2>/dev/null; then break; fi
       sleep 1
     done
     if ! dir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["game"])' "rpgm-smoke-report/rgss$rgss-paths.json"); then
-      adb logcat -d > "rpgm-smoke-report/rgss$rgss-logcat.txt";failed=1;continue
+      adb logcat -d > "rpgm-smoke-report/rgss$rgss-logcat.txt";failed=1;break
     fi
     savedir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["saves"])' "rpgm-smoke-report/rgss$rgss-paths.json")
   else
@@ -110,8 +114,26 @@ for rgss in 1 2 3; do
     grep -E 'ForjaRGSS|ForjaDirectSmoke|mkxp +:|SDL +:|AndroidRuntime|FATAL EXCEPTION|Fatal signal|mkxp-z|Unable to open|UnsatisfiedLinkError|dlopen' "rpgm-smoke-report/rgss$rgss-logcat.txt" | tail -n 100 || true
     echo "::endgroup::"
   fi
+  if [ "$DIRECT" = 1 ] && [ "$round" = 1 ] && [ "$started" = 0 ] &&
+     grep -Eq 'Fatal signal .*rs.media.module' "rpgm-smoke-report/rgss$rgss-logcat.txt" &&
+     grep -Fq 'Errno::ENOTCONN' "rpgm-smoke-report/rgss$rgss-logcat.txt"; then
+    echo "::warning::RGSS$rgss: MediaProvider caiu e desconectou o armazenamento. Repetir somente este motor no mesmo Android, com fixture nova."
+    mkdir -p "rpgm-smoke-report/first-attempt-rgss$rgss"
+    mv rpgm-smoke-report/rgss"$rgss"-* "rpgm-smoke-report/first-attempt-rgss$rgss/"
+    if [ -f "rpgm-smoke-report/rgss$rgss.png" ]; then
+      mv "rpgm-smoke-report/rgss$rgss.png" "rpgm-smoke-report/first-attempt-rgss$rgss/"
+    fi
+    adb shell am force-stop "$PKG"
+    # Allow the system provider to restart; do not reboot into the same
+    # first-launch crash. The next Activity creates a new external game and
+    # must satisfy every original graphics/save/translation/input assertion.
+    sleep 5
+    continue
+  fi
   printf 'RGSS%s graphics=%s touch=%s saves=%s translation=%s menu=%s capture=%s\n' "$rgss" "$started" "$input" "$saved" "$translated" "$menu" "$capture" | tee -a rpgm-smoke-report/results.txt
   if [ "$started" != 1 ] || [ "$input" != 1 ] || [ "$saved" != 1 ] || [ "$translated" != 1 ] || [ "$menu" != 1 ] || [ "$capture" != 1 ]; then failed=1; fi
+  break
+  done
 done
 adb shell am force-stop "$PKG"
 exit "$failed"
