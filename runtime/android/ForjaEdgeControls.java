@@ -7,12 +7,14 @@ import android.widget.*;
 import java.io.*;
 import java.util.*;
 import org.json.*;
+import com.mxlfall.forja.ForjaEngineOverlay;
 
 /** Android window coordinates, independent of the Ren'Py virtual scene. */
 public final class ForjaEdgeControls extends RelativeLayout {
     private final Activity host;
     private final File bridge, artwork;
-    private final LinearLayout left, right, top, dpad;
+    private final LinearLayout top;
+    private final ForjaEngineOverlay controlEditor;
     private final ScrollView drawer;
     private final LinearLayout menu;
     private final ArrayList<IconButton> arrows=new ArrayList<>();
@@ -53,27 +55,38 @@ public final class ForjaEdgeControls extends RelativeLayout {
     public ForjaEdgeControls(Activity activity,File commands,String images,boolean show){
         super(activity);host=activity;bridge=commands;artwork=images==null||images.isEmpty()?null:new File(images);
         visible=show;setClipChildren(false);setClipToPadding(false);
-        left=row();right=column();top=row();dpad=column();left.addView(dpad);
-        LinearLayout upper=row(),middle=row(),lower=row();
-        dpad.addView(upper);dpad.addView(middle);dpad.addView(lower);
-        arrows.add(new IconButton("↑","cursores_1/cima.png",false,"up"));upper.addView(arrows.get(0));
-        arrows.add(new IconButton("←","cursores_1/esquerda.png",false,"left"));middle.addView(arrows.get(1));
-        middle.addView(new Space(host));
-        arrows.add(new IconButton("→","cursores_1/direita.png",false,"right"));middle.addView(arrows.get(2));
-        arrows.add(new IconButton("↓","cursores_1/baixo.png",false,"down"));lower.addView(arrows.get(3));
-        ok=new IconButton("OK","03_acao/ok.png",false,"ok");left.addView(ok);
+        top=row();
+        String identity=host.getIntent().getStringExtra("forja_source_uri");
+        if(identity==null||identity.isEmpty()){
+            String save=host.getIntent().getStringExtra("forja_save_dir");
+            File folder=save==null?commands:new File(save);
+            if("RenPy7".equals(folder.getName())&&folder.getParentFile()!=null)folder=folder.getParentFile();
+            identity=folder.getAbsolutePath();
+        }
+        controlEditor=new ForjaEngineOverlay(host,"Visual Novel",identity,()->updateVisibility());
+        addView(controlEditor,at(-1,-1));
+        arrows.add(new IconButton("↑","cursores_1/cima.png",false,"up"));
+        arrows.add(new IconButton("←","cursores_1/esquerda.png",false,"left"));
+        arrows.add(new IconButton("→","cursores_1/direita.png",false,"right"));
+        arrows.add(new IconButton("↓","cursores_1/baixo.png",false,"down"));
+        controlEditor.addControl("up","Cima",arrows.get(0),29,29,false,38,67);
+        controlEditor.addControl("left","Esquerda",arrows.get(1),29,29,false,9,38);
+        controlEditor.addControl("right","Direita",arrows.get(2),29,29,false,67,38);
+        controlEditor.addControl("down","Baixo",arrows.get(3),29,29,false,38,9);
+        ok=new IconButton("OK","03_acao/ok.png",false,"ok");
+        controlEditor.addControl("ok","OK",ok,29,29,false,101,38);
         functions.add(new IconButton("Avançar","02_funcoes/avancar.png",true,"advance"));
         functions.add(new IconButton("Voltar","02_funcoes/voltar.png",true,"back"));
         functions.add(new IconButton("Menu","02_funcoes/menu.png",true,"menu"));
         functions.add(new IconButton("Ocultar","02_funcoes/ocultar.png",true,null));
         functions.get(3).setOnClickListener(v->{closeKeyboard();opened=false;mode="";send("hide_interface");});
-        for(IconButton f:functions)right.addView(f);
+        String[] ids={"advance","back","menu","hide"};
+        String[] labels={"Avançar","Voltar","Menu","Ocultar"};
+        for(int i=0;i<functions.size();i++)controlEditor.addControl(ids[i],labels[i],functions.get(i),54,24,true,9,81-24*i);
         camera=new IconButton("Captura de tela","02_funcoes/captura_de_tela.png",true,"capture");
         forge=new IconButton("Forja","11_forja/forja.png",true,null);
         forge.setOnClickListener(v->{closeKeyboard();slotPanelBusy=false;opened=!opened;mode="";renderMenu();updateVisibility();});
         top.addView(camera);top.addView(forge);
-        addView(left,at(-2,-2,ALIGN_PARENT_LEFT,ALIGN_PARENT_BOTTOM));
-        addView(right,at(-2,-2,ALIGN_PARENT_RIGHT,ALIGN_PARENT_BOTTOM));
         addView(top,at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP));
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
         drawer=new ScrollView(host);drawer.setFillViewport(false);drawer.setBackgroundColor(0xf5222222);
@@ -84,7 +97,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         setOnApplyWindowInsetsListener((v,insets)->{updateSize(getWidth(),getHeight());return insets;});
         updateVisibility();
     }
-    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();post(tick);}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();controlEditor.refreshProfiles();post(tick);}
     @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);updateSize(w,h);}
     private void dimensions(View view,int w,int h){
@@ -97,25 +110,18 @@ public final class ForjaEdgeControls extends RelativeLayout {
         int safeLeft=insets==null?0:insets.getSystemWindowInsetLeft(), safeRight=insets==null?0:insets.getSystemWindowInsetRight();
         int safeTop=insets==null?0:insets.getSystemWindowInsetTop(), safeBottom=insets==null?0:insets.getSystemWindowInsetBottom();
         side=virtualW>0&&virtualH>0?Math.max(0,(w-(int)Math.round((double)h*virtualW/virtualH))/2):0;
-        int d=dp(29);
-        int f=dp(54);
-        for(IconButton a:arrows)dimensions(a,d,d);
-        for(int i=0;i<3;i++)dpad.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(3*d,d));
-        ((LinearLayout)dpad.getChildAt(1)).getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(d,d));
-        LinearLayout.LayoutParams okParams=new LinearLayout.LayoutParams(d,d);okParams.leftMargin=dp(5);ok.setLayoutParams(okParams);
-        for(IconButton a:functions)dimensions(a,f,Math.max(dp(23),Math.round(f*224f/512f)));
+        controlEditor.insets(safeLeft,safeTop,safeRight,safeBottom);
         dimensions(camera,dp(54),dp(24));dimensions(forge,dp(54),dp(24));
-        LayoutParams lp=at(-2,-2,ALIGN_PARENT_LEFT,ALIGN_PARENT_BOTTOM);lp.setMargins(margin+safeLeft,0,0,margin+safeBottom);left.setLayoutParams(lp);
-        lp=at(-2,-2,ALIGN_PARENT_RIGHT,ALIGN_PARENT_BOTTOM);lp.setMargins(0,0,margin+safeRight,margin+safeBottom);right.setLayoutParams(lp);
-        lp=at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP);lp.topMargin=margin+safeTop;top.setLayoutParams(lp);
+        LayoutParams lp=at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP);lp.topMargin=margin+safeTop;top.setLayoutParams(lp);
         int drawerWidth=Math.min(dp(220),Math.max(dp(160),w/3));
         lp=at(drawerWidth,-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP);lp.setMargins(0,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);
     }
     private void updateVisibility(){
-        top.setVisibility(ready&&!interfaceHidden?VISIBLE:GONE);
-        left.setVisibility(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null?VISIBLE:GONE);
-        right.setVisibility(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null?VISIBLE:GONE);
-        drawer.setVisibility(ready&&!interfaceHidden&&opened?VISIBLE:GONE);
+        if(interfaceHidden&&controlEditor.editing())controlEditor.finish(false);
+        boolean editing=controlEditor.editing();
+        top.setVisibility(ready&&!interfaceHidden&&!editing?VISIBLE:GONE);
+        controlEditor.setControlsVisible(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null);
+        drawer.setVisibility(ready&&!interfaceHidden&&opened&&!editing?VISIBLE:GONE);
     }
     private void send(String command){
         if(!ready)return;
@@ -139,7 +145,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     }
     // Modal Forja panels and the game keyboard consume blank-area touches so
     // they cannot accidentally activate an underlying save or quit action.
-    @Override public boolean onTouchEvent(MotionEvent event){return opened||keyboard!=null||super.onTouchEvent(event);}
+    @Override public boolean onTouchEvent(MotionEvent event){return opened||keyboard!=null||controlEditor.editing()||super.onTouchEvent(event);}
     private TextView title(String s){TextView t=new TextView(host);t.setText(s);t.setTextColor(0xffD7B66D);t.setTextSize(14);t.setPadding(dp(4),dp(3),dp(4),dp(3));return t;}
     private void item(String text,boolean enabled,Runnable click){item(text,0,enabled,click);}
     private void item(String text,int icon,boolean enabled,Runnable click){
@@ -233,6 +239,12 @@ public final class ForjaEdgeControls extends RelativeLayout {
             item("Voltar",true,()->{mode="";renderMenu();});return;
         }
         item(visible?"Ocultar controles":"Mostrar controles",android.R.drawable.ic_menu_view,true,()->{visible=!visible;opened=false;updateVisibility();});
+        item("Editar layout dos controles",android.R.drawable.ic_menu_preferences,true,()->{
+            closeKeyboard();opened=false;updateVisibility();controlEditor.edit();
+        });
+        item("Perfis de controle",android.R.drawable.ic_menu_preferences,true,()->{
+            closeKeyboard();opened=false;updateVisibility();controlEditor.showProfiles();
+        });
         item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
         item("Teclado Forja",android.R.drawable.ic_menu_edit,true,()->gameKeyboard());
         boolean game=state.optBoolean("gameConfig");
