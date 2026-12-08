@@ -4,6 +4,12 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.app.AlertDialog;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
@@ -18,6 +24,18 @@ public final class ForjaEngineOverlay extends FrameLayout {
     private final Activity activity;
     private final ForjaControlLayout layout;
     private final ForjaProfileMenu profiles;
+    private final SharedPreferences prefs;
+    private final ForjaButtonArt art;
+    private static final String SKIN="skin.v1.";
+    public interface SkinTarget {void apply(Bitmap image);}
+    private static final class SkinItem {
+        final String label;
+        final SkinTarget target;
+        SkinItem(String label,SkinTarget target){this.label=label;this.target=target;}
+    }
+    private final Map<String,SkinItem> skins=new LinkedHashMap<>();
+    private final Map<String,String> currentSkins=new LinkedHashMap<>();
+    private Map<String,String> inherited=Collections.emptyMap();
     private final Runnable changed;
     private LinearLayout toolbar;
     private boolean visible,universal;
@@ -25,21 +43,90 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public ForjaEngineOverlay(Activity activity,String system,String identity,Runnable changed){
         super(activity);this.activity=activity;this.changed=changed;
         String id=UUID.nameUUIDFromBytes((system+"\n"+identity).getBytes(StandardCharsets.UTF_8)).toString();
-        SharedPreferences prefs=activity.getSharedPreferences("forja-touch-v1-"+id,Context.MODE_PRIVATE);
+        prefs=activity.getSharedPreferences("forja-touch-v1-"+id,Context.MODE_PRIVATE);
+        art=new ForjaButtonArt(activity);
         setClickable(false);setClipChildren(false);setMotionEventSplittingEnabled(true);
         layout=new ForjaControlLayout(activity,prefs);
         addView(layout,new FrameLayout.LayoutParams(-1,-1));
         layout.setVisibility(GONE);
         profiles=new ForjaProfileMenu(activity,system,id,new ForjaProfileMenu.Host(){
-            @Override public Map<String,String> capture(){return layout.snapshot();}
+            @Override public Map<String,String> capture(){
+                Map<String,String> values=layout.snapshot();
+                for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
+                return values;
+            }
             @Override public void apply(ForjaProfileStore.Snapshot state){
                 finish(false);universal=state.universalActive;
-                layout.useProfile(state.inherited(system,id),universal);
+                inherited=state.inherited(system,id);
+                layout.useProfile(inherited,universal);
+                for(String key:skins.keySet())applySkin(key);
             }
         });
     }
     public void addControl(String id,String label,View view,int w,int h,boolean right,int edge,int bottom){
         layout.add(id,label,view,w,h,right,edge,bottom);
+    }
+    public void registerSkin(String id,String label,SkinTarget target){
+        skins.put(id,new SkinItem(label,target));applySkin(id);
+    }
+    private void applySkin(String id){
+        SkinItem item=skins.get(id);
+        if(item==null)return;
+        String path=inherited.get(SKIN+id);
+        if(path==null)path="";
+        if(!universal)path=prefs.getString(SKIN+id,path);
+        Bitmap image=art.load(path);
+        currentSkins.put(id,image==null?"":path);
+        item.target.apply(image);
+    }
+    private boolean editable(){
+        if(editing()||activity.isFinishing()||activity.isDestroyed())return false;
+        if(universal||profiles.busy()){
+            Toast.makeText(activity,universal?"Desative o perfil universal para editar.":"Carregando perfis.",Toast.LENGTH_SHORT).show();return false;
+        }
+        return true;
+    }
+    public void showSkins(){
+        if(!editable())return;
+        List<String> ids=new ArrayList<>(skins.keySet());
+        if(ids.isEmpty())return;
+        String[] labels=new String[ids.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=skins.get(ids.get(i)).label;
+        new AlertDialog.Builder(activity).setTitle("Aparência dos botões")
+            .setItems(labels,(d,i)->chooseCategory(ids.get(i))).setNegativeButton("Fechar",null).show();
+    }
+    private void chooseCategory(String id){
+        if(!editable())return;
+        List<String> categories=art.categories(),labels=new ArrayList<>();
+        labels.add("Restaurar aparência padrão");
+        for(String category:categories)labels.add(category.replace('_',' '));
+        new AlertDialog.Builder(activity).setTitle("Categoria")
+            .setItems(labels.toArray(new String[0]),(d,i)->{
+                if(i==0)saveSkin(id,"");else chooseImage(id,categories.get(i-1));
+            }).setNegativeButton("Voltar",(d,i)->showSkins()).show();
+    }
+    private void chooseImage(String id,String category){
+        if(!editable())return;
+        List<String> paths=art.inCategory(category);
+        String[] names=new String[paths.size()];
+        for(int i=0;i<names.length;i++)names[i]=paths.get(i).substring(category.length()+1).replace(".png","").replace('_',' ');
+        new AlertDialog.Builder(activity).setTitle("Escolher imagem")
+            .setItems(names,(d,i)->preview(id,paths.get(i)))
+            .setNegativeButton("Voltar",(d,i)->chooseCategory(id)).show();
+    }
+    private void preview(String id,String path){
+        if(!editable())return;
+        Bitmap image=art.load(path);
+        if(image==null){Toast.makeText(activity,"Imagem indisponível.",Toast.LENGTH_SHORT).show();return;}
+        ImageView view=new ImageView(activity);view.setImageBitmap(image);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setAdjustViewBounds(true);view.setMaxHeight(dp(120));
+        view.setPadding(dp(12),dp(8),dp(12),dp(8));
+        new AlertDialog.Builder(activity).setTitle("Prévia do botão").setView(view)
+            .setPositiveButton("Aplicar",(d,i)->saveSkin(id,path)).setNegativeButton("Cancelar",null).show();
+    }
+    private void saveSkin(String id,String path){
+        if(!editable())return;
+        prefs.edit().putString(SKIN+id,path).apply();applySkin(id);
     }
     public void refreshProfiles(){profiles.refresh();}
     public void showProfiles(){if(!editing())profiles.show();}
