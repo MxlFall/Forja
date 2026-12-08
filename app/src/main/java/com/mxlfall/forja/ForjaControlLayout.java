@@ -73,6 +73,10 @@ final class ForjaControlLayout extends FrameLayout {
         try{float n=Float.parseFloat(v);return Float.isNaN(n)||Float.isInfinite(n)?fallback:n;}
         catch(NumberFormatException e){return fallback;}
     }
+    void removeControl(View view){
+        if(editing)throw new IllegalStateException("Layout em edição");
+        if(items.remove(view)!=null){removeView(view);requestLayout();invalidate();}
+    }
     private void restore(Item i){
         String p=PREFIX+i.id+".";
         i.x=normalized(number(p+"x",-1));i.y=normalized(number(p+"y",-1));
