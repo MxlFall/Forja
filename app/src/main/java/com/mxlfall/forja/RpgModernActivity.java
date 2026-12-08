@@ -52,6 +52,16 @@ public final class RpgModernActivity extends Activity {
     private final Map<String,android.graphics.drawable.Drawable> defaultSkins=new HashMap<>();
     private final Map<String,String> currentSkins=new LinkedHashMap<>();
     private Map<String,String> inheritedSkins=Collections.emptyMap();
+    private final Map<String,View> keyViews=new LinkedHashMap<>();
+    private final Map<String,Integer> baseCommands=new LinkedHashMap<>();
+    private final Map<String,String> currentButtons=new LinkedHashMap<>();
+    private Map<String,String> inheritedButtons=Collections.emptyMap();
+    private static final String BUTTON_PREFIX="button.v1.";
+    private static final int MAX_EXTRA_BUTTONS=12;
+    private static final int[] TOUCH_KEYS={13,27,90,88,37,38,39,40};
+    private static final String[] TOUCH_ACTIONS={"confirm","cancel","advance","menu","left","up","right","down"};
+    private static final String[] TOUCH_LABELS={"OK","Voltar","Avançar","Menu","Esquerda","Cima","Direita","Baixo"};
+    private static final String[] TOUCH_ART={"03_acao/ok.png","02_funcoes/voltar.png","02_funcoes/avancar.png","02_funcoes/menu.png","cursores_1/esquerda.png","cursores_1/cima.png","cursores_1/direita.png","cursores_1/baixo.png"};
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
@@ -487,7 +497,8 @@ public final class RpgModernActivity extends Activity {
         virtualStick=new ForjaVirtualStick(this,inputState);
         virtualStick.setModel(preferredStickModel());
         controls.add("stick","Joystick",virtualStick,87,87,false,9,9);
-        useVirtualStick(controlPrefs!=null&&controlPrefs.getBoolean("joystick",false));
+        refreshButtonDefinitions(Collections.emptyMap());
+        useVirtualStick(preferredStick());
         setGameControls(false);
         View menu=button("Forja","11_forja/forja.png");menuControl=menu;
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(72),dp(32),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
@@ -538,14 +549,15 @@ public final class RpgModernActivity extends Activity {
     private View addKey(String controlId,String text,String entry,int key,int w,int h,boolean right,int edgeX,int bottom){
         View b=button(text,entry);controls.add(controlId,text,b,w,h,right,edgeX,bottom);
         registerSkin(controlId,b);
-        final String prefix="touch:"+touchPointers.size()+":";
+        keyViews.put(controlId,b);baseCommands.put(controlId,key);
+        final String prefix="touch:"+controlId+":";
         final java.util.Set<Integer> pointers=new java.util.HashSet<>();
         touchPointers.put(b,pointers);
         b.setOnTouchListener((v,event)->{
             int action=event.getActionMasked();
             if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
                 int id=event.getPointerId(event.getActionIndex());
-                if(pointers.add(id)){inputState.replace(prefix+id,key);pulse(v,true);}
+                if(pointers.add(id)){inputState.replace(prefix+id,commandsFor(controlId));pulse(v,true);}
             }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
                 int id=event.getPointerId(event.getActionIndex());
                 if(pointers.remove(id))inputState.release(prefix+id);
@@ -592,8 +604,160 @@ public final class RpgModernActivity extends Activity {
     private void useVirtualStick(boolean enabled){
         if(controls==null)return;
         releaseKeys();
-        for(View v:directionButtons)v.setVisibility(enabled?View.GONE:View.VISIBLE);
+        for(Map.Entry<String,View> e:keyViews.entrySet()){
+            boolean hidden="off".equals(currentButtons.get(e.getKey()))||(enabled&&directionButtons.contains(e.getValue()));
+            e.getValue().setVisibility(hidden?View.GONE:View.VISIBLE);
+        }
         if(virtualStick!=null)virtualStick.setVisibility(enabled?View.VISIBLE:View.GONE);
+    }
+    private static boolean extraId(String id){return id!=null&&id.matches("extra_[a-f0-9]{32}");}
+    private static int actionIndex(String action){
+        for(int i=0;i<TOUCH_ACTIONS.length;i++)if(TOUCH_ACTIONS[i].equals(action))return i;
+        return -1;
+    }
+    private static String normalizeCommands(String value){
+        if("off".equals(value))return value;
+        if(value==null)return null;
+        Set<String> list=new LinkedHashSet<>();
+        for(String action:value.split(","))if(actionIndex(action)>=0)list.add(action);
+        return list.isEmpty()?null:android.text.TextUtils.join(",",list);
+    }
+    private static String defaultAction(int key){
+        for(int i=0;i<TOUCH_KEYS.length;i++)if(TOUCH_KEYS[i]==key)return TOUCH_ACTIONS[i];
+        return "confirm";
+    }
+    private String buttonDefinition(String id){
+        String value=currentButtons.get(id);
+        Integer key=baseCommands.get(id);
+        return value!=null?value:defaultAction(key==null?13:key);
+    }
+    private int[] commandsFor(String id){
+        String value=buttonDefinition(id);
+        if("off".equals(value))return new int[0];
+        String[] actions=value.split(",");
+        int[] result=new int[actions.length];
+        for(int i=0;i<actions.length;i++)result[i]=TOUCH_KEYS[actionIndex(actions[i])];
+        return result;
+    }
+    private String commandLabel(String value){
+        if("off".equals(value))return "Removido";
+        List<String> labels=new ArrayList<>();
+        for(String action:value.split(",")){
+            int i=actionIndex(action);if(i>=0)labels.add(TOUCH_LABELS[i]);
+        }
+        return android.text.TextUtils.join(" + ",labels);
+    }
+    private void refreshButtonDefinitions(Map<String,String> values){
+        if(controls==null)return;
+        releaseKeys();
+        inheritedButtons=new LinkedHashMap<>(values);
+        Map<String,String> effective=new LinkedHashMap<>();
+        for(Map.Entry<String,String> e:values.entrySet())if(e.getKey().startsWith(BUTTON_PREFIX))
+            effective.put(e.getKey().substring(BUTTON_PREFIX.length()),e.getValue());
+        if(!universalControls&&controlPrefs!=null)for(Map.Entry<String,?> e:controlPrefs.getAll().entrySet())
+            if(e.getKey().startsWith(BUTTON_PREFIX)&&e.getValue() instanceof String)
+                effective.put(e.getKey().substring(BUTTON_PREFIX.length()),(String)e.getValue());
+        for(String id:new ArrayList<>(keyViews.keySet()))if(extraId(id)){
+            View old=keyViews.remove(id);controls.removeControl(old);touchPointers.remove(old);
+            baseCommands.remove(id);skinButtons.remove(id);defaultSkins.remove(id);currentSkins.remove(id);
+        }
+        currentButtons.clear();
+        for(Map.Entry<String,String> e:effective.entrySet()){
+            String id=e.getKey(),value=normalizeCommands(e.getValue());
+            if(value!=null&&(baseCommands.containsKey(id)||extraId(id)))currentButtons.put(id,value);
+        }
+        int count=0;
+        for(Map.Entry<String,String> e:currentButtons.entrySet()){
+            String id=e.getKey(),value=e.getValue();
+            if(!extraId(id)||"off".equals(value)||count>=MAX_EXTRA_BUTTONS)continue;
+            int first=actionIndex(value.split(",")[0]);
+            int index=count++;
+            addKey(id,"Extra "+(index+1)+" • "+commandLabel(value),TOUCH_ART[first],TOUCH_KEYS[first],
+                38,32,true,75+(index%3)*42,12+(index/3)*36);
+        }
+        useVirtualStick(preferredStick());
+    }
+    private int extraCount(){
+        int count=0;for(String id:keyViews.keySet())if(extraId(id))count++;
+        return count;
+    }
+    private void manageTouchButtons(){
+        if(!canEditGameControls())return;
+        List<String> ids=new ArrayList<>(keyViews.keySet());
+        List<String> labels=new ArrayList<>();labels.add("Adicionar botão");
+        for(String id:ids)labels.add(String.valueOf(keyViews.get(id).getContentDescription())+" • "+commandLabel(buttonDefinition(id)));
+        new AlertDialog.Builder(this).setTitle("Gerenciar botões")
+            .setItems(labels.toArray(new String[0]),(d,i)->{
+                if(i==0)chooseTouchCommands(null);else touchButtonOptions(ids.get(i-1));
+            }).setNegativeButton("Fechar",null).show();
+    }
+    private void touchButtonOptions(String id){
+        if(!canEditGameControls())return;
+        boolean extra=extraId(id),removed="off".equals(buttonDefinition(id));
+        List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+        labels.add("Configurar comandos");actions.add(()->chooseTouchCommands(id));
+        if(!removed){
+            labels.add("Duplicar");actions.add(()->duplicateTouchButton(id));
+            labels.add("Remover");actions.add(()->new AlertDialog.Builder(this).setTitle("Remover botão?")
+                .setMessage("Somente a configuração deste jogo será alterada.")
+                .setPositiveButton("Remover",(d,w)->saveTouchDefinition(id,"off"))
+                .setNegativeButton("Cancelar",null).show());
+        }
+        if(!extra){labels.add("Restaurar botão padrão");actions.add(()->saveTouchDefinition(id,defaultAction(baseCommands.get(id))));}
+        new AlertDialog.Builder(this).setTitle("Botão • "+commandLabel(buttonDefinition(id)))
+            .setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run())
+            .setNegativeButton("Voltar",(d,i)->manageTouchButtons()).show();
+    }
+    private boolean canAddExtra(){
+        if(extraCount()<MAX_EXTRA_BUTTONS)return true;
+        Toast.makeText(this,"Limite de "+MAX_EXTRA_BUTTONS+" botões extras atingido.",Toast.LENGTH_SHORT).show();return false;
+    }
+    private String newExtraId(){return "extra_"+UUID.randomUUID().toString().replace("-","");}
+    private void chooseTouchCommands(String id){
+        if(!canEditGameControls()||(id==null&&!canAddExtra()))return;
+        boolean[] selected=new boolean[TOUCH_ACTIONS.length];
+        String current=id==null?"confirm":buttonDefinition(id);
+        for(String a:current.split(",")){int i=actionIndex(a);if(i>=0)selected[i]=true;}
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Comandos do botão")
+            .setMultiChoiceItems(TOUCH_LABELS,selected,(d,i,checked)->selected[i]=checked)
+            .setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            List<String> list=new ArrayList<>();
+            for(int i=0;i<selected.length;i++)if(selected[i])list.add(TOUCH_ACTIONS[i]);
+            if(list.isEmpty()){Toast.makeText(this,"Escolha pelo menos um comando.",Toast.LENGTH_SHORT).show();return;}
+            dialog.dismiss();saveTouchDefinition(id==null?newExtraId():id,android.text.TextUtils.join(",",list));
+        }));
+        dialog.show();
+    }
+    private void saveTouchDefinition(String id,String value){
+        if(!canEditGameControls()||controlPrefs==null)return;
+        if(normalizeCommands(value)==null)return;
+        if(extraId(id)&&!keyViews.containsKey(id)&&!"off".equals(value)&&!canAddExtra())return;
+        controlPrefs.edit().putString(BUTTON_PREFIX+id,value).apply();
+        refreshButtonDefinitions(inheritedButtons);
+        setGameControls(true);
+    }
+    private void duplicateTouchButton(String source){
+        if(!canEditGameControls()||controlPrefs==null||!canAddExtra())return;
+        String value=buttonDefinition(source);
+        if("off".equals(value))return;
+        String id=newExtraId();
+        android.content.SharedPreferences.Editor editor=controlPrefs.edit().putString(BUTTON_PREFIX+id,value);
+        String skin=currentSkins.get(source);
+        if(skin!=null&&!skin.isEmpty())editor.putString("skin.v1."+id,skin);
+        Map<String,String> layout=controls.snapshot();
+        for(String field:new String[]{"x","y","size","opacity"}){
+            String v=layout.get("layout.v1."+source+"."+field);
+            if(v==null)continue;
+            String target="layout.v1."+id+"."+field;
+            try{
+                if(field.equals("x")||field.equals("y")){
+                    float n=Float.parseFloat(v);
+                    if(n>=0&&n<=1)editor.putFloat(target,n>0.88f?n-0.10f:n+0.10f);
+                }else editor.putInt(target,Integer.parseInt(v));
+            }catch(NumberFormatException ignored){}
+        }
+        editor.apply();refreshButtonDefinitions(inheritedButtons);setGameControls(true);
     }
     private void registerSkin(String id,View view){
         if(!(view instanceof ImageButton))return;
@@ -663,6 +827,7 @@ public final class RpgModernActivity extends Activity {
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
+        for(Map.Entry<String,String> e:currentButtons.entrySet())values.put(BUTTON_PREFIX+e.getKey(),e.getValue());
         if(gamepad!=null)values.putAll(gamepad.snapshot());
         return values;
     }
@@ -697,6 +862,7 @@ public final class RpgModernActivity extends Activity {
         if(virtualStick!=null)virtualStick.setModel(preferredStickModel());
         controls.useProfile(values,universalControls);
         refreshSkins(values);
+        refreshButtonDefinitions(values);
         if(gamepad!=null)gamepad.useProfile(values,universalControls);
         useVirtualStick(preferredStick());
     }
@@ -773,6 +939,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
         drawerItem("Mapeamento de controle",()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
+        drawerItem("Gerenciar botões",()->{closeDrawer();manageTouchButtons();});
         drawerItem("Aparência dos botões",()->{closeDrawer();chooseButtonSkin();});
         drawerItem("Modelo do joystick",()->{closeDrawer();chooseStickModel();});
         drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",()->{
