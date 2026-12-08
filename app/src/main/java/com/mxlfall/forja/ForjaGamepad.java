@@ -1,0 +1,188 @@
+package com.mxlfall.forja;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.hardware.input.InputManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Standard Android gamepads, irrespective of USB or Bluetooth transport.
+ * This adapter maps digital engine commands; native analog engines can use a
+ * separate analog sink in the future. Call from the main thread.
+ */
+final class ForjaGamepad implements InputManager.InputDeviceListener {
+    private static final int[] COMMANDS={13,27,90,88,37,38,39,40};
+    private static final String[] LABELS={"OK","Voltar","Avançar","Menu","Esquerda","Cima","Direita","Baixo"};
+    private final ForjaInputState state;
+    private final InputManager manager;
+    private final SharedPreferences profile;
+    private final Map<String,Integer> directions=new HashMap<>();
+    private final Map<String,int[]> bindings=new HashMap<>();
+    private boolean registered;
+
+    ForjaGamepad(Context context,ForjaInputState state,String gameId){
+        this.state=state;
+        manager=(InputManager)context.getSystemService(Context.INPUT_SERVICE);
+        profile=context.getSharedPreferences("forja-pad-v1-"+gameId,Context.MODE_PRIVATE);
+    }
+    void start(){
+        if(manager!=null&&!registered){
+            manager.registerInputDeviceListener(this,new Handler(Looper.getMainLooper()));
+            registered=true;
+        }
+    }
+    void stop(){
+        if(manager!=null&&registered){manager.unregisterInputDeviceListener(this);registered=false;}
+        clear();
+    }
+    void clear(){state.releasePrefix("device:");directions.clear();}
+    @Override public void onInputDeviceAdded(int id){}
+    @Override public void onInputDeviceRemoved(int id){forget(id);}
+    @Override public void onInputDeviceChanged(int id){forget(id);}
+    private static String prefix(int id){return "device:"+id+":";}
+    private void forget(int id){
+        String p=prefix(id);
+        state.releasePrefix(p);
+        for(String s:new ArrayList<>(directions.keySet()))if(s.startsWith(p))directions.remove(s);
+    }
+    private static boolean has(int source,int type){return (source&type)==type;}
+    private static boolean controller(InputDevice d,int source){
+        return d!=null&&!d.isVirtual()&&(has(source,InputDevice.SOURCE_GAMEPAD)
+            ||has(source,InputDevice.SOURCE_JOYSTICK)
+            ||(has(source,InputDevice.SOURCE_DPAD)&&
+            (has(d.getSources(),InputDevice.SOURCE_GAMEPAD)||has(d.getSources(),InputDevice.SOURCE_JOYSTICK))));
+    }
+    private static int[] defaults(int key){
+        switch(key){
+            case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_BUTTON_START:return new int[]{13};
+            case KeyEvent.KEYCODE_BUTTON_B:return new int[]{27};
+            case KeyEvent.KEYCODE_BUTTON_X:return new int[]{90};
+            case KeyEvent.KEYCODE_BUTTON_Y:case KeyEvent.KEYCODE_BUTTON_SELECT:return new int[]{88};
+            case KeyEvent.KEYCODE_DPAD_LEFT:return new int[]{37};
+            case KeyEvent.KEYCODE_DPAD_UP:return new int[]{38};
+            case KeyEvent.KEYCODE_DPAD_RIGHT:return new int[]{39};
+            case KeyEvent.KEYCODE_DPAD_DOWN:return new int[]{40};
+            default:return new int[0];
+        }
+    }
+    private static String setting(InputDevice device,int key){
+        return device.getDescriptor()+":key:"+key;
+    }
+    private int[] mapping(InputDevice device,int key){
+        String id=setting(device,key);
+        int[] cached=bindings.get(id);
+        if(cached!=null)return cached;
+        String value=profile.getString(id,null);
+        int[] result=defaults(key);
+        if(value!=null){
+            ArrayList<Integer> list=new ArrayList<>();
+            for(String item:value.split(",")){
+                try{
+                    int n=Integer.parseInt(item);
+                    for(int allowed:COMMANDS)if(n==allowed&&!list.contains(n))list.add(n);
+                }catch(NumberFormatException ignored){}
+            }
+            result=new int[list.size()];
+            for(int i=0;i<result.length;i++)result[i]=list.get(i);
+        }
+        bindings.put(id,result);
+        return result;
+    }
+    boolean key(KeyEvent event){
+        InputDevice d=event.getDevice();
+        if(!controller(d,event.getSource()))return false;
+        int key=event.getKeyCode();
+        if(!KeyEvent.isGamepadButton(key)&&key!=KeyEvent.KEYCODE_DPAD_LEFT
+            &&key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP
+            &&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
+        String id=prefix(event.getDeviceId())+"key:"+key;
+        if(event.getAction()==KeyEvent.ACTION_DOWN){
+            if(event.getRepeatCount()==0)state.replace(id,mapping(d,key));
+            return true;
+        }
+        if(event.getAction()==KeyEvent.ACTION_UP){state.release(id);return true;}
+        return false;
+    }
+    private static float axis(MotionEvent e,int axis){
+        InputDevice.MotionRange r=e.getDevice().getMotionRange(axis,e.getSource());
+        if(r==null)return 0;
+        float v=e.getAxisValue(axis);
+        if(Math.abs(v)<=r.getFlat())return 0;
+        float end=v>=0?r.getMax():-r.getMin();
+        return end>0?Math.max(-1f,Math.min(1f,v/end)):0f;
+    }
+    private void direction(String source,float value,int negative,int positive){
+        Integer previous=directions.get(source);
+        int old=previous==null?0:previous;
+        // Hysteresis avoids rapid press/release around the threshold.
+        int next=value>=0.52f?1:value<=-0.52f?-1:
+            (old==1&&value>0.32f?1:old==-1&&value<-0.32f?-1:0);
+        if(old==next)return;
+        if(next==0){directions.remove(source);state.release(source);}
+        else{directions.put(source,next);state.replace(source,next<0?negative:positive);}
+    }
+    boolean motion(MotionEvent event){
+        if(event.getActionMasked()!=MotionEvent.ACTION_MOVE||
+            !controller(event.getDevice(),event.getSource())||
+            !has(event.getSource(),InputDevice.SOURCE_JOYSTICK))return false;
+        String p=prefix(event.getDeviceId());
+        float[] stick=ForjaInputState.stick(axis(event,MotionEvent.AXIS_X),axis(event,MotionEvent.AXIS_Y),0.18f);
+        direction(p+"stick-x",stick[0],37,39);direction(p+"stick-y",stick[1],38,40);
+        direction(p+"hat-x",axis(event,MotionEvent.AXIS_HAT_X),37,39);
+        direction(p+"hat-y",axis(event,MotionEvent.AXIS_HAT_Y),38,40);
+        return true;
+    }
+    void showMapping(Activity activity){
+        clear();
+        new AlertDialog.Builder(activity).setTitle("Mapeamento • este jogo")
+            .setItems(new String[]{"Mapear botão ou combinação","Restaurar mapeamento padrão"},(dialog,which)->{
+                if(which==0)chooseCommands(activity);
+                else new AlertDialog.Builder(activity).setMessage("Remover os mapeamentos personalizados deste jogo?")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
+                        clear();profile.edit().clear().apply();bindings.clear();
+                    }).show();
+            }).setNegativeButton("Fechar",null).show();
+    }
+    private void chooseCommands(Activity activity){
+        final boolean[] selected=new boolean[COMMANDS.length];
+        new AlertDialog.Builder(activity).setTitle("Comandos do jogo")
+            .setMultiChoiceItems(LABELS,selected,(d,i,checked)->selected[i]=checked)
+            .setMessage(null)
+            .setPositiveButton("Capturar botão",(d,w)->capture(activity,selected))
+            .setNegativeButton("Cancelar",null).show();
+    }
+    private void capture(Activity activity,boolean[] selected){
+        StringBuilder value=new StringBuilder();
+        for(int i=0;i<selected.length;i++)if(selected[i]){
+            if(value.length()>0)value.append(',');value.append(COMMANDS[i]);
+        }
+        AlertDialog capture=new AlertDialog.Builder(activity).setTitle("Pressione um botão do controle")
+            .setMessage(value.length()==0?"Nenhum comando selecionado: o botão ficará desativado.":"O botão executará os comandos selecionados juntos.")
+            .setNegativeButton("Cancelar",null).create();
+        final String[] captured={null};
+        final int[] deviceId={-1},keyCode={-1};
+        capture.setOnKeyListener((dialog,key,event)->{
+            if(!controller(event.getDevice(),event.getSource()))return false;
+            if(!KeyEvent.isGamepadButton(key)&&key!=KeyEvent.KEYCODE_DPAD_LEFT&&
+                key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0&&captured[0]==null){
+                captured[0]=setting(event.getDevice(),key);deviceId[0]=event.getDeviceId();keyCode[0]=key;
+                capture.setMessage("Solte o botão para salvar.");
+            }else if(event.getAction()==KeyEvent.ACTION_UP&&captured[0]!=null&&
+                deviceId[0]==event.getDeviceId()&&keyCode[0]==key){
+                profile.edit().putString(captured[0],value.toString()).apply();bindings.clear();clear();capture.dismiss();
+                android.widget.Toast.makeText(activity,"Mapeamento salvo para este jogo.",android.widget.Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        });
+        capture.show();
+    }
+}
