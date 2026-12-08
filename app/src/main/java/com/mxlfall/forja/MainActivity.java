@@ -229,8 +229,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
                     scanning=false;render();
-                    if(legacy)toast("Ren’Py 7.8.7 experimental");
-                    else if(detected.startsWith("7.")||detected.startsWith("6."))toast("Ren’Py "+detected+" detectado. Usando 8.5.");
+                    if(!legacy&&(detected.startsWith("7.")||detected.startsWith("6.")))toast("Ren’Py "+detected+" detectado. Usando 8.5.");
                     if(!importNotice.isEmpty())toast(importNotice);
                     launchEngine(p,g,legacy);
                 });
@@ -470,7 +469,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
                     scanning=false;render();
                     new AlertDialog.Builder(this).setTitle("Dados do jogo")
-                        .setMessage(type+"\n"+path+"\n\nConfs, Saves e Slots preparados. Nenhum save original foi movido. XP, VX, VX Ace, MV e MZ estão em integração experimental.")
+                        .setMessage(type+"\n"+path+"\n\nConfs, Saves e Slots preparados. Nenhum save original foi movido. ")
                         .setPositiveButton("Copiar caminho",(d,w)->((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dados do jogo",path)))
                         .setNegativeButton("Fechar",null).show();
                 }});
@@ -488,10 +487,7 @@ public class MainActivity extends Activity {
                     if(isFinishing()||isDestroyed())return;
                     scanning=false;render();
                     if(kind.equals("RPG Maker MV")||kind.equals("RPG Maker MZ")){
-                        new AlertDialog.Builder(this).setTitle(kind+" • experimental")
-                            .setMessage("Execução local via WebView. Plugins de PC podem ser incompatíveis. Use jogos de teste; o salvamento convencional é experimental.")
-                            .setPositiveButton("Executar",(d,w)->{artworkCache.evictAll();startActivity(RpgModernActivity.intent(this,g));})
-                            .setNegativeButton("Cancelar",null).show();
+                        artworkCache.evictAll();startActivity(RpgModernActivity.intent(this,g));
                     }else if(RpgLaunchPlan.generation(kind)>0)openRpgClassic(g);
                     else toast(kind.isEmpty()?"Pasta de jogo inválida.":"Motor ainda não integrado: "+kind);
                 });
@@ -500,12 +496,8 @@ public class MainActivity extends Activity {
     }
     private void openRpgClassic(Game g){
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
-        new AlertDialog.Builder(this).setTitle("RPG Maker • experimental")
-            .setMessage("XP, VX e VX Ace experimentais. Use jogos de teste. O motor executa scripts na pasta original e sistemas personalizados podem escrever fora de Saves. Não use dados importantes sem backup.")
-            .setPositiveButton("Executar",(d,w)->{
-                try{artworkCache.evictAll();startActivity(RpgLabLaunch.intent(this,g.name,g.uri,false));}
-                catch(Exception e){toast("Não foi possível iniciar o motor: "+e.getMessage());}
-            }).setNegativeButton("Cancelar",null).show();
+        try{artworkCache.evictAll();startActivity(RpgLabLaunch.intent(this,g.name,g.uri,false));}
+        catch(Exception e){toast("Não foi possível iniciar o motor: "+e.getMessage());}
     }
     private void rpgControlsConfig(Game g){
         if(scanning){toast("Tarefa em andamento.");return;}
@@ -636,7 +628,7 @@ public class MainActivity extends Activity {
                 String type=PcGameValidator.rpg(folder);
                 String version=type.isEmpty()?"Pasta não reconhecida":type;
                 String family=type.equals("RPG Maker XP")?"RGSS1":type.equals("RPG Maker VX")?"RGSS2":type.equals("RPG Maker VX Ace")?"RGSS3":type.equals("RPG Maker MV")||type.equals("RPG Maker MZ")?"JavaScript":type.equals("RPG Maker 2000/2003")?"RPG_RT":"Desconhecido";
-                report="Motor identificado: "+version+"\nFamília: "+family+"\nPasta: "+folder.getAbsolutePath()+"\n\n"+(type.isEmpty()?PcGameValidator.requirements("RPG Maker"):"XP, VX, VX Ace, MV e MZ: execução experimental. Outros motores ainda não executam.");
+                report="Motor identificado: "+version+"\nFamília: "+family+"\nPasta: "+folder.getAbsolutePath()+"\n\n"+(type.isEmpty()?PcGameValidator.requirements("RPG Maker"):"XP, VX, VX Ace, MV e MZ: execução local. Outros motores ainda não executam.");
             }catch(Exception e){report="Não foi possível identificar: "+e.getMessage();}
             final String result=report;
             runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
@@ -654,13 +646,13 @@ public class MainActivity extends Activity {
     }
     private void emulatorSettings(){
         if("RPG Maker".equals(system)){
-            new AlertDialog.Builder(this).setTitle("Configurações • RPG Maker").setMessage("Reconhecimento de XP, VX, VX Ace, MV, MZ e 2000/2003 disponível.\n\nXP, VX, VX Ace, MV e MZ em validação experimental. As opções de cada jogo ficam na biblioteca; saves personalizados podem exigir tratamento próprio.").setPositiveButton("OK",null).show();return;
+            new AlertDialog.Builder(this).setTitle("Configurações • RPG Maker").setMessage("Reconhecimento de XP, VX, VX Ace, MV, MZ e 2000/2003 disponível.\n\nMotores XP, VX, VX Ace, MV e MZ disponíveis. Plugins de PC podem ser incompatíveis. Faça backup dos dados importantes; scripts personalizados podem escrever na pasta original. As opções de cada jogo ficam na biblioteca; saves personalizados podem exigir tratamento próprio.").setPositiveButton("OK",null).show();return;
         }
         if(!"Visual Novel".equals(system)){
             new AlertDialog.Builder(this).setTitle("Configurações • "+system).setMessage("Motor ainda não integrado.").setPositiveButton("OK",null).show();return;
         }
         ArrayList<String> menu=new ArrayList<>(Arrays.asList("Desempenho e animações","Importar botões virtuais (ZIP)","Testar Ren’Py 8.5","Diagnóstico Ren’Py","Motores disponíveis"));
-        if(legacyAvailable())menu.add("Testar Ren’Py 7.8.7 (experimental)");
+        if(legacyAvailable())menu.add("Testar Ren’Py 7.8.7");
         new AlertDialog.Builder(this).setTitle("Configurações gerais • Visual Novel")
             .setItems(menu.toArray(new String[0]),(d,w)->{
                 switch(w){
@@ -669,7 +661,7 @@ public class MainActivity extends Activity {
                     case 2:selfTest(false);break;
                     case 3:chooseDiagnostic();break;
                     case 4:new AlertDialog.Builder(this).setTitle("Motores de Visual Novel")
-                        .setMessage("Ren’Py 8.5.0: motor padrão.\n"+(legacyAvailable()?"Ren’Py 7.8.7: experimental. Use Motor do jogo nos três pontinhos para escolher 7, 8 ou Automático. Saves e slots separados.":"Ren’Py 7.8.7: não incluído neste APK.")).setPositiveButton("OK",null).show();break;
+                        .setMessage("Ren’Py 8.5.0: motor padrão.\n"+(legacyAvailable()?"Ren’Py 7.8.7: motor alternativo. Pode recompilar scripts na pasta original; mantenha backup. Use Motor do jogo nos três pontinhos para escolher 7, 8 ou Automático. Saves e slots separados.":"Ren’Py 7.8.7: não incluído neste APK.")).setPositiveButton("OK",null).show();break;
                     case 5:if(legacyAvailable())selfTest(true);break;
                 }
             }).show();
@@ -692,7 +684,7 @@ public class MainActivity extends Activity {
     private void gameOptions(Game g){
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
-        if(vn){items.add("Tradução offline");items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7 (experimental)");}}
+        if(vn){items.add("Tradução offline");items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7");}}
         if("RPG Maker".equals(g.system)){items.add("Tradução offline");items.add("Preparar pasta de dados");items.add("Compatibilidade MV/MZ");items.add("Preparar configuração RGSS");items.add("Preferências dos controles RGSS");items.add("Cópias dos saves");items.add("Abrir recuperação RGSS");items.add("Vincular dados existentes");}
         items.add("Escolher capa");if(PcGameValidator.pc(g.system))items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");items.add("Remover da biblioteca");
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
@@ -703,8 +695,8 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setMessage("Excluir a configuração própria e voltar a usar as opções gerais deste emulador?")
                     .setPositiveButton("Confirmar",(x,y)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}})
                     .setNegativeButton("Cancelar",null).show();
-            }else if(choice.equals("Motor do jogo"))chooseEngine(g);else if(choice.equals("Executar com Ren’Py 7 (experimental)")){
-                new AlertDialog.Builder(this).setTitle("Ren’Py 7 experimental").setMessage("Os saves do motor 7 ficam separados. O motor pode recompilar scripts na pasta original; use uma cópia de teste do jogo.").setPositiveButton("Executar",(a,b)->playRenPy(g,RenPyEngineChoice.LEGACY)).setNegativeButton("Cancelar",null).show();
+            }else if(choice.equals("Motor do jogo"))chooseEngine(g);else if(choice.equals("Executar com Ren’Py 7")){
+                playRenPy(g,RenPyEngineChoice.LEGACY);
             }else if(choice.equals("Compatibilidade MV/MZ"))RpgModernConfig.edit(this,g);else if(choice.equals("Preferências dos controles RGSS"))rpgControlsConfig(g);else if(choice.equals("Cópias dos saves"))rpgSaveCopies(g);else if(choice.equals("Abrir recuperação RGSS"))openRpgRecovery(g);else if(choice.equals("Preparar configuração RGSS"))prepareRpgLaunch(g);else if(choice.equals("Preparar pasta de dados"))prepareRpgData(g);else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else if(choice.equals("Remover da biblioteca"))confirmRemove(g);else details(g);
         }).show();
     }
@@ -916,7 +908,7 @@ public class MainActivity extends Activity {
                     if(isFinishing()||isDestroyed())return;
                     scanning=false;render();
                     String[] choices={RenPyEngineChoice.MODERN,RenPyEngineChoice.LEGACY,RenPyEngineChoice.AUTO};
-                    String[] labels={RenPyEngineChoice.label(choices[0]),RenPyEngineChoice.label(choices[1]),"Automático (experimental)"};
+                    String[] labels={RenPyEngineChoice.label(choices[0]),RenPyEngineChoice.label(choices[1]),"Automático"};
                     int selected=Arrays.asList(choices).indexOf(current);
                     new AlertDialog.Builder(this).setTitle(g.name+" — Motor")
                         .setSingleChoiceItems(labels,selected,(dialog,which)->{
@@ -924,7 +916,7 @@ public class MainActivity extends Activity {
                             Runnable save=()->saveEngineChoice(g,choices[which]);
                             if(which==0)save.run();
                             else new AlertDialog.Builder(this)
-                                .setTitle("Motor experimental")
+                                .setTitle("Alterar motor do jogo")
                                 .setMessage("Versão original: "+(detected.isEmpty()?"não identificada":detected)+". O modo automático usa o Ren’Py 7 quando identifica uma versão 7; nos demais casos usa o 8.5. Saves e slots são separados. Use uma cópia de teste: o motor pode recompilar scripts do jogo.")
                                 .setPositiveButton("Salvar",(a,b)->save.run()).setNegativeButton("Cancelar",null).show();
                         })
