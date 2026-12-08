@@ -35,6 +35,7 @@ public final class RpgModernActivity extends Activity {
     private ScrollView drawerContainer;
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
+    private ForjaGamepad gamepad;
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
@@ -58,6 +59,7 @@ public final class RpgModernActivity extends Activity {
             String source=getIntent().getStringExtra("forja_uri"),name=getIntent().getStringExtra("forja_name");
             if(source==null||name==null||name.trim().isEmpty())throw new IOException("Selecione um jogo na biblioteca.");
             Game game=new Game(name,"RPG Maker",source);currentGame=game;
+            gamepad=new ForjaGamepad(this,inputState,RenPyGames.digest(source));
             File original=RenPyGames.resolveExternalFolder(this,source).getCanonicalFile();
             String kind=PcGameValidator.rpg(original);
             if(!kind.equals("RPG Maker MV")&&!kind.equals("RPG Maker MZ"))throw new IOException("Selecione um jogo MV ou MZ.");
@@ -538,6 +540,7 @@ public final class RpgModernActivity extends Activity {
         web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+physical+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
     }
     private void releaseKeys(){
+        if(gamepad!=null)gamepad.clear();
         inputState.releaseAll();
         for(java.util.Map.Entry<View,java.util.Set<Integer>> item:touchPointers.entrySet()){
             item.getValue().clear();
@@ -547,6 +550,17 @@ public final class RpgModernActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!focused)releaseKeys();
+    }
+    private boolean gamepadInGame(){
+        return !activityPaused&&!closing&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&keyboard==null&&nativeVideo==null&&videoContainer==null;
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(gamepad!=null&&gamepadInGame()&&gamepad.key(event))return true;
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
+        if(gamepad!=null&&gamepadInGame()&&gamepad.motion(event))return true;
+        return super.dispatchGenericMotionEvent(event);
     }
     private void setGameControls(boolean visible){releaseKeys();int v=visible?View.VISIBLE:View.GONE;left.setVisibility(v);right.setVisibility(v);}
     private void drawerItem(String label,Runnable action){
@@ -563,6 +577,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem(left.getVisibility()==View.VISIBLE?"Ocultar controles":"Mostrar controles",()->{setGameControls(left.getVisibility()!=View.VISIBLE);closeDrawer();});
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
+        drawerItem("Mapeamento de controle",()->{closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
         drawerItem("Compatibilidade MV/MZ",()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
         drawerItem("Diagnóstico RPG Maker",()->{closeDrawer();showDiagnostic();});
         drawerItem("Sair do jogo",()->quit());
@@ -687,14 +702,16 @@ public final class RpgModernActivity extends Activity {
     }
     private void quit(){
         if(slotsBusy)return;
+        releaseKeys();
         drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
     @Override public void onBackPressed(){if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
-    @Override protected void onPause(){activityPaused=true;releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();activityPaused=false;nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
+    @Override protected void onPause(){activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();activityPaused=false;if(gamepad!=null)gamepad.start();nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
     @Override protected void onDestroy(){
+        if(gamepad!=null)gamepad.stop();releaseKeys();
         if(videoFailureDialog!=null){videoFailureDialog.dismiss();videoFailureDialog=null;}
         closing=true;
         stopNativeVideo();
