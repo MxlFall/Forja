@@ -43,6 +43,9 @@ public final class RpgModernActivity extends Activity {
     private ForjaVirtualStick virtualStick;
     private final java.util.List<View> directionButtons=new java.util.ArrayList<>();
     private android.content.SharedPreferences controlPrefs;
+    private ForjaProfileMenu profileMenu;
+    private boolean universalControls;
+    private String inheritedStick;
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
@@ -72,6 +75,10 @@ public final class RpgModernActivity extends Activity {
             File original=RenPyGames.resolveExternalFolder(this,source).getCanonicalFile();
             String kind=PcGameValidator.rpg(original);
             if(!kind.equals("RPG Maker MV")&&!kind.equals("RPG Maker MZ"))throw new IOException("Selecione um jogo MV ou MZ.");
+            profileMenu=new ForjaProfileMenu(this,kind,controlId,new ForjaProfileMenu.Host(){
+                public Map<String,String> capture(){return captureControlProfile();}
+                public void apply(ForjaProfileStore.Snapshot state){applyControlProfile(state,kind,controlId);}
+            });
             File home=GameData.ensure(this,game).getCanonicalFile();
             String op=original.getPath(),hp=home.getPath();
             if(op.equals(hp)||op.startsWith(hp+File.separator)||hp.startsWith(op+File.separator))
@@ -153,6 +160,7 @@ public final class RpgModernActivity extends Activity {
                 });
             }
             buildLayout();
+            profileMenu.refresh();
             web.loadUrl(files.entry());
         }catch(Exception e){
             android.util.Log.e("ForjaModern","Falha ao iniciar MV/MZ",e);
@@ -577,13 +585,45 @@ public final class RpgModernActivity extends Activity {
         for(View v:directionButtons)v.setVisibility(enabled?View.GONE:View.VISIBLE);
         if(virtualStick!=null)virtualStick.setVisibility(enabled?View.VISIBLE:View.GONE);
     }
+    private Map<String,String> captureControlProfile(){
+        Map<String,String> values=controls==null?new LinkedHashMap<>():controls.snapshot();
+        values.put("joystick",Boolean.toString(usingVirtualStick()));
+        if(gamepad!=null)values.putAll(gamepad.snapshot());
+        return values;
+    }
+    private boolean preferredStick(){
+        boolean inherited="true".equals(inheritedStick);
+        return !universalControls&&controlPrefs!=null?controlPrefs.getBoolean("joystick",inherited):inherited;
+    }
+    private void applyControlProfile(ForjaProfileStore.Snapshot state,String system,String gameId){
+        if(controls==null||closing)return;
+        finishControlLayout(false);releaseKeys();
+        ForjaProfileRules.Profile chosen=state.universalActive?state.profiles.get(state.universalId):state.selected(system,gameId);
+        universalControls=state.universalActive;
+        Map<String,String> values=chosen==null?Collections.emptyMap():chosen.settings;
+        inheritedStick=values.get("joystick");
+        controls.useProfile(values,universalControls);
+        if(gamepad!=null)gamepad.useProfile(values,universalControls);
+        useVirtualStick(preferredStick());
+    }
+    private boolean canEditGameControls(){
+        if(universalControls){
+            Toast.makeText(this,"Desative o perfil universal para alterar os controles deste jogo.",Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if(profileMenu!=null&&profileMenu.busy()){
+            Toast.makeText(this,"Biblioteca de perfis em carregamento.",Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        return true;
+    }
     private boolean gameControlsVisible(){return controls!=null&&controls.getVisibility()==View.VISIBLE;}
     private void setGameControls(boolean visible){
         releaseKeys();
         if(controls!=null)controls.setVisibility(visible?View.VISIBLE:View.GONE);
     }
     private void editControlLayout(){
-        if(controls==null||controls.isEditing()||nativeVideo!=null||videoContainer!=null)return;
+        if(controls==null||controls.isEditing()||nativeVideo!=null||videoContainer!=null||!canEditGameControls())return;
         closeDrawer();releaseKeys();controlsBeforeEdit=gameControlsVisible();setGameControls(true);
         menuControl.setVisibility(View.GONE);cameraControl.setVisibility(View.GONE);
         editorToolbar=column();editorToolbar.setBackgroundColor(0xee242424);editorToolbar.setPadding(dp(6),dp(3),dp(6),dp(3));editorToolbar.setClickable(true);
@@ -634,11 +674,13 @@ public final class RpgModernActivity extends Activity {
         drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
         drawerItem("Forja • "+files.engine,()->closeDrawer());
         drawerItem(gameControlsVisible()?"Ocultar controles":"Mostrar controles",()->{setGameControls(!gameControlsVisible());closeDrawer();});
+        drawerItem(universalControls?"Perfis de controle • universal ativo":"Perfis de controle",()->{closeDrawer();releaseKeys();if(profileMenu!=null)profileMenu.show();});
         drawerItem("Editar layout dos controles",()->editControlLayout());
         drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
-        drawerItem("Mapeamento de controle",()->{closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
+        drawerItem("Mapeamento de controle",()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
         drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",()->{
+            if(!canEditGameControls())return;
             boolean enabled=!usingVirtualStick();
             useVirtualStick(enabled);
             if(controlPrefs!=null)controlPrefs.edit().putBoolean("joystick",enabled).apply();
