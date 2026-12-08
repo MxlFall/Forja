@@ -518,8 +518,8 @@ public final class RpgModernActivity extends Activity {
         float scale=active?1.08f:1f;
         view.animate().scaleX(scale).scaleY(scale).setDuration(active?65:90).start();
     }
-    private View addKey(String id,String text,String entry,int key,int w,int h,boolean right,int edgeX,int bottom){
-        View b=button(text,entry);controls.add(id,text,b,w,h,right,edgeX,bottom);
+    private View addKey(String controlId,String text,String entry,int key,int w,int h,boolean right,int edgeX,int bottom){
+        View b=button(text,entry);controls.add(controlId,text,b,w,h,right,edgeX,bottom);
         final String prefix="touch:"+touchPointers.size()+":";
         final java.util.Set<Integer> pointers=new java.util.HashSet<>();
         touchPointers.put(b,pointers);
