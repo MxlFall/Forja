@@ -27,11 +27,21 @@ final class ForjaProfileStore {
         final Map<String,ForjaProfileRules.Profile> profiles;
         final Map<String,String> links;
         final String universalId;
+        final Map<String,String> general;
+        final Map<String,Map<String,String>> systems;
         final boolean universalActive;
         Snapshot(State s){
             profiles=Collections.unmodifiableMap(new LinkedHashMap<>(s.profiles));
             links=Collections.unmodifiableMap(new LinkedHashMap<>(s.links));
             universalId=s.universalId;universalActive=s.active;
+            general=Collections.unmodifiableMap(new LinkedHashMap<>(s.general));
+            Map<String,Map<String,String>> copy=new LinkedHashMap<>();
+            for(Map.Entry<String,Map<String,String>> e:s.systems.entrySet())copy.put(e.getKey(),Collections.unmodifiableMap(new LinkedHashMap<>(e.getValue())));
+            systems=Collections.unmodifiableMap(copy);
+        }
+        Map<String,String> inherited(String system,String gameId){
+            return ForjaProfileRules.resolve(system,Collections.emptyMap(),general,systems.get(system),
+                selected(system,gameId),Collections.emptyMap(),universal(),(target,settings)->settings);
         }
         List<ForjaProfileRules.Profile> list(String system){
             List<ForjaProfileRules.Profile> result=new ArrayList<>();
@@ -51,6 +61,8 @@ final class ForjaProfileStore {
         final Map<String,String> links=new LinkedHashMap<>();
         String universalId;
         boolean active;
+        Map<String,String> general=new LinkedHashMap<>();
+        final Map<String,Map<String,String>> systems=new LinkedHashMap<>();
     }
     private interface Work<T>{T apply(State state)throws IOException;}
     private <T>T transaction(boolean write,Work<T> work)throws IOException{
@@ -71,6 +83,35 @@ final class ForjaProfileStore {
     ForjaProfileRules.Profile create(String name,String system,Map<String,String> settings)throws IOException{
         ForjaProfileRules.Profile p=ForjaProfileRules.Profile.create(name,system,settings);
         return transaction(true,s->{add(s,p);return p;});
+    }
+    void setDefaults(String system,Map<String,String> settings)throws IOException{
+        if(system!=null&&(system.trim().isEmpty()||system.length()>128||system.indexOf('\n')>=0))throw new IllegalArgumentException("Sistema inválido.");
+        Map<String,String> validated=ForjaProfileRules.Profile.create("Padrão",system,settings).settings;
+        transaction(true,s->{
+            if(system==null)s.general=new LinkedHashMap<>(validated);
+            else if(validated.isEmpty())s.systems.remove(system);
+            else{
+                if(!s.systems.containsKey(system)&&s.systems.size()>=128)throw new IOException("Limite de sistemas atingido.");
+                s.systems.put(system,new LinkedHashMap<>(validated));
+            }
+            return null;
+        });
+    }
+    private static Map<String,String> readSettings(JSONObject json,String system)throws JSONException{
+        Map<String,String> result=new LinkedHashMap<>();
+        if(json.length()>4096)throw new IllegalArgumentException("Configuração excede limite.");
+        Iterator<String> keys=json.keys();
+        while(keys.hasNext()){
+            String key=keys.next();Object value=json.get(key);
+            if(!(value instanceof String))throw new IllegalArgumentException("Valor inválido.");
+            result.put(key,(String)value);
+        }
+        return ForjaProfileRules.Profile.create("Padrão",system,result).settings;
+    }
+    private static JSONObject writeSettings(Map<String,String> settings)throws JSONException{
+        JSONObject out=new JSONObject();
+        for(Map.Entry<String,String> e:settings.entrySet())out.put(e.getKey(),e.getValue());
+        return out;
     }
     private static void add(State s,ForjaProfileRules.Profile p)throws IOException{
         if(s.profiles.size()>=MAX_PROFILES)throw new IOException("Limite de perfis atingido.");
@@ -150,6 +191,17 @@ final class ForjaProfileStore {
             State s=new State();
             JSONObject profiles=root.getJSONObject("profiles");
             JSONObject links=root.getJSONObject("links");
+            if(root.has("general"))s.general=new LinkedHashMap<>(readSettings(root.getJSONObject("general"),null));
+            if(root.has("systems")){
+                JSONObject systems=root.getJSONObject("systems");
+                if(systems.length()>128)throw new IOException("Limite de sistemas excedido.");
+                Iterator<String> names=systems.keys();
+                while(names.hasNext()){
+                    String system=names.next();
+                    if(system.indexOf('\n')>=0)throw new IOException("Sistema inválido.");
+                    s.systems.put(system,readSettings(systems.getJSONObject(system),system));
+                }
+            }
             if(profiles.length()>MAX_PROFILES||links.length()>MAX_LINKS)throw new IOException("Biblioteca excede os limites.");
             Iterator<String> ids=profiles.keys();
             while(ids.hasNext()){
@@ -182,6 +234,10 @@ final class ForjaProfileStore {
         try{
             JSONObject root=new JSONObject(),profiles=new JSONObject(),links=new JSONObject();
             root.put("version",1);root.put("profiles",profiles);root.put("links",links);
+            root.put("general",writeSettings(s.general));
+            JSONObject systems=new JSONObject();
+            for(Map.Entry<String,Map<String,String>> e:s.systems.entrySet())systems.put(e.getKey(),writeSettings(e.getValue()));
+            root.put("systems",systems);
             root.put("universalId",s.universalId==null?JSONObject.NULL:s.universalId);
             root.put("universalActive",s.active);
             for(ForjaProfileRules.Profile p:s.profiles.values()){
