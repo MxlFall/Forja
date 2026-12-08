@@ -56,6 +56,10 @@ final class ForjaProfileMenu {
             if(!state.universalActive&&universal==null){toast("Selecione um perfil universal primeiro.");display(state);return;}
             perform(()->store.setUniversalActive(!state.universalActive),true);
         });
+        labels.add("Configurações gerais dos controles");
+        actions.add(()->defaultsMenu(null,state));
+        labels.add("Configurações • "+system);
+        actions.add(()->defaultsMenu(system,state));
         labels.add("Criar perfil • "+system);
         actions.add(()->create(system,state));
         labels.add("Criar perfil universal");
@@ -76,6 +80,29 @@ final class ForjaProfileMenu {
         new AlertDialog.Builder(activity).setTitle(title)
             .setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run())
             .setNegativeButton("Fechar",null).show();
+    }
+    private void defaultsMenu(String scope,ForjaProfileStore.Snapshot state){
+        String title=scope==null?"Configurações gerais":scope;
+        Map<String,String> existing=scope==null?state.general:state.systems.get(scope);
+        String[] labels={"Salvar controles atuais como padrão","Limpar padrão "+(scope==null?"geral":"do sistema")};
+        new AlertDialog.Builder(activity).setTitle(title+(existing==null||existing.isEmpty()?" • padrão de fábrica":" • personalizado"))
+            .setItems(labels,(d,i)->{
+                if(i==0){
+                    if(state.universalActive){toast("Desative o universal antes de salvar um padrão.");display(state);return;}
+                    new AlertDialog.Builder(activity).setTitle("Salvar padrão?")
+                        .setMessage("Os controles atuais serão usados como base "+(scope==null?"dos sistemas compatíveis":"dos jogos deste sistema")+". Perfis e ajustes individuais continuam prioritários.")
+                        .setPositiveButton("Salvar",(a,b)->{
+                            Map<String,String> values=new LinkedHashMap<>(existing==null?Collections.emptyMap():existing);
+                            values.putAll(host.capture());
+                            perform(()->store.setDefaults(scope,values),true);
+                        }).setNegativeButton("Cancelar",null).show();
+                }else{
+                    new AlertDialog.Builder(activity).setTitle("Limpar padrão?")
+                        .setMessage("Somente este nível será restaurado. Perfis e ajustes dos jogos permanecem intactos.")
+                        .setPositiveButton("Limpar",(a,b)->perform(()->store.setDefaults(scope,Collections.emptyMap()),true))
+                        .setNegativeButton("Cancelar",null).show();
+                }
+            }).setNegativeButton("Voltar",(d,i)->display(state)).show();
     }
     private void create(String scope,ForjaProfileStore.Snapshot state){
         nameDialog("Criar perfil","",name->{
