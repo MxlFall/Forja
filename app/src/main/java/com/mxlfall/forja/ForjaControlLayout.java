@@ -18,6 +18,9 @@ final class ForjaControlLayout extends FrameLayout {
     interface Selection { void changed(String label,int size,int opacity); }
     private static final String PREFIX="layout.v1.";
     private final SharedPreferences prefs;
+    private Map<String,String> inherited=java.util.Collections.emptyMap();
+    private boolean exclusive;
+    private Map<String,String> beforeEdit=java.util.Collections.emptyMap();
     private final Map<View,Item> items=new LinkedHashMap<>();
     private final Paint outline=new Paint(Paint.ANTI_ALIAS_FLAG);
     private Selection listener;
@@ -56,15 +59,42 @@ final class ForjaControlLayout extends FrameLayout {
         addView(view,new FrameLayout.LayoutParams(dp(w),dp(h)));
         restore(item);
     }
+    private String value(String key){
+        String base=inherited.get(key);
+        if(!exclusive&&prefs!=null){
+            Object local=prefs.getAll().get(key);
+            if(local instanceof Number)return local.toString();
+        }
+        return base;
+    }
+    private float number(String key,float fallback){
+        String v=value(key);
+        if(v==null)return fallback;
+        try{float n=Float.parseFloat(v);return Float.isNaN(n)||Float.isInfinite(n)?fallback:n;}
+        catch(NumberFormatException e){return fallback;}
+    }
     private void restore(Item i){
-        i.x=i.y=-1f;i.size=i.opacity=100;
-        if(prefs!=null)try{
-            String p=PREFIX+i.id+".";
-            i.x=normalized(prefs.getFloat(p+"x",-1));i.y=normalized(prefs.getFloat(p+"y",-1));
-            i.size=(int)clamp(prefs.getInt(p+"size",100),60,180);
-            i.opacity=(int)clamp(prefs.getInt(p+"opacity",100),20,100);
-        }catch(ClassCastException ignored){i.x=i.y=-1f;i.size=i.opacity=100;}
+        String p=PREFIX+i.id+".";
+        i.x=normalized(number(p+"x",-1));i.y=normalized(number(p+"y",-1));
+        i.size=(int)clamp(number(p+"size",100),60,180);
+        i.opacity=(int)clamp(number(p+"opacity",100),20,100);
         appearance(i);
+    }
+    void useProfile(Map<String,String> settings,boolean exclusive){
+        if(editing)throw new IllegalStateException("Layout em edição");
+        this.inherited=new LinkedHashMap<>(settings);
+        this.exclusive=exclusive;
+        for(Item i:items.values())restore(i);
+        requestLayout();invalidate();
+    }
+    Map<String,String> snapshot(){
+        Map<String,String> values=new LinkedHashMap<>();
+        for(Item i:items.values()){
+            String p=PREFIX+i.id+".";
+            values.put(p+"x",Float.toString(i.x));values.put(p+"y",Float.toString(i.y));
+            values.put(p+"size",Integer.toString(i.size));values.put(p+"opacity",Integer.toString(i.opacity));
+        }
+        return values;
     }
     private void appearance(Item i){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)i.view.getLayoutParams();
@@ -91,7 +121,8 @@ final class ForjaControlLayout extends FrameLayout {
     }
     boolean isEditing(){return editing;}
     void begin(Selection listener){
-        this.listener=listener;editing=true;selected=null;pointer=-1;
+        if(exclusive)return;
+        beforeEdit=snapshot();this.listener=listener;editing=true;selected=null;pointer=-1;
         for(Item i:items.values())appearance(i);
         for(Item i:items.values())if(i.view.getVisibility()==VISIBLE){select(i);break;}
         invalidate();
@@ -115,14 +146,18 @@ final class ForjaControlLayout extends FrameLayout {
     }
     void finish(boolean save){
         if(!editing)return;
-        if(save&&prefs!=null){
+        if(save&&prefs!=null&&!exclusive){
             SharedPreferences.Editor e=prefs.edit();
-            for(Item i:items.values()){
-                String p=PREFIX+i.id+".";
-                e.putFloat(p+"x",i.x).putFloat(p+"y",i.y).putInt(p+"size",i.size).putInt(p+"opacity",i.opacity);
+            Map<String,String> after=snapshot();
+            for(Map.Entry<String,String> entry:after.entrySet()){
+                String k=entry.getKey(),v=entry.getValue();
+                if(v.equals(beforeEdit.get(k)))continue;
+                if(k.endsWith(".x")||k.endsWith(".y"))e.putFloat(k,Float.parseFloat(v));
+                else e.putInt(k,Integer.parseInt(v));
             }
             e.apply();
         }
+        beforeEdit=java.util.Collections.emptyMap();
         editing=false;pointer=-1;selected=null;listener=null;
         for(Item i:items.values())if(save)appearance(i);else restore(i);
         requestLayout();invalidate();
