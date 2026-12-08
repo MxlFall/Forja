@@ -12,7 +12,10 @@ env:
   FORJA_RGSS_LAB_ABIS: x86_64
 jobs:
   test:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[integration-ci]')
+    # Do not spend native compilation minutes if the Android/translation
+    # checks fail first. Manual integrated-only runs still work.
+    needs: [modern-check]
+    if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[integration-ci]')) && (needs.modern-check.result == 'success' || (needs.modern-check.result == 'skipped' && !contains(github.event.head_commit.message || '', '[direct-candidate]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:

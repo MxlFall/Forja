@@ -6,8 +6,8 @@ import ast, json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile, t
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "8.5.0"
 PRIVATE_CANDIDATE = os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
-APP_VERSION = "0.4.0.8" if PRIVATE_CANDIDATE else "0.4.0.8-lab"
-APP_VERSION_CODE = 36
+APP_VERSION = "0.4.1" if PRIVATE_CANDIDATE else "0.4.1-lab"
+APP_VERSION_CODE = 37
 if PRIVATE_CANDIDATE and not os.environ.get("FORJA_RGSS_LAB_DIR"):
     raise RuntimeError("Private candidate requires integrated RGSS payload")
 def run(*args, **kwargs):
@@ -75,7 +75,7 @@ def inject(project):
     if application is None: raise RuntimeError("Missing application manifest")
     application.set(a("requestLegacyExternalStorage"),"true")
     # Direct local paths are required by native Python; SAF alone exposes URIs.
-    permissions={"android.permission.MANAGE_EXTERNAL_STORAGE":None,"android.permission.READ_EXTERNAL_STORAGE":"29","android.permission.WRITE_EXTERNAL_STORAGE":"29"}
+    permissions={"android.permission.INTERNET":None,"android.permission.MANAGE_EXTERNAL_STORAGE":None,"android.permission.READ_EXTERNAL_STORAGE":"29","android.permission.WRITE_EXTERNAL_STORAGE":"29"}
     for name,max_sdk in permissions.items():
         for old in list(tree.getroot().findall("uses-permission")):
             if old.get(a("name"))==name: tree.getroot().remove(old)
@@ -384,7 +384,11 @@ def inject(project):
     s=re.sub(r"(?m)^([ \t]*targetSdk(?:Version)?[ \t]*=?[ \t]*)(?:\x22android-\d+\x22|\d+)",r"\g<1>34",s)
     s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",lambda m:m.group(1)+str(APP_VERSION_CODE),s)
     s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",lambda m:m.group(1)+'"'+APP_VERSION+'"',s)
+    # Same pinned provider as the standalone Android test app.
+    s += "\n dependencies { implementation 'com.google.mlkit:translate:17.0.3' }\n"
     gradle.write_text(s)
+    properties=project/"gradle.properties"
+    properties.write_text((properties.read_text() if properties.exists() else "")+"\nandroid.useAndroidX=true\n")
     if os.environ.get("FORJA_LEGACY_DIR"):
         from renpy_dual import install
         install(project,java[0],app)

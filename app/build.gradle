@@ -6,11 +6,13 @@ android {
         applicationId 'com.mxlfall.forja'
         minSdk 23
         targetSdk 34
-        versionCode 36
-        versionName '0.4.0.8-lab'
+        versionCode 37
+        versionName '0.4.1-lab'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies { implementation 'com.google.mlkit:translate:17.0.3' }

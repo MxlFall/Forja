@@ -26,6 +26,72 @@ final class ForjaTranslationSmoke {
         }
         return bytes.toByteArray();
     }
+    private static void studio(Context c)throws Exception{
+        File dir=new File(c.getCacheDir(),"forja-studio-"+UUID.randomUUID());check(dir.mkdir(),"studio directory");
+        String a="Damn [player]! {i}Stop!{/i}",b="Hello",prior="Porra [player]! {i}Pare!{/i}";
+        JSONArray rows=new JSONArray().put(new JSONObject().put("id",ForjaTranslations.digest(a)).put("source",a))
+            .put(new JSONObject().put("id",ForjaTranslations.digest(b)).put("source",b));
+        GameData.write(ForjaTranslations.file(dir,"catalog.json"),new JSONObject().put("entries",rows).toString());
+        GameData.write(ForjaTranslations.file(dir,"patch.json"),new JSONObject().put(a,prior).toString());
+        ForjaTranslations.enable(dir,false);
+        ByteArrayOutputStream missing=new ByteArrayOutputStream();ForjaTranslations.exportZip(dir,missing,ForjaTranslationStudio.MISSING);
+        try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(missing.toByteArray()))){
+            ZipEntry e;int count=0;while((e=zip.getNextEntry())!=null){
+                ByteArrayOutputStream part=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=zip.read(buf))!=-1)part.write(buf,0,n);
+                if(e.getName().startsWith("textos_")){
+                    JSONArray data=new JSONObject(part.toString("UTF-8")).getJSONArray("entries");count+=data.length();
+                    check(data.getJSONObject(0).getString("source").equals(b),"missing export source");
+                }
+                if(e.getName().equals("manifesto.json"))check(new JSONObject(part.toString("UTF-8")).getInt("count")==2,"full manifest retained");
+            }
+            check(count==1,"missing export row count");
+        }
+        ByteArrayOutputStream original=new ByteArrayOutputStream();ForjaTranslations.exportZip(dir,original,ForjaTranslationStudio.ORIGINAL);
+        try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(original.toByteArray()))){
+            ZipEntry e;while((e=zip.getNextEntry())!=null){
+                ByteArrayOutputStream part=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=zip.read(buf))!=-1)part.write(buf,0,n);
+                if(e.getName().startsWith("textos_")){
+                    JSONArray data=new JSONObject(part.toString("UTF-8")).getJSONArray("entries");
+                    check(data.length()==2&&data.getJSONObject(0).getString("translation").isEmpty()&&data.getJSONObject(1).getString("translation").isEmpty(),"original export blank");
+                }
+            }
+        }
+        ForjaTranslationStudio.Draft d=new ForjaTranslationStudio.Draft(dir,false,ForjaTranslationStudio.ORIGINAL,"en");
+        final int[] seen={0};
+        d.run(x->"PT "+x,new ForjaTranslationStudio.Progress(){
+            public boolean stopped(){return seen[0]>=1;}
+            public void update(int done,int total,int failed){seen[0]=done;}
+        });
+        check(d.cursor()==1&&d.updates.length()==1,"paused checkpoint");
+        check(ForjaTranslations.patch(dir).getString(a).equals(prior)&&!ForjaTranslations.enabled(dir),"draft did not change active patch");
+        d=new ForjaTranslationStudio.Draft(dir,false,null,null);
+        d.run(x->"PT "+x,new ForjaTranslationStudio.Progress(){
+            public boolean stopped(){return false;}public void update(int done,int total,int failed){}
+        });
+        check(d.cursor()==2&&d.updates.length()==2,"resume complete");
+        check(ForjaTranslations.safeText(a,d.current(a),false),"protected token translation");
+        d.edit(a,"Merda [player]! {i}Pare!{/i}");
+        check(d.apply()==2&&ForjaTranslations.enabled(dir),"explicit apply");
+        check(ForjaTranslations.patch(dir).getString(a).startsWith("Merda"),"verbatim edit");
+        check(!ForjaTranslationStudio.hasDraft(dir),"draft removed on apply");
+        File[] history=ForjaTranslationStudio.backups(dir);check(history.length==1,"snapshot created");
+        ForjaTranslationStudio.restore(dir,history[0].getName(),false);
+        check(!ForjaTranslations.enabled(dir)&&ForjaTranslations.patch(dir).getString(a).equals(prior)&&!ForjaTranslations.patch(dir).has(b),"history restore original state");
+        d=new ForjaTranslationStudio.Draft(dir,false,ForjaTranslationStudio.MANUAL,"");d.edit(b,"Olá");
+        GameData.write(ForjaTranslations.file(dir,"patch.json"),new JSONObject().put(a,prior).put(b,"Oi").toString());
+        boolean stale=false;try{d.apply();}catch(IOException e){stale=true;}
+        check(stale&&ForjaTranslations.patch(dir).getString(b).equals("Oi"),"stale draft blocked");
+        ForjaTranslationStudio.discard(dir);
+        d=new ForjaTranslationStudio.Draft(dir,false,ForjaTranslationStudio.ORIGINAL,"en");
+        boolean failed=false;
+        try{d.run(x->{throw new IOException("synthetic provider unavailable");},new ForjaTranslationStudio.Progress(){public boolean stopped(){return false;}public void update(int done,int total,int failed){}});}
+        catch(IOException e){failed=true;}
+        check(failed&&d.cursor()==0&&ForjaTranslationStudio.hasDraft(dir),"provider failure leaves resumable draft");
+        d.skipCurrent();check(d.cursor()==1&&d.failed()==1,"explicit skip");
+        check(ForjaTranslations.patch(dir).getString(b).equals("Oi"),"model failure isolated");
+        ForjaTranslationStudio.discard(dir);
+        check(Arrays.asList(ForjaOfflineModels.languages()).contains("en"),"model provider language catalog");
+    }
     static void run(Context c)throws Exception{
         check(ForjaTranslations.safeText("[A quiet thought]","[Um pensamento silencioso]",true),"RPG literal brackets");
         check(!ForjaTranslations.safeText("[player]","[jogador]",false),"VN interpolation");
@@ -73,6 +139,7 @@ final class ForjaTranslationSmoke {
         JSONObject saved=ForjaTranslations.patch(rpg);
         check(result.accepted==1&&result.rejected==1&&saved.getString(a).equals("[Um pensamento silencioso]")&&saved.getString(b).equals("Total %1"),"partial import");
         check(ForjaTranslations.file(rpg,"import-report.json").isFile(),"rejection report");
-        android.util.Log.i("ForjaModern","FORJA_TRANSLATION_SMOKE OK roundtrip, partial import, engine tokens, source isolation, traversal, toggle");
+        studio(c);
+        android.util.Log.i("ForjaModern","FORJA_TRANSLATION_SMOKE OK roundtrip, partial import, engine tokens, source isolation, traversal, toggle, workspace and history");
     }
 }

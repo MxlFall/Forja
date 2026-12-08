@@ -202,7 +202,7 @@ jobs:
           python3 tools/rpgm_integrated_lab.py verify "$APK" "$FORJA_RGSS_LAB_DIR"
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           "$TOOLS/aapt" dump badging "$APK" > rpgm-combined-badging.txt
-          grep -F "package: name='com.mxlfall.forja' versionCode='36' versionName='0.4.0.8'" rpgm-combined-badging.txt
+          grep -F "package: name='com.mxlfall.forja' versionCode='37' versionName='0.4.1'" rpgm-combined-badging.txt
           ! grep -q application-debuggable rpgm-combined-badging.txt
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/candidate-manifest.txt"
           ! grep -E 'Forja(Smoke|DirectSmoke)Activity|RpgModernSmokeActivity' "$RUNNER_TEMP/candidate-manifest.txt"
@@ -222,12 +222,12 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           "$TOOLS/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.4.0.8-assinado.apk "$RUNNER_TEMP/aligned.apk"
-          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.4.0.8-assinado.apk | tee "$RUNNER_TEMP/forja-signature.txt"
+          "$TOOLS/apksigner" sign --ks "$KEY" --ks-key-alias forja --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/Forja-v0.4.1-assinado.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs dist/Forja-v0.4.1-assinado.apk | tee "$RUNNER_TEMP/forja-signature.txt"
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/forja-signature.txt")
           test "$actual" = "30e4c5cc13875f9ab1decf7a8adc7016be1ad3d7e61b8635cd6b4625b94d57dd"
-          tar -czf dist/Forja-v0.4.0.8-fontes-RGSS-privado.tar.gz -C "$FORJA_RGSS_SOURCE_DIR" .
-          cp rpgm-combined-report.json dist/Forja-v0.4.0.8-relatorio.json
+          tar -czf dist/Forja-v0.4.1-fontes-RGSS-privado.tar.gz -C "$FORJA_RGSS_SOURCE_DIR" .
+          cp rpgm-combined-report.json dist/Forja-v0.4.1-relatorio.json
           (cd dist && sha256sum *.apk *.tar.gz *.json > SHA256SUMS.txt)
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Disponibilizar somente no rascunho privado do titular
@@ -238,10 +238,10 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = MxlFall/Forja
           test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = true
-          TAG="v0.4.0.8-teste-privado-${GITHUB_SHA:0:8}"
+          TAG="v0.4.1-teste-privado-${GITHUB_SHA:0:8}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Rascunho já existe. Não sobrescrever."
             exit 1
           fi
-          gh release create "$TAG" dist/Forja-v0.4.0.8-assinado.apk dist/Forja-v0.4.0.8-fontes-RGSS-privado.tar.gz dist/Forja-v0.4.0.8-relatorio.json dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "Forja v0.4.0.8 — teste privado do titular" --notes "Candidato exclusivamente para teste pessoal do titular, não distribuição pública ou a terceiros. Certificado original verificado. Validação integrada x86 exigida antes de compilar; MV/MZ e RGSS testados com fixtures sintéticos. Slots RGSS são cópias de saves convencionais e recuperação separada, não estados de memória. O binário privado sem fixtures ainda requer testes em jogos reais, ARM físico, teclado e VNs em execução. Snapshot de fontes RGSS e scripts do projeto anexado; revisão de licenças e fonte correspondente completa permanece pendente. Nenhuma licença do Forja foi alterada. Faça backup dos jogos e saves antes de testar."
+          gh release create "$TAG" dist/Forja-v0.4.1-assinado.apk dist/Forja-v0.4.1-fontes-RGSS-privado.tar.gz dist/Forja-v0.4.1-relatorio.json dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --title "Forja v0.4.1 — teste privado do titular" --notes "Candidato exclusivamente para teste pessoal do titular, não distribuição pública ou a terceiros. Certificado original verificado. Validação integrada x86 exigida antes de compilar; MV/MZ e RGSS testados com fixtures sintéticos. Slots RGSS são cópias de saves convencionais e recuperação separada, não estados de memória. O binário privado sem fixtures ainda requer testes em jogos reais, ARM físico, teclado e VNs em execução. Snapshot de fontes RGSS e scripts do projeto anexado; revisão de licenças e fonte correspondente completa permanece pendente. Nenhuma licença do Forja foi alterada. Faça backup dos jogos e saves antes de testar."
           echo "Rascunho privado com APK e fontes RGSS criado." >> "$GITHUB_STEP_SUMMARY"
