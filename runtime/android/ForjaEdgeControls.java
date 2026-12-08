@@ -86,6 +86,15 @@ public final class ForjaEdgeControls extends RelativeLayout {
         camera=new IconButton("Captura de tela","02_funcoes/captura_de_tela.png",true,"capture");
         forge=new IconButton("Forja","11_forja/forja.png",true,null);
         forge.setOnClickListener(v->{closeKeyboard();slotPanelBusy=false;opened=!opened;mode="";renderMenu();updateVisibility();});
+        for(int i=0;i<arrows.size();i++){
+            IconButton button=arrows.get(i);
+            String[] directionIds={"up","left","right","down"},directionLabels={"Cima","Esquerda","Direita","Baixo"};
+            controlEditor.registerSkin(directionIds[i],directionLabels[i],button::setSkin);
+        }
+        controlEditor.registerSkin("ok","OK",ok::setSkin);
+        for(int i=0;i<functions.size();i++)controlEditor.registerSkin(ids[i],labels[i],functions.get(i)::setSkin);
+        controlEditor.registerSkin("capture","Captura",camera::setSkin);
+        controlEditor.registerSkin("forja","Forja",forge::setSkin);
         top.addView(camera);top.addView(forge);
         addView(top,at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP));
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
@@ -242,6 +251,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
         item("Editar layout dos controles",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.edit();
         });
+        item("Aparência dos botões",android.R.drawable.ic_menu_preferences,true,()->{
+            closeKeyboard();opened=false;updateVisibility();controlEditor.showSkins();
+        });
         item("Perfis de controle",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showProfiles();
         });
@@ -257,6 +269,8 @@ public final class ForjaEdgeControls extends RelativeLayout {
     }
     private final class IconButton extends View {
         private final Bitmap image;
+        private Bitmap customImage;
+        void setSkin(Bitmap bitmap){customImage=bitmap;invalidate();}
         private final String label;
         private final boolean oval,isForge,originalOval;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -283,6 +297,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
             super.onDraw(canvas);
             float w=getWidth(),h=getHeight();
             paint.setAlpha(225);
+            if(customImage!=null){canvas.drawBitmap(customImage,null,new RectF(0,0,w,h),paint);return;}
             if(image!=null&&(!isForge||originalOval)){canvas.drawBitmap(image,null,new RectF(0,0,w,h),paint);return;}
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1.4f)));paint.setColor(0xddeeeeee);
             float r=oval?h/2:dp(3);
