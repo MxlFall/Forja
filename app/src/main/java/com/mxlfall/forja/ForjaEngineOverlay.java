@@ -66,6 +66,9 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public void addControl(String id,String label,View view,int w,int h,boolean right,int edge,int bottom){
         layout.add(id,label,view,w,h,right,edge,bottom);
     }
+    public void addControl(String id,String label,View view,int w,int h,boolean right,int edge,int bottom,int size,int opacity){
+        layout.add(id,label,view,w,h,right,edge,bottom,size,opacity);
+    }
     public void registerSkin(String id,String label,SkinTarget target){
         skins.put(id,new SkinItem(label,target));applySkin(id);
     }

@@ -19,6 +19,7 @@ public final class MainActivity extends SDLActivity {
     private int generation;
     private int controlSize=100,controlOpacity=100;
     private boolean controlVisible=true;
+    private ForjaRpgSharedControls forjaControls;
     int controlSize(){return controlSize;}
     int controlOpacity(){return controlOpacity;}
     boolean controlVisible(){return controlVisible;}
@@ -50,7 +51,7 @@ public final class MainActivity extends SDLActivity {
             finish();return;
         }
         super.onCreate(state);
-        if(mLayout!=null)new ForjaRpgControls(this,(RelativeLayout)mLayout);
+        if(mLayout!=null)forjaControls=new ForjaRpgSharedControls(this,(RelativeLayout)mLayout);
     }
     // The pinned mkxp-z SDL fork deliberately leaves onStart() idle.
     // Its upstream MainActivity calls resumeNativeThread() in onStart()
@@ -62,6 +63,14 @@ public final class MainActivity extends SDLActivity {
             Log.i("ForjaRGSS","Starting/resuming SDL native thread for RGSS"+generation);
             resumeNativeThread();
         }
+    }
+    @Override protected void onPause(){
+        if(forjaControls!=null)forjaControls.suspend();
+        super.onPause();
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        if(!focused&&forjaControls!=null)forjaControls.releaseInput();
+        super.onWindowFocusChanged(focused);
     }
     @Override protected void onDestroy(){
         super.onDestroy();

@@ -7,6 +7,8 @@ on:
       - 'app/src/main/assets/forja-art/**'
       - 'tools/Forja*Test.java'
       - 'runtime/android/**'
+      - 'runtime/rpgm/**'
+      - 'tools/rpgm_integrated_lab.py'
       - '.github/workflows/controls-check.yml'
       - '**/*.gradle'
   workflow_dispatch:
@@ -82,5 +84,23 @@ jobs:
           mkdir -p app/src/main/java/org/renpy/android
           cp runtime/android/ForjaEdgeControls.java app/src/main/java/org/renpy/android/
           sed 's/^package com.mxlfall.forja;/package org.renpy.android;/' app/src/main/java/com/mxlfall/forja/ForjaCompactKeyboard.java > app/src/main/java/org/renpy/android/ForjaCompactKeyboard.java
+      - name: Preparar overlay RGSS para compilação isolada
+        run: |
+          mkdir -p app/src/main/java/com/hatkid/mkxpz app/src/main/java/com/forja/rgss/sdl
+          cp runtime/rpgm/ForjaPrivateActivity.java app/src/main/java/com/hatkid/mkxpz/MainActivity.java
+          cp runtime/rpgm/ForjaRpgSharedControls.java app/src/main/java/com/hatkid/mkxpz/
+          cat > app/src/main/java/com/forja/rgss/sdl/SDLActivity.java <<'JAVA'
+          package com.forja.rgss.sdl;
+          public abstract class SDLActivity extends android.app.Activity {
+              protected android.widget.RelativeLayout mLayout;
+              protected boolean mHasMultiWindow;
+              protected void resumeNativeThread(){}
+              protected abstract String[] getArguments();
+              protected abstract String[] getLibraries();
+              public static void onNativeKeyDown(int code){}
+              public static void onNativeKeyUp(int code){}
+          }
+          JAVA
+          python3 -m py_compile tools/rpgm_integrated_lab.py
       - name: Validar compilação Java Android
         run: gradle :app:compileDebugJavaWithJavac --no-daemon

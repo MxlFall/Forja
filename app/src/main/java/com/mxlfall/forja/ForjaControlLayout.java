@@ -35,11 +35,13 @@ final class ForjaControlLayout extends FrameLayout {
         final View view;
         final int width,height,edgeX,bottom;
         final boolean right;
+        final int defaultSize,defaultOpacity;
         float x=-1f,y=-1f;
         int size=100,opacity=100;
-        Item(String id,String label,View view,int width,int height,boolean right,int edgeX,int bottom){
+        Item(String id,String label,View view,int width,int height,boolean right,int edgeX,int bottom,int defaultSize,int defaultOpacity){
             this.id=id;this.label=label;this.view=view;this.width=width;this.height=height;
             this.right=right;this.edgeX=edgeX;this.bottom=bottom;
+            this.defaultSize=defaultSize;this.defaultOpacity=defaultOpacity;
         }
     }
     ForjaControlLayout(Context context,SharedPreferences prefs){
@@ -54,7 +56,10 @@ final class ForjaControlLayout extends FrameLayout {
     private static float clamp(float n,float lo,float hi){return Math.max(lo,Math.min(hi,n));}
     private static float normalized(float n){return Float.isNaN(n)||Float.isInfinite(n)||n<0f?-1f:clamp(n,0f,1f);}
     void add(String id,String label,View view,int w,int h,boolean right,int edgeX,int bottom){
-        Item item=new Item(id,label,view,w,h,right,edgeX,bottom);
+        add(id,label,view,w,h,right,edgeX,bottom,100,100);
+    }
+    void add(String id,String label,View view,int w,int h,boolean right,int edgeX,int bottom,int size,int opacity){
+        Item item=new Item(id,label,view,w,h,right,edgeX,bottom,(int)clamp(size,60,180),(int)clamp(opacity,20,100));
         items.put(view,item);
         addView(view,new FrameLayout.LayoutParams(dp(w),dp(h)));
         restore(item);
@@ -80,8 +85,8 @@ final class ForjaControlLayout extends FrameLayout {
     private void restore(Item i){
         String p=PREFIX+i.id+".";
         i.x=normalized(number(p+"x",-1));i.y=normalized(number(p+"y",-1));
-        i.size=(int)clamp(number(p+"size",100),60,180);
-        i.opacity=(int)clamp(number(p+"opacity",100),20,100);
+        i.size=(int)clamp(number(p+"size",i.defaultSize),60,180);
+        i.opacity=(int)clamp(number(p+"opacity",i.defaultOpacity),20,100);
         appearance(i);
     }
     void useProfile(Map<String,String> settings,boolean exclusive){
@@ -145,7 +150,7 @@ final class ForjaControlLayout extends FrameLayout {
     }
     void defaults(){
         if(!editing)return;
-        for(Item i:items.values()){i.x=i.y=-1f;i.size=i.opacity=100;appearance(i);}
+        for(Item i:items.values()){i.x=i.y=-1f;i.size=i.defaultSize;i.opacity=i.defaultOpacity;appearance(i);}
         if(selected!=null)select(selected);requestLayout();
     }
     void finish(boolean save){

@@ -91,6 +91,10 @@ def install(project, app):
             shutil.copy2(ROOT/"runtime/rpgm/ForjaPrivateActivity.java",dest)
         else:
             shutil.copy2(src,dest)
+    if candidate:
+        shared=app/"java/com/hatkid/mkxpz/ForjaRpgSharedControls.java"
+        if shared.exists():raise RuntimeError("Shared RGSS controls collision")
+        shutil.copy2(ROOT/"runtime/rpgm/ForjaRpgSharedControls.java",shared)
     for src in (payload/"lib").glob("*/*.so"):
         rel=src.relative_to(payload/"lib")
         for root in project.rglob("jniLibs"):
