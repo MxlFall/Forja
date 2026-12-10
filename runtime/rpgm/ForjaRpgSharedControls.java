@@ -93,9 +93,13 @@ final class ForjaRpgSharedControls {
         return b;
     }
     private void add(LinearLayout l,View v,int w,int h){l.addView(v,new LinearLayout.LayoutParams(dp(w),dp(h)));}
-    private void item(String label,Runnable click){
-        Button b=new Button(activity);b.setText(label);b.setAllCaps(false);b.setTextColor(0xffE9E3D8);
-        b.setBackgroundColor(0xff303030);b.setOnClickListener(v->click.run());drawer.addView(b,new LinearLayout.LayoutParams(-1,-2));
+    private void item(String label,Runnable click){item(label,0,click);}
+    private void item(String label,int icon,Runnable click){
+        Button b=new Button(activity);b.setText(label);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(0xffEEEAE1);
+        b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);b.setBackgroundColor(0x332f2f2f);
+        b.setPadding(dp(6),dp(2),dp(6),dp(2));b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));
+        if(icon!=0){android.graphics.drawable.Drawable d=activity.getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));b.setCompoundDrawables(d,null,null,null);b.setCompoundDrawablePadding(dp(7));}}
+        b.setOnClickListener(v->click.run());drawer.addView(b,new LinearLayout.LayoutParams(-1,-2));
     }
     private SurfaceView findSurface(View v){
         if(v instanceof SurfaceView)return (SurfaceView)v;
@@ -182,28 +186,40 @@ final class ForjaRpgSharedControls {
     }
     private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}}
     private void closeDrawer(){closePanel();drawerScroll.setVisibility(View.GONE);refreshVisibility();}
-    private void renderHome(){
+    private void renderSettings(){
         closePanel();drawer.removeAllViews();
-        item("Ocultar / mostrar controles",()->{
+        item("Controles  ›",android.R.drawable.ic_menu_manage,()->renderControls());
+        item("Voltar",android.R.drawable.ic_media_previous,()->renderHome());
+        drawerScroll.scrollTo(0,0);
+    }
+    private void renderControls(){
+        closePanel();drawer.removeAllViews();
+        item("Ocultar / mostrar controles",android.R.drawable.ic_menu_view,()->{
             releaseAll();controlVisible=!controlVisible;closeDrawer();
         });
-        item("Editar layout dos controles",()->{releaseAll();closeDrawer();editor.edit();});
-        item("Mostrar / remover botões",()->{releaseAll();closeDrawer();editor.showButtonVisibility();});
-        item("Direcionais / joystick",()->{releaseAll();closeDrawer();editor.showJoystickOptions();});
-        item("Aparência dos botões",()->{releaseAll();closeDrawer();editor.showSkins();});
-        item("Mapear controle físico",()->{releaseAll();closeDrawer();editor.showGamepadMapping();});
-        item("Perfis de controle",()->{releaseAll();closeDrawer();editor.showProfiles();});
-        item("Salvar / recuperar slots",()->{
+        item("Editar layout dos controles",android.R.drawable.ic_menu_crop,()->{releaseAll();closeDrawer();editor.edit();});
+        item("Mostrar / remover botões",android.R.drawable.ic_menu_view,()->{releaseAll();closeDrawer();editor.showButtonVisibility();});
+        item("Direcionais / joystick",android.R.drawable.ic_menu_directions,()->{releaseAll();closeDrawer();editor.showJoystickOptions();});
+        item("Aparência dos botões",android.R.drawable.ic_menu_gallery,()->{releaseAll();closeDrawer();editor.showSkins();});
+        item("Mapear controle físico",android.R.drawable.ic_menu_manage,()->{releaseAll();closeDrawer();editor.showGamepadMapping();});
+        item("Perfis de controle",android.R.drawable.ic_menu_agenda,()->{releaseAll();closeDrawer();editor.showProfiles();});
+        item("Voltar",android.R.drawable.ic_media_previous,()->renderSettings());
+        drawerScroll.scrollTo(0,0);
+    }
+    private void renderHome(){
+        closePanel();drawer.removeAllViews();
+        item("Configurações  ›",android.R.drawable.ic_menu_preferences,()->renderSettings());
+        item("Salvar / recuperar slots",android.R.drawable.ic_menu_save,()->{
             try{
                 java.lang.reflect.Method method=activity.getClass().getDeclaredMethod("showForjaSlots",LinearLayout.class,ViewGroup.class,Runnable.class);
                 method.setAccessible(true);panelClose=(Runnable)method.invoke(activity,drawer,overlay,(Runnable)this::renderHome);
             }catch(Exception e){Toast.makeText(activity,"Slots indisponíveis nesta sessão.",Toast.LENGTH_SHORT).show();}
         });
-        item("Sair do jogo",()->{
+        item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,()->{
             closePanel();drawer.removeAllViews();item("Encerrar o jogo? Salve primeiro.",()->{});
             item("Confirmar",()->MainActivity.nativeRequestQuit());item("Cancelar",()->renderHome());
         });
-        item("Fechar",()->closeDrawer());
+        item("Fechar",android.R.drawable.ic_menu_close_clear_cancel,()->closeDrawer());
         drawerScroll.scrollTo(0,0);
     }
 }

@@ -946,8 +946,12 @@ public final class RpgModernActivity extends Activity {
         menuControl.setVisibility(View.VISIBLE);cameraControl.setVisibility(View.VISIBLE);
         setGameControls(controlsBeforeEdit);
     }
-    private void drawerItem(String label,Runnable action){
-        Button button=new Button(this);button.setText(label);button.setTextSize(13);button.setAllCaps(false);button.setTextColor(0xffe8dfcd);button.setBackgroundColor(0xff303030);
+    private void drawerItem(String label,Runnable action){drawerItem(label,0,action);}
+    private void drawerItem(String label,int icon,Runnable action){
+        Button button=new Button(this);button.setText(label);button.setTextSize(12);button.setAllCaps(false);button.setTextColor(0xffEEEAE1);
+        button.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);button.setBackgroundColor(0x332f2f2f);
+        button.setPadding(dp(6),dp(2),dp(6),dp(2));button.setMinHeight(dp(36));button.setMinimumHeight(dp(36));
+        if(icon!=0){android.graphics.drawable.Drawable d=getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));button.setCompoundDrawables(d,null,null,null);button.setCompoundDrawablePadding(dp(7));}}
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
     }
     private void closeDrawer(){slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();}
@@ -955,28 +959,41 @@ public final class RpgModernActivity extends Activity {
         releaseKeys();
         if(slotsBusy)return;
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
-        drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
-        drawerItem("Forja • "+files.engine,()->closeDrawer());
-        drawerItem("Ocultar interface",()->hideScene());
-        drawerItem(gameControlsVisible()?"Ocultar controles":"Mostrar controles",()->{setGameControls(!gameControlsVisible());closeDrawer();});
-        drawerItem(universalControls?"Perfis de controle • universal ativo":"Perfis de controle",()->{closeDrawer();releaseKeys();if(profileMenu!=null)profileMenu.show();});
-        drawerItem("Editar layout dos controles",()->editControlLayout());
-        drawerItem("Salvar / carregar slots",()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
-        drawerItem("Teclado Forja",()->{closeDrawer();showKeyboard();});
-        drawerItem("Mapeamento de controle",()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
-        drawerItem("Gerenciar botões",()->{closeDrawer();manageTouchButtons();});
-        drawerItem("Aparência dos botões",()->{closeDrawer();chooseButtonSkin();});
-        drawerItem("Modelo do joystick",()->{closeDrawer();chooseStickModel();});
-        drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",()->{
+        drawerContainer.setVisibility(View.VISIBLE);renderHomeMenu();
+    }
+    private void renderSettingsMenu(){
+        drawer.removeAllViews();
+        drawerItem("Controles  ›",android.R.drawable.ic_menu_manage,()->renderControlsMenu());
+        drawerItem("Compatibilidade MV/MZ",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
+        drawerItem("Diagnóstico RPG Maker",android.R.drawable.ic_menu_info_details,()->{closeDrawer();showDiagnostic();});
+        drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderHomeMenu());
+    }
+    private void renderControlsMenu(){
+        drawer.removeAllViews();
+        drawerItem(gameControlsVisible()?"Ocultar controles":"Mostrar controles",android.R.drawable.ic_menu_view,()->{setGameControls(!gameControlsVisible());closeDrawer();});
+        drawerItem(universalControls?"Perfis de controle • universal ativo":"Perfis de controle",android.R.drawable.ic_menu_agenda,()->{closeDrawer();releaseKeys();if(profileMenu!=null)profileMenu.show();});
+        drawerItem("Editar layout dos controles",android.R.drawable.ic_menu_crop,()->editControlLayout());
+        drawerItem("Mapeamento de controle",android.R.drawable.ic_menu_manage,()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
+        drawerItem("Gerenciar botões",android.R.drawable.ic_menu_view,()->{closeDrawer();manageTouchButtons();});
+        drawerItem("Aparência dos botões",android.R.drawable.ic_menu_gallery,()->{closeDrawer();chooseButtonSkin();});
+        drawerItem("Modelo do joystick",android.R.drawable.ic_menu_directions,()->{closeDrawer();chooseStickModel();});
+        drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",android.R.drawable.ic_menu_directions,()->{
             if(!canEditGameControls())return;
             boolean enabled=!usingVirtualStick();
             useVirtualStick(enabled);
             if(controlPrefs!=null)controlPrefs.edit().putBoolean("joystick",enabled).apply();
             closeDrawer();
         });
-        drawerItem("Compatibilidade MV/MZ",()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
-        drawerItem("Diagnóstico RPG Maker",()->{closeDrawer();showDiagnostic();});
-        drawerItem("Sair do jogo",()->quit());
+        drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderSettingsMenu());
+    }
+    private void renderHomeMenu(){
+        drawer.removeAllViews();
+        drawerItem("Forja • "+files.engine,0,()->closeDrawer());
+        drawerItem("Ocultar interface",android.R.drawable.ic_menu_view,()->hideScene());
+        drawerItem("Configurações  ›",android.R.drawable.ic_menu_preferences,()->renderSettingsMenu());
+        drawerItem("Salvar / carregar slots",android.R.drawable.ic_menu_save,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
+        drawerItem("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard();});
+        drawerItem("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,()->quit());
         drawerItem("Fechar",()->closeDrawer());
     }
     private void requestSlots(String action,int id,String revision,String name){

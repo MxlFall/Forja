@@ -23,6 +23,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private final IconButton ok, camera, forge;
     private boolean visible, opened=false, ready=false, interfaceHidden=false;
     private String mode="";
+    private String menuPage="";
     private int virtualW=0,virtualH=0,side=0;
     private long sequence=0;
     private long lastState=-1;
@@ -105,7 +106,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         for(int i=0;i<functions.size();i++)controlEditor.addControl(ids[i],labels[i],functions.get(i),54,24,true,9,81-24*i);
         camera=new IconButton("Captura de tela","02_funcoes/captura_de_tela.png",true,"capture");
         forge=new IconButton("Forja","11_forja/forja.png",true,null);
-        forge.setOnClickListener(v->{closeKeyboard();slotPanelBusy=false;opened=!opened;mode="";renderMenu();updateVisibility();});
+        forge.setOnClickListener(v->{closeKeyboard();slotPanelBusy=false;opened=!opened;mode="";menuPage="";renderMenu();updateVisibility();});
         for(int i=0;i<arrows.size();i++){
             IconButton button=arrows.get(i);
             String[] directionIds={"up","left","right","down"},directionLabels={"Cima","Esquerda","Direita","Baixo"};
@@ -276,30 +277,42 @@ public final class ForjaEdgeControls extends RelativeLayout {
             }
             item("Voltar",true,()->{mode="";renderMenu();});return;
         }
+        if("controls".equals(menuPage)){
+            menu.addView(title("Controles"));
         item(visible?"Ocultar controles":"Mostrar controles",android.R.drawable.ic_menu_view,true,()->{visible=!visible;opened=false;updateVisibility();});
-        item("Editar layout dos controles",android.R.drawable.ic_menu_preferences,true,()->{
+        item("Editar layout dos controles",android.R.drawable.ic_menu_crop,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.edit();
         });
-        item("Mostrar / remover botões",android.R.drawable.ic_menu_preferences,true,()->{
+        item("Mostrar / remover botões",android.R.drawable.ic_menu_view,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showButtonVisibility();
         });
-        item("Direcionais / joystick",android.R.drawable.ic_menu_preferences,true,()->{
+        item("Direcionais / joystick",android.R.drawable.ic_menu_directions,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showJoystickOptions();
         });
-        item("Aparência dos botões",android.R.drawable.ic_menu_preferences,true,()->{
+        item("Aparência dos botões",android.R.drawable.ic_menu_gallery,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showSkins();
         });
-        item("Mapear controle físico",android.R.drawable.ic_menu_preferences,true,()->{
+        item("Mapear controle físico",android.R.drawable.ic_menu_manage,true,()->{
             closeKeyboard();opened=false;updateVisibility();releaseInput();controlEditor.showGamepadMapping();
         });
-        item("Perfis de controle",android.R.drawable.ic_menu_preferences,true,()->{
+        item("Perfis de controle",android.R.drawable.ic_menu_agenda,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showProfiles();
         });
-        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
-        item("Teclado Forja",android.R.drawable.ic_menu_edit,true,()->gameKeyboard());
+            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="settings";renderMenu();});
+            return;
+        }
+        if("settings".equals(menuPage)){
+            menu.addView(title("Configurações"));
+            item("Controles  ›",android.R.drawable.ic_menu_manage,true,()->{menuPage="controls";renderMenu();});
         boolean game=state.optBoolean("gameConfig");
         item(state.optBoolean("hasConfig")?"Abrir configuração do jogo":"Criar configuração do jogo",android.R.drawable.ic_menu_preferences,game,()->closeAndSend("config_game"));
         item("Configurações gerais",android.R.drawable.ic_menu_preferences,true,()->closeAndSend("config_general"));
+            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();});
+            return;
+        }
+        item("Configurações  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="settings";renderMenu();});
+        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
+        item("Teclado Forja",android.R.drawable.ic_menu_edit,true,()->gameKeyboard());
         item("Extrair textos para tradução",android.R.drawable.ic_menu_share,true,()->closeAndSend("extract_texts"));
         item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,true,()->closeAndSend("quit"));
         item("Fechar",true,()->{opened=false;updateVisibility();});
