@@ -13,6 +13,15 @@ import java.util.UUID;
  */
 public final class ForjaProfileRules {
     private ForjaProfileRules() {}
+    public static final String KEYBOARD_MODE="keyboard.mode";
+    public static String keyboardMode(String value){
+        return "auto".equals(value)||"manual".equals(value)?value:"android";
+    }
+    public static String[] keyboardModes(){return new String[]{"android","auto","manual"};}
+    public static String[] keyboardLabels(){return new String[]{"Android (padrão)","Forja automático","Forja manual"};}
+    public static int keyboardIndex(String value){
+        return "auto".equals(value)?1:"manual".equals(value)?2:0;
+    }
 
     public static final class Profile {
         public final String id;

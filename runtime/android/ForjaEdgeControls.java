@@ -29,6 +29,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private JSONObject state=new JSONObject();
     private String renderedSlots="";
     private ForjaCompactKeyboard keyboard;
+    private boolean automaticKeyboard,autoAttempted,engineInputActive;
+    private long lastInputState=-1;
+    private String lastKeyboardMode="android";
     private boolean slotPanelBusy=false;
     private boolean gamepadBlocked=true;
     private final Runnable tick=new Runnable(){
@@ -47,6 +50,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
                     }
                 }catch(Exception ignored){}
             }
+            pollAutomaticKeyboard();
             postDelayed(this,400);
         }
     };
@@ -174,9 +178,35 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private void closeKeyboard(){if(keyboard!=null){ForjaCompactKeyboard old=keyboard;keyboard=null;old.dismiss();}}
     private String encoded(String s){return android.util.Base64.encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8),android.util.Base64.NO_WRAP);}
     private void hideAndroidKeyboard(){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)host.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(host.getWindow().getDecorView().getWindowToken(),0);}
-    private void gameKeyboard(){
-        closeKeyboard();opened=false;mode="";slotPanelBusy=false;hideAndroidKeyboard();
-        keyboard=new ForjaCompactKeyboard(host,this,s->{hideAndroidKeyboard();send("text:"+encoded(s));},()->{keyboard=null;updateVisibility();});
+    private void pollAutomaticKeyboard(){
+        String preference=controlEditor.keyboardMode();
+        if(!preference.equals(lastKeyboardMode)){
+            lastKeyboardMode=preference;autoAttempted=false;lastInputState=-1;
+            if(automaticKeyboard)closeKeyboard();
+        }
+        if(!"auto".equals(preference)||!ready)return;
+        File file=new File(bridge,"input-state.json");
+        long stamp=file.lastModified();
+        if(stamp!=lastInputState&&stamp!=0){
+            try(BufferedReader reader=new BufferedReader(new FileReader(file))){
+                String line=reader.readLine();
+                if(line!=null&&line.length()<256){engineInputActive=new JSONObject(line).optBoolean("active");lastInputState=stamp;}
+            }catch(Exception ignored){}
+        }
+        if(!engineInputActive){
+            autoAttempted=false;if(automaticKeyboard)closeKeyboard();return;
+        }
+        if(!hasWindowFocus()||interfaceHidden||opened||controlEditor.editing())return;
+        if(automaticKeyboard){hideAndroidKeyboard();return;}
+        if(!autoAttempted&&keyboard==null){autoAttempted=true;gameKeyboard(true);}
+    }
+    private void gameKeyboard(){gameKeyboard(false);}
+    private void gameKeyboard(boolean automatic){
+        closeKeyboard();opened=false;mode="";slotPanelBusy=false;hideAndroidKeyboard();automaticKeyboard=automatic;
+        keyboard=new ForjaCompactKeyboard(host,this,s->{
+            hideAndroidKeyboard();send("text:"+encoded(s));
+            if(automatic&&"\n".equals(s))closeKeyboard();
+        },()->{keyboard=null;automaticKeyboard=false;updateVisibility();});
         updateVisibility();keyboard.bringToFront();bringToFront();requestLayout();invalidate();
     }
     // Modal Forja panels and the game keyboard consume blank-area touches so
@@ -292,6 +322,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         item("Mapear controle físico",android.R.drawable.ic_menu_manage,true,()->{
             closeKeyboard();opened=false;updateVisibility();releaseInput();controlEditor.showGamepadMapping();
         });
+        item("Teclado do jogo",android.R.drawable.ic_menu_edit,true,()->{closeKeyboard();opened=false;updateVisibility();controlEditor.showKeyboardSettings();});
         item("Perfis de controle",android.R.drawable.ic_menu_agenda,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showProfiles();
         });

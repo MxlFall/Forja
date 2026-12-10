@@ -69,6 +69,8 @@ public final class ForjaProfileRulesTest {
             eq(ForjaProfileRules.commandIds(engine).length,new HashSet<>(Arrays.asList(ForjaProfileRules.commandIds(engine))).size());
         }
         if(ForjaProfileRules.commandLabels(ForjaProfileRules.CommandEngine.RENPY)[2].equals(ForjaProfileRules.commandLabels(ForjaProfileRules.CommandEngine.RPG_MODERN)[2]))throw new AssertionError("Distinct advance behavior");
+        eq("android",ForjaProfileRules.keyboardMode(null));eq("android",ForjaProfileRules.keyboardMode("invalid"));eq("auto",ForjaProfileRules.keyboardMode("auto"));eq("manual",ForjaProfileRules.keyboardMode("manual"));
+        eq(0,ForjaProfileRules.keyboardIndex("android"));eq(1,ForjaProfileRules.keyboardIndex("auto"));eq(2,ForjaProfileRules.keyboardIndex("manual"));
         System.out.println("ForjaProfileRules: OK");
     }
 }

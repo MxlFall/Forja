@@ -40,6 +40,25 @@ public final class RpgModernActivity extends Activity {
     private ScrollView drawerContainer;
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
+    private boolean automaticKeyboard;
+    private String autoInputSeen="";
+    private final android.os.Handler autoKeyboardHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable autoKeyboardTick=new Runnable(){
+        @Override public void run(){
+            if(closing||activityPaused||web==null||!"auto".equals(keyboardMode()))return;
+            if(hasWindowFocus()&&hiddenSceneCover==null&&nativeVideo==null&&videoContainer==null&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&controls!=null&&!controls.isEditing()&&(keyboard==null||automaticKeyboard)){
+                final WebView current=web;
+                current.evaluateJavascript("(function(){var e=document.activeElement;var f=window.__forjaInputFocus||(window.__forjaInputFocus={seq:0,field:null});var valid=e&&!e.disabled&&!e.readOnly&&(e.tagName==='TEXTAREA'||(e.tagName==='INPUT'&&/^(text|search|url|tel)$/.test(e.type)))&&typeof e.selectionStart==='number'&&typeof e.setRangeText==='function';if(!valid){f.field=null;return '';}if(f.field!==e){f.field=e;f.seq++;}return String(f.seq);})()",result->{
+                    if(current!=web||closing||activityPaused||!"auto".equals(keyboardMode())||!hasWindowFocus()||drawerContainer.getVisibility()==View.VISIBLE||hiddenSceneCover!=null||nativeVideo!=null||videoContainer!=null||controls.isEditing())return;
+                    String token="";try{token=new JSONArray("["+result+"]").optString(0,"");}catch(Exception ignored){}
+                    if(token.isEmpty()){autoInputSeen="";if(automaticKeyboard&&keyboard!=null)keyboard.dismiss();return;}
+                    if(!token.equals(autoInputSeen)){if(automaticKeyboard&&keyboard!=null)keyboard.dismiss();if(keyboard==null){autoInputSeen=token;showGameKeyboard(true);}}
+                    else if(automaticKeyboard)hideAndroidKeyboard();
+                });
+            }
+            autoKeyboardHandler.postDelayed(this,500);
+        }
+    };
     private ForjaGamepad gamepad;
     private ForjaVirtualStick virtualStick;
     private final java.util.List<View> directionButtons=new java.util.ArrayList<>();
@@ -795,6 +814,24 @@ public final class RpgModernActivity extends Activity {
         if(inherited==null)inherited="";
         return !universalControls&&controlPrefs!=null?controlPrefs.getString(key,inherited):inherited;
     }
+    private String keyboardMode(){
+        String inherited=inheritedSkins.get(ForjaProfileRules.KEYBOARD_MODE);
+        return ForjaProfileRules.keyboardMode(!universalControls&&controlPrefs!=null?controlPrefs.getString(ForjaProfileRules.KEYBOARD_MODE,inherited):inherited);
+    }
+    private void refreshKeyboardMode(){
+        autoKeyboardHandler.removeCallbacks(autoKeyboardTick);
+        if(!"auto".equals(keyboardMode())){if(automaticKeyboard&&keyboard!=null)keyboard.dismiss();autoInputSeen="";return;}
+        if(!activityPaused&&!closing&&web!=null)autoKeyboardHandler.post(autoKeyboardTick);
+    }
+    private void chooseKeyboardMode(){
+        if(!canEditGameControls()||controlPrefs==null)return;
+        new AlertDialog.Builder(this).setTitle("Teclado do jogo")
+            .setSingleChoiceItems(ForjaProfileRules.keyboardLabels(),ForjaProfileRules.keyboardIndex(keyboardMode()),(d,i)->{
+                d.dismiss();if(!canEditGameControls())return;
+                controlPrefs.edit().putString(ForjaProfileRules.KEYBOARD_MODE,ForjaProfileRules.keyboardModes()[i]).apply();
+                autoInputSeen="";refreshKeyboardMode();
+            }).setNegativeButton("Cancelar",null).show();
+    }
     private boolean goldColor(){
         String inherited=inheritedSkins.get(ForjaControlPreviews.COLOR_KEY);
         return ForjaControlPreviews.gold(!universalControls&&controlPrefs!=null?controlPrefs.getString(ForjaControlPreviews.COLOR_KEY,inherited):inherited);
@@ -864,6 +901,7 @@ public final class RpgModernActivity extends Activity {
     private Map<String,String> captureControlProfile(){
         Map<String,String> values=controls==null?new LinkedHashMap<>():controls.snapshot();
         values.put(ForjaControlPreviews.COLOR_KEY,goldColor()?"gold":"white");
+        values.put(ForjaProfileRules.KEYBOARD_MODE,keyboardMode());
         values.put(BUTTON_PREFIX+"capture",captureEnabled()?"default":"off");
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
@@ -904,6 +942,7 @@ public final class RpgModernActivity extends Activity {
         if(virtualStick!=null)virtualStick.setModel(preferredStickModel());
         controls.useProfile(values,universalControls);
         refreshSkins(values);
+        refreshKeyboardMode();
         refreshButtonDefinitions(values);
         if(gamepad!=null)gamepad.useProfile(values,universalControls);
         useVirtualStick(preferredStick());
@@ -1013,6 +1052,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Mapeamento de controle",android.R.drawable.ic_menu_manage,()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
         drawerItem("Gerenciar botões",android.R.drawable.ic_menu_view,()->{closeDrawer();manageTouchButtons();});
         drawerItem("Aparência dos botões",android.R.drawable.ic_menu_gallery,()->{closeDrawer();chooseButtonSkin();});
+        drawerItem("Teclado do jogo",android.R.drawable.ic_menu_edit,()->{closeDrawer();chooseKeyboardMode();});
         drawerItem("Modelo do joystick",android.R.drawable.ic_menu_directions,()->{closeDrawer();chooseStickModel();});
         drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",android.R.drawable.ic_menu_directions,()->{
             if(!canEditGameControls())return;
@@ -1126,13 +1166,19 @@ public final class RpgModernActivity extends Activity {
             else if(name.length()<48)name.append(key);label.setText(name.toString());
         },()->keyboard=null);
     }
-    private void showKeyboard(){
-        if(keyboard!=null){keyboard.dismiss();return;}
+    private void hideAndroidKeyboard(){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);if(imm!=null&&web!=null)imm.hideSoftInputFromWindow(web.getWindowToken(),0);}
+    private void restoreInputMode(){if(web!=null)web.evaluateJavascript("(function(){var f=window.__forjaSuppressedInput;if(!f)return;if(f.old===null)f.field.removeAttribute('inputmode');else f.field.setAttribute('inputmode',f.old);delete window.__forjaSuppressedInput;})()",null);}
+    private void showKeyboard(){if(keyboard!=null){keyboard.dismiss();return;}showGameKeyboard(false);}
+    private void showGameKeyboard(boolean automatic){
+        if(keyboard!=null||web==null)return;
+        automaticKeyboard=automatic;hideAndroidKeyboard();
+        if(automatic)web.evaluateJavascript("(function(){var f=window.__forjaInputFocus,e=document.activeElement;if(!f||f.field!==e||!e)return;window.__forjaSuppressedInput={field:e,old:e.getAttribute('inputmode')};e.setAttribute('inputmode','none');})()",null);
         keyboard=new ForjaCompactKeyboard(this,overlay,text->{
             if(web==null)return;
             String value=org.json.JSONObject.quote(text);
             web.evaluateJavascript("(function(t){var e=document.activeElement;if(e&&(e.tagName==='INPUT'||e.tagName==='TEXTAREA')&&!e.readOnly&&!e.disabled){if(t==='\\n'){e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return;}var a=e.selectionStart,b=e.selectionEnd;if(a===null||b===null)return;if(t==='\\b'){if(a===b)a=Math.max(0,a-1);t='';}e.setRangeText(t,a,b,'end');e.dispatchEvent(new Event('input',{bubbles:true}));}else if(t==='\\n'){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true}));}})("+value+");",null);
-        },()->keyboard=null);
+            if(automatic&&"\n".equals(text)&&keyboard!=null)keyboard.dismiss();
+        },()->{keyboard=null;if(automaticKeyboard)restoreInputMode();automaticKeyboard=false;});
     }
     private void captureScene(){
         closeDrawer();if(web==null||web.getWidth()<1||web.getHeight()<1)return;
@@ -1157,10 +1203,11 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
-    @Override public void onBackPressed(){if(hiddenSceneCover!=null){showScene();return;}if(controls!=null&&controls.isEditing()){finishControlLayout(false);return;}if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
-    @Override protected void onPause(){showScene();finishControlLayout(false);activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();activityPaused=false;if(gamepad!=null)gamepad.start();nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
+    @Override public void onBackPressed(){if(keyboard!=null){keyboard.dismiss();return;}if(hiddenSceneCover!=null){showScene();return;}if(controls!=null&&controls.isEditing()){finishControlLayout(false);return;}if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
+    @Override protected void onPause(){autoKeyboardHandler.removeCallbacks(autoKeyboardTick);if(automaticKeyboard&&keyboard!=null)keyboard.dismiss();showScene();finishControlLayout(false);activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();activityPaused=false;refreshKeyboardMode();if(gamepad!=null)gamepad.start();nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
     @Override protected void onDestroy(){
+        autoKeyboardHandler.removeCallbacks(autoKeyboardTick);if(keyboard!=null)keyboard.dismiss();
         if(gamepad!=null)gamepad.stop();releaseKeys();
         if(videoFailureDialog!=null){videoFailureDialog.dismiss();videoFailureDialog=null;}
         closing=true;

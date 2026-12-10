@@ -414,9 +414,25 @@ init 999 python:
             except Exception:
                 pass
 
+        # Report only whether the renderer requests text input, never the entered text.
+        def _forja_poll_input(_previous=[None]):
+            try:
+                interface = renpy.game.interface
+                active = bool(interface is not None and interface.text_rect is not None)
+                if active == _previous[0]:
+                    return
+                path = _forja_os.path.join(_forja_bridge, "input-state.json")
+                with open(path + ".tmp", "w") as stream:
+                    _forja_json.dump({"active": active}, stream)
+                _forja_os.rename(path + ".tmp", path)
+                _previous[0] = active
+            except Exception:
+                pass
+
         def _forja_poll_bridge(_initialized=[False]):
             if not _forja_bridge:
                 return
+            _forja_poll_input()
             if not _initialized[0]:
                 _forja_write_state()
                 _initialized[0] = True
