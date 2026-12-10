@@ -63,7 +63,7 @@
     }
 })();
 
-/* Stock MV/MZ save slots 1..5, NOT emulator memory snapshots.
+/* Stock MV/MZ save slots 1..5 plus independent Forja slots 6 and quick, NOT emulator memory snapshots.
  * Native DataManager owns the real save and global metadata. No separate
  * incompatible save format. Forja metadata is bound to the native timestamp.
  */
@@ -86,15 +86,33 @@
         return StorageManager.exists(id);
     }
     function entry(id,meta){
+        if(id>=6)return extraEntry(id,readExtra(id));
         var occupied=!!exists(id),data=occupied?info(id):null;
         var revision=occupied?(data&&data.timestamp?String(data.timestamp):"unknown"):"-";
         var extras=meta[id];
         if(!extras||extras.revision!==revision||revision==="unknown")extras={};
         return {id:id,occupied:occupied,revision:revision,time:data&&data.timestamp?Number(data.timestamp):0,name:extras.name||"",thumb:extras.thumb||""};
     }
+    function readExtra(id){
+        if(typeof bridge.slotRead!=="function")throw new Error("Slots independentes indisponíveis.");
+        var raw=JSON.parse(String(bridge.slotRead(id)))[0];
+        if(raw===null)return null;
+        var value=JSON.parse(raw);
+        if(!value||typeof value.contents!=="string"||typeof value.revision!=="string"||!value.revision)throw new Error("Slot Forja inválido.");
+        return value;
+    }
+    function extraEntry(id,value){
+        return {id:id,occupied:!!value,revision:value?value.revision:"-",time:value?value.time:0,name:id===7||!value?"":value.name||"",thumb:value?value.thumb||"":""};
+    }
+    function preview(id,thumb){
+        if(typeof bridge.slotPreview!=="function")return;
+        try{var key=id>=6?"":mz?StorageManager.forageKey("file"+id):StorageManager.webStorageKey(id);bridge.slotPreview(id,key,thumb||"");}catch(e){}
+    }
     function list(){
         var meta=metadata(),slots=[];
-        for(var i=1;i<=5;i++)slots.push(entry(i,meta));
+        if(typeof bridge.slotRead==="function"){var quick=entry(7,meta);slots.push(quick);if(quick.occupied&&quick.thumb)preview(7,quick.thumb);}
+        for(var i=1;i<=5;i++){var slot=entry(i,meta);slots.push(slot);if(slot.occupied&&slot.thumb)preview(i,slot.thumb);}
+        if(typeof bridge.slotRead==="function"){var sixth=entry(6,meta);slots.push(sixth);if(sixth.occupied&&sixth.thumb)preview(6,sixth.thumb);}
         return slots;
     }
     function canSave(){
@@ -133,9 +151,41 @@
         if(slot.occupied&&revision==="unknown")throw new Error("Save sem identificação segura; use o menu original.");
         return slot;
     }
+    async function extraOperation(action,id,revision,name){
+        var old=readExtra(id),slot=extraEntry(id,old);
+        if(action==="quick_save"&&id===7)action="save";
+        else if(slot.revision!==revision)throw new Error("O slot mudou; selecione novamente.");
+        if(action==="save"){
+            if(!canSave())throw new Error("Salve no mapa, fora de eventos, batalhas e diálogos.");
+            if(typeof JsonEx==="undefined"||typeof DataManager.makeSaveContents!=="function")throw new Error("Serialização do motor indisponível.");
+            var thumb=thumbnail();
+            $gameSystem.onBeforeSave();
+            var contents=JsonEx.stringify(DataManager.makeSaveContents()),time=Date.now();
+            var value={contents:contents,revision:String(time)+"-"+Math.random().toString(36).slice(2),time:time,name:id===7?"":slot.name,thumb:thumb};
+            bridge.slotWrite(id,JSON.stringify(value));
+            preview(id,thumb);
+        }else if(action==="load"){
+            if(!old||!canLoad())throw new Error("Carregue no mapa sem eventos ou no menu inicial.");
+            if(typeof JsonEx==="undefined"||typeof DataManager.createGameObjects!=="function"||typeof DataManager.extractSaveContents!=="function")throw new Error("Carregamento do motor indisponível.");
+            var contents=JsonEx.parse(old.contents);
+            if(!contents||!contents.system||!contents.party||!contents.map||!contents.player)throw new Error("Conteúdo do save inválido.");
+            DataManager.createGameObjects();
+            DataManager.extractSaveContents(contents);
+            if(typeof DataManager.correctDataErrors==="function")DataManager.correctDataErrors();
+            afterLoad();
+        }else if(action==="rename"){
+            if(id===7||!old)throw new Error("Este slot não pode ser renomeado.");
+            old.name=String(name||"").slice(0,48);bridge.slotWrite(id,JSON.stringify(old));
+        }else if(action==="delete"){
+            if(!old||!canLoad())throw new Error("Exclua no mapa sem eventos ou no menu inicial.");
+            bridge.slotRemove(id);
+        }else throw new Error("Operação desconhecida.");
+        return list();
+    }
     async function operation(action,id,revision,name){
         if(action==="list")return list();
-        if(!Number.isInteger(id)||id<1||id>5)throw new Error("Slot inválido.");
+        if(!Number.isInteger(id)||id<1||id>7)throw new Error("Slot inválido.");
+        if(id>=6)return extraOperation(action,id,revision,name);
         var slot=check(id,revision),meta=metadata();
         if(action==="save"){
             if(!canSave())throw new Error("Salve no mapa, fora de eventos, batalhas e diálogos.");
@@ -147,6 +197,7 @@
             if(!updated.occupied||updated.revision==="unknown")throw new Error("Não foi possível verificar o novo save.");
             meta[id]={revision:updated.revision,name:slot.name,thumb:thumb};
             try{store(meta);}catch(e){console.log("Forja: save concluído; miniatura indisponível");}
+            preview(id,thumb);
         }else if(action==="load"){
             if(!slot.occupied||!canLoad())throw new Error("Carregue no mapa sem eventos ou no menu inicial.");
             var loaded=await Promise.resolve(DataManager.loadGame(id));
@@ -171,6 +222,7 @@
                 DataManager.saveGlobalInfo(global);
             }
             delete meta[id];try{store(meta);}catch(e){}
+            preview(id,"");
         }else throw new Error("Operação desconhecida.");
         return list();
     }

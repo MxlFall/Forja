@@ -23,7 +23,7 @@ public final class RpgModernActivity extends Activity {
     private static boolean webDirectoryReady;
     private WebView web;
     private RpgWebFiles files;
-    private RpgWebSaves saves;
+    private RpgWebSaves saves,extraSlots;
     private byte[] savePatch,mediaPatch,desktopPatch,performancePatch=new byte[0];
     private RpgDesktopFiles desktop;
     private RpgPluginData pluginData;
@@ -131,6 +131,7 @@ public final class RpgModernActivity extends Activity {
             if(modernConfig.cores)try{coreOverrides=RpgCoreOverrides.load(RpgModernConfig.coreFolder(home),files.engine);}catch(IOException e){recordDiagnostic("CoreScripts alternativos indisponíveis; usando conjunto original: "+e.getMessage());}
             if(modernConfig.desktop)pluginData=new RpgPluginData(ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"PluginData"));
             saves=new RpgWebSaves(ForjaFolders.dir(ForjaFolders.dir(home,"Saves"),files.engine));
+            extraSlots=new RpgWebSaves(ForjaFolders.dir(ForjaFolders.dir(home,"Slots"),files.engine));
             try{
                 File translationDir=ForjaFolders.dir(ForjaFolders.dir(home,"Confs"),"Traducao");
                 if(ForjaTranslations.enabled(translationDir))translationPatch=ForjaTranslations.patch(translationDir);
@@ -499,6 +500,25 @@ public final class RpgModernActivity extends Activity {
         @JavascriptInterface public void write(String key,String value){try{saves.set(key,value);}catch(IOException e){throw new IllegalStateException(e);}}
         @JavascriptInterface public void remove(String key){try{saves.remove(key);}catch(IOException e){throw new IllegalStateException(e);}}
         @JavascriptInterface public String keys(){try{return new JSONArray(Arrays.asList(saves.keys())).toString();}catch(IOException e){throw new IllegalStateException(e);}}
+        private String extraKey(int id){if(id==6)return "forja-6";if(id==7)return "forja-quick";throw new IllegalArgumentException("Slot inválido.");}
+        @JavascriptInterface public String slotRead(int id){
+            try{String value=extraSlots.get(extraKey(id));return new JSONArray().put(value==null?org.json.JSONObject.NULL:value).toString();}
+            catch(IOException e){throw new IllegalStateException(e);}
+        }
+        @JavascriptInterface public void slotWrite(int id,String value){try{extraSlots.set(extraKey(id),value);}catch(IOException e){throw new IllegalStateException(e);}}
+        @JavascriptInterface public void slotRemove(int id){try{String key=extraKey(id);extraSlots.remove(key);try{extraSlots.preview(key,null);}catch(IOException ignored){}}catch(IOException e){throw new IllegalStateException(e);}}
+        @JavascriptInterface public void slotPreview(int id,String key,String data){
+            try{
+                RpgWebSaves store=id>=6?extraSlots:saves;
+                if(id>=6)key=extraKey(id);else if(id<1||id>5)throw new IOException("Slot inválido.");
+                byte[] bytes=null;
+                if(data!=null&&!data.isEmpty()){
+                    if(!data.startsWith("data:image/png;base64,")||data.length()>120000)throw new IOException("Miniatura inválida.");
+                    bytes=android.util.Base64.decode(data.substring(22),android.util.Base64.DEFAULT);
+                }
+                store.preview(key,bytes);
+            }catch(Exception ex){android.util.Log.w("ForjaModern","Miniatura indisponível",ex);}
+        }
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER);v.setClipChildren(false);v.setMotionEventSplittingEnabled(true);return v;}
@@ -1141,12 +1161,12 @@ public final class RpgModernActivity extends Activity {
         card.addView(image,new LinearLayout.LayoutParams(dp(56),dp(35)));
         TextView label=new TextView(this);label.setTextSize(12);label.setTextColor(0xffe8dfcd);label.setPadding(dp(5),0,0,0);
         String name=slot.optString("name","");long time=slot.optLong("time",0);
-        label.setText("Slot "+slot.optInt("id")+(name.isEmpty()?"":" • "+name)+"\n"+(!slot.optBoolean("occupied")?"Vazio":time>0?new java.text.SimpleDateFormat("dd/MM/yy HH:mm",Locale.ROOT).format(new Date(time)):"Salvo • data indisponível"));
+        label.setText((slot.optInt("id")==7?"Slot rápido":String.format(Locale.ROOT,"Slot %02d",slot.optInt("id")))+(name.isEmpty()?"":" • "+name)+"\n"+(!slot.optBoolean("occupied")?"Vazio":time>0?new java.text.SimpleDateFormat("dd/MM/yy HH:mm",Locale.ROOT).format(new Date(time)):"Salvo • data indisponível"));
         card.addView(label,new LinearLayout.LayoutParams(0,-2,1));return card;
     }
     private void renderNativeSlots(){
         drawer.removeAllViews();
-        drawerItem("Slots do jogo • 1–5",()->{});
+        drawerItem("Slots do jogo",()->{});
         LinearLayout tabs=row();
         for(String mode:new String[]{"save","load"}){
             Button b=new Button(this);b.setText(mode.equals("save")?"Salvar":"Carregar");b.setTextSize(12);b.setAllCaps(false);b.setTextColor(0xffd7b66d);b.setBackgroundColor(mode.equals(slotsMode)?0xff55452f:0xff292929);
@@ -1157,7 +1177,7 @@ public final class RpgModernActivity extends Activity {
             org.json.JSONObject slot=nativeSlots.optJSONObject(i);if(slot==null)continue;
             int id=slot.optInt("id");boolean filled=slot.optBoolean("occupied");
             LinearLayout card=slotCard(slot);
-            card.setOnClickListener(v->{if(filled)confirmNativeSlot(slotsMode,slot);else if(slotsMode.equals("save"))requestSlots("save",id,"-","");});
+            card.setOnClickListener(v->{if(id==7&&slotsMode.equals("save"))requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(slotsMode,slot);else if(slotsMode.equals("save"))requestSlots("save",id,"-","");});
             if(filled){
                 Button more=new Button(this);more.setText("⋮");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setBackgroundColor(0xff292929);
                 card.addView(more,new LinearLayout.LayoutParams(dp(28),dp(35)));more.setOnClickListener(v->nativeSlotExtras(slot));
@@ -1174,7 +1194,7 @@ public final class RpgModernActivity extends Activity {
     }
     private void nativeSlotExtras(org.json.JSONObject slot){
         drawer.removeAllViews();drawer.addView(slotCard(slot));
-        drawerItem("Renomear",()->renameNativeSlot(slot));
+        if(slot.optInt("id")!=7)drawerItem("Renomear",()->renameNativeSlot(slot));
         drawerItem("Excluir",()->confirmNativeSlot("delete",slot));
         drawerItem("Voltar",()->renderNativeSlots());
     }

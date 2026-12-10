@@ -69,6 +69,21 @@ final class RpgWebSaves {
             if(!temp.renameTo(dest))throw new IOException("Não foi possível gravar o save.");
         }finally{temp.delete();}
     }
+    synchronized void preview(String key,byte[] png)throws IOException{
+        File save=file(key);
+        File dest=new File(root,save.getName().substring(0,save.getName().length()-5)+".png");
+        if(!dest.getAbsoluteFile().equals(dest.getCanonicalFile()))throw new IOException("Miniatura inválida.");
+        if(png==null){if(dest.isFile()&&!dest.delete())throw new IOException("Miniatura não removida.");return;}
+        if(!save.isFile()||png.length<8||png.length>90000)throw new IOException("Miniatura inválida.");
+        byte[] signature={(byte)137,80,78,71,13,10,26,10};
+        for(int i=0;i<8;i++)if(png[i]!=signature[i])throw new IOException("PNG inválido.");
+        if(dest.isFile()&&dest.length()==png.length&&java.util.Arrays.equals(java.nio.file.Files.readAllBytes(dest.toPath()),png))return;
+        File temp=File.createTempFile(".forja-preview-",".tmp",root);
+        try{
+            try(FileOutputStream out=new FileOutputStream(temp)){out.write(png);out.getFD().sync();}
+            if(!temp.renameTo(dest))throw new IOException("Não foi possível gravar miniatura.");
+        }finally{temp.delete();}
+    }
     synchronized void remove(String key)throws IOException{
         File f=file(key);
         if(f.exists()&&(!f.isFile()||!f.delete()))throw new IOException("Não foi possível excluir o save.");
