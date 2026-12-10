@@ -62,7 +62,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         setClickable(false);setClipChildren(false);setMotionEventSplittingEnabled(true);
         layout=new ForjaControlLayout(activity,prefs);
         addView(layout,new FrameLayout.LayoutParams(-1,-1));
-        layout.setVisibility(GONE);
+        layout.showGameplay(false);layout.showLaunchers(false);
         profiles=new ForjaProfileMenu(activity,system,id,new ForjaProfileMenu.Host(){
             @Override public Map<String,String> capture(){
                 Map<String,String> values=layout.snapshot();
@@ -92,6 +92,12 @@ public final class ForjaEngineOverlay extends FrameLayout {
         buttons.put(id,view);buttonLabels.put(id,label);
         applyButtonVisibility();
     }
+    public void addLauncher(String id,String label,View view,int w,int h,int centerOffset,int top){
+        layout.addLauncher(id,label,view,w,h,centerOffset,top);
+        if(!"forja".equals(id)){buttons.put(id,view);buttonLabels.put(id,label);}
+        applyButtonVisibility();
+    }
+    public void setLaunchersVisible(boolean show){layout.showLaunchers(show);}
     /** Optional digital stick, using the engine's own key codes and shared touch ownership. */
     public void addJoystick(ForjaInputState input,int left,int up,int right,int down,View[] arrows,int size,int opacity){
         if(stick!=null)throw new IllegalStateException("Joystick already registered");
@@ -120,7 +126,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         if(!universal){enabled=prefs.getBoolean("joystick",enabled);model=prefs.getInt("joystick.model",model);}
         joystick=enabled;stick.setModel(model);stick.setGold(goldColor());
         applyButtonVisibility();
-        stick.setVisibility(enabled?VISIBLE:GONE);
+        layout.setControlEnabled(stick,joystick);
         layout.requestLayout();
     }
     private String definition(String id){
@@ -146,7 +152,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     private void applyButtonVisibility(){
         for(Map.Entry<String,View> e:buttons.entrySet()){
             boolean hidden="off".equals(definition(e.getKey()))||(joystick&&direction(e.getValue()));
-            e.getValue().setVisibility(hidden?GONE:VISIBLE);
+            layout.setControlEnabled(e.getValue(),!hidden);
         }
         layout.requestLayout();
     }
@@ -272,7 +278,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public void setControlsVisible(boolean show){
         visible=show;
         if(!show&&!editing())resetJoystick();
-        layout.setVisibility(editing()||show?VISIBLE:GONE);
+        layout.showGameplay(show);
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void notifyChanged(){if(changed!=null)changed.run();}
@@ -309,7 +315,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
             button.setOnClickListener(v->{if("Padrão".equals(label))layout.defaults();else finish("Salvar".equals(label));});
         }
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(390),getResources().getDisplayMetrics().widthPixels),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        addView(toolbar,lp);layout.setVisibility(VISIBLE);
+        addView(toolbar,lp);
         layout.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeLabel.setText("Tam. "+scale+"%");alphaLabel.setText("Opac. "+opacity+"%");});
         notifyChanged();
     }
@@ -317,7 +323,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         if(!editing())return;
         layout.finish(save);
         if(toolbar!=null){removeView(toolbar);toolbar=null;}
-        layout.setVisibility(visible?VISIBLE:GONE);
+        layout.showGameplay(visible);
         notifyChanged();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(gamepad!=null)gamepad.start();}

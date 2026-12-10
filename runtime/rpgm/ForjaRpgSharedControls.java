@@ -15,7 +15,7 @@ import java.util.*;
 final class ForjaRpgSharedControls {
     private final MainActivity activity;
     private final RelativeLayout overlay;
-    private final LinearLayout toolbar,drawer;
+    private final LinearLayout drawer;
     private final ForjaEngineOverlay editor;
     private final ScrollView drawerScroll;
     private Runnable panelClose;
@@ -45,7 +45,7 @@ final class ForjaRpgSharedControls {
     }
     private void refreshVisibility(){
         editor.setControlsVisible(controlVisible&&drawerScroll.getVisibility()!=View.VISIBLE);
-        toolbar.setVisibility(editor.editing()?View.GONE:View.VISIBLE);
+        editor.setLaunchersVisible(true);
     }
     void suspend(){releaseAll();editor.finish(false);closeDrawer();}
     void releaseInput(){releaseAll();}
@@ -163,12 +163,10 @@ final class ForjaRpgSharedControls {
         ImageButton hide=icon("Ocultar","hide.png");
         addControl("hide","Ocultar",hide,54,24,true,9,9);
         hide.setOnClickListener(v->{releaseAll();controlVisible=false;refreshVisibility();});
-        toolbar=row();
         ImageButton camera=icon("Captura","capture.png"),menu=icon("Abrir painel","forja-oval.png");
         registerSkin("capture","Captura",camera);registerSkin("forja","Forja",menu);
-        add(toolbar,camera,66,29);add(toolbar,menu,66,29);
-        RelativeLayout.LayoutParams tp=position(-2,-2,RelativeLayout.CENTER_HORIZONTAL,RelativeLayout.ALIGN_PARENT_TOP);
-        tp.topMargin=dp(4);overlay.addView(toolbar,tp);
+        editor.addLauncher("capture","Captura",camera,66,29,-33,4);
+        editor.addLauncher("forja","Forja",menu,66,29,33,4);
         drawer=col();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));
         drawerScroll=new ScrollView(a);drawerScroll.setBackgroundColor(0xf5222222);drawerScroll.setFillViewport(true);drawerScroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));
         overlay.addView(drawerScroll,position(dp(220),-1,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_TOP));
@@ -176,10 +174,9 @@ final class ForjaRpgSharedControls {
         renderHome();
         menu.setOnClickListener(v->{releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();}});
         camera.setOnClickListener(v->{closeDrawer();capture();});
-        toolbar.bringToFront();
+        editor.bringToFront();
         overlay.setOnApplyWindowInsetsListener((v,insets)->{
             editor.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            tp.topMargin=dp(4)+insets.getSystemWindowInsetTop();toolbar.setLayoutParams(tp);
             return insets;
         });
         refreshVisibility();editor.refreshProfiles();

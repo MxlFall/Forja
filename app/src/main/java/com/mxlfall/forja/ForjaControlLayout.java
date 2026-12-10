@@ -26,6 +26,7 @@ final class ForjaControlLayout extends FrameLayout {
     private Selection listener;
     private Item selected;
     private boolean editing;
+    private boolean gameplayVisible=true,launchersVisible=true;
     private int pointer=-1;
     private float deltaX,deltaY;
     private int insetLeft,insetTop,insetRight,insetBottom;
@@ -35,6 +36,8 @@ final class ForjaControlLayout extends FrameLayout {
         final View view;
         final int width,height,edgeX,bottom;
         final boolean right;
+        boolean launcher,enabled=true;
+        int centerOffset,top;
         final int defaultSize,defaultOpacity;
         float x=-1f,y=-1f;
         int size=100,opacity=100;
@@ -62,7 +65,26 @@ final class ForjaControlLayout extends FrameLayout {
         Item item=new Item(id,label,view,w,h,right,edgeX,bottom,(int)clamp(size,60,180),(int)clamp(opacity,20,100));
         items.put(view,item);
         addView(view,new FrameLayout.LayoutParams(dp(w),dp(h)));
-        restore(item);
+        restore(item);updateVisibility(item);
+    }
+    void addLauncher(String id,String label,View view,int w,int h,int centerOffset,int top){
+        add(id,label,view,w,h,false,0,0);
+        Item item=items.get(view);item.launcher=true;item.centerOffset=centerOffset;item.top=top;
+        if("forja".equals(id))view.setElevation(dp(2));
+        updateVisibility(item);requestLayout();
+    }
+    void setControlEnabled(View view,boolean enabled){
+        Item item=items.get(view);if(item==null)return;
+        item.enabled=enabled||"forja".equals(item.id);updateVisibility(item);
+    }
+    boolean isControlEnabled(View view){Item item=items.get(view);return item!=null&&item.enabled;}
+    boolean gameplayVisible(){return gameplayVisible;}
+    void showGameplay(boolean show){gameplayVisible=show;refreshVisibility();}
+    void showLaunchers(boolean show){launchersVisible=show;refreshVisibility();}
+    private void refreshVisibility(){for(Item item:items.values())updateVisibility(item);requestLayout();}
+    private void updateVisibility(Item item){
+        boolean show=item.enabled&&(editing||(item.launcher?launchersVisible:gameplayVisible));
+        item.view.setVisibility(show?VISIBLE:GONE);
     }
     private String value(String key){
         String base=inherited.get(key);
@@ -109,7 +131,8 @@ final class ForjaControlLayout extends FrameLayout {
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)i.view.getLayoutParams();
         lp.width=Math.max(1,dp(i.width*i.size/100f));lp.height=Math.max(1,dp(i.height*i.size/100f));
         i.view.setLayoutParams(lp);
-        i.view.setAlpha(editing?Math.max(.45f,i.opacity/100f):i.opacity/100f);
+        float minimum="forja".equals(i.id)?.45f:0f;
+        i.view.setAlpha(editing?Math.max(.45f,i.opacity/100f):Math.max(minimum,i.opacity/100f));
     }
     void insets(int left,int top,int right,int bottom){
         insetLeft=left;insetTop=top;insetRight=right;insetBottom=bottom;requestLayout();
@@ -121,8 +144,8 @@ final class ForjaControlLayout extends FrameLayout {
         for(Item i:items.values()){
             View v=i.view;if(v.getVisibility()==GONE)continue;
             int w=v.getMeasuredWidth(),h=v.getMeasuredHeight();
-            float cx=i.x>=0?i.x*aw:i.right?aw-dp(i.edgeX)-w/2f:dp(i.edgeX)+w/2f;
-            float cy=i.y>=0?i.y*ah:ah-dp(i.bottom)-h/2f;
+            float cx=i.x>=0?i.x*aw:i.launcher?aw/2f+dp(i.centerOffset):i.right?aw-dp(i.edgeX)-w/2f:dp(i.edgeX)+w/2f;
+            float cy=i.y>=0?i.y*ah:i.launcher?dp(i.top)+h/2f:ah-dp(i.bottom)-h/2f;
             int x=insetLeft+Math.round(clamp(cx-w/2f,0f,Math.max(0,aw-w)));
             int y=insetTop+Math.round(clamp(cy-h/2f,0f,Math.max(0,ah-h)));
             v.layout(x,y,x+w,y+h);
@@ -132,7 +155,7 @@ final class ForjaControlLayout extends FrameLayout {
     void begin(Selection listener){
         if(exclusive)return;
         beforeEdit=snapshot();this.listener=listener;editing=true;selected=null;pointer=-1;
-        for(Item i:items.values())appearance(i);
+        refreshVisibility();for(Item i:items.values())appearance(i);
         for(Item i:items.values())if(i.view.getVisibility()==VISIBLE){select(i);break;}
         invalidate();
     }
@@ -169,7 +192,7 @@ final class ForjaControlLayout extends FrameLayout {
         beforeEdit=java.util.Collections.emptyMap();
         editing=false;pointer=-1;selected=null;listener=null;
         for(Item i:items.values())if(save)appearance(i);else restore(i);
-        requestLayout();invalidate();
+        refreshVisibility();requestLayout();invalidate();
     }
     @Override public boolean onInterceptTouchEvent(MotionEvent e){return editing||super.onInterceptTouchEvent(e);}
     @Override public boolean onTouchEvent(MotionEvent e){

@@ -35,6 +35,7 @@ public final class RpgModernActivity extends Activity {
     private ForjaControlLayout controls;
     private LinearLayout editorToolbar;
     private View menuControl,cameraControl;
+    private boolean gameControlsShown;
     private boolean controlsBeforeEdit;
     private ScrollView drawerContainer;
     private FrameLayout overlay;
@@ -503,19 +504,15 @@ public final class RpgModernActivity extends Activity {
         useVirtualStick(preferredStick());
         setGameControls(false);
         View menu=button("Forja","11_forja/forja.png");menuControl=menu;registerSkin("forja",menu);
-        FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(72),dp(32),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        mp.topMargin=dp(4);root.addView(menu,mp);
+        controls.addLauncher("forja","Forja",menu,72,32,0,4);
         menu.setOnClickListener(v->options());
         View camera=button("Captura","02_funcoes/captura_de_tela.png");cameraControl=camera;registerSkin("capture",camera);
-        FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(62),dp(28),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        cp.topMargin=dp(5);root.addView(camera,cp);camera.setTranslationX(-dp(70));camera.setOnClickListener(v->captureScene());
+        controls.addLauncher("capture","Captura",camera,62,28,-70,5);controls.setControlEnabled(camera,captureEnabled());camera.setOnClickListener(v->captureScene());
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
         FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);menu.bringToFront();
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);controls.bringToFront();
         root.setOnApplyWindowInsetsListener((v,insets)->{
             controls.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            mp.topMargin=dp(4)+insets.getSystemWindowInsetTop();menu.setLayoutParams(mp);
-            cp.topMargin=dp(5)+insets.getSystemWindowInsetTop();camera.setLayoutParams(cp);
             dpLayout.setMargins(0,insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());scroll.setLayoutParams(dpLayout);
             return insets;
         });
@@ -611,15 +608,15 @@ public final class RpgModernActivity extends Activity {
         if(gamepad!=null&&gamepadInGame()&&gamepad.motion(event))return true;
         return super.dispatchGenericMotionEvent(event);
     }
-    private boolean usingVirtualStick(){return virtualStick!=null&&virtualStick.getVisibility()==View.VISIBLE;}
+    private boolean usingVirtualStick(){return virtualStick!=null&&controls!=null&&controls.isControlEnabled(virtualStick);}
     private void useVirtualStick(boolean enabled){
         if(controls==null)return;
         releaseKeys();
         for(Map.Entry<String,View> e:keyViews.entrySet()){
             boolean hidden="off".equals(currentButtons.get(e.getKey()))||(enabled&&directionButtons.contains(e.getValue()));
-            e.getValue().setVisibility(hidden?View.GONE:View.VISIBLE);
+            controls.setControlEnabled(e.getValue(),!hidden);
         }
-        if(virtualStick!=null)virtualStick.setVisibility(enabled?View.VISIBLE:View.GONE);
+        if(virtualStick!=null)controls.setControlEnabled(virtualStick,enabled);
     }
     private static boolean extraId(String id){return id!=null&&id.matches("extra_[a-f0-9]{32}");}
     private static int actionIndex(String action){
@@ -662,6 +659,7 @@ public final class RpgModernActivity extends Activity {
         if(controls==null)return;
         releaseKeys();
         inheritedButtons=new LinkedHashMap<>(values);
+        if(cameraControl!=null)controls.setControlEnabled(cameraControl,captureEnabled());
         Map<String,String> effective=new LinkedHashMap<>();
         for(Map.Entry<String,String> e:values.entrySet())if(e.getKey().startsWith(BUTTON_PREFIX))
             effective.put(e.getKey().substring(BUTTON_PREFIX.length()),e.getValue());
@@ -696,12 +694,23 @@ public final class RpgModernActivity extends Activity {
     private void manageTouchButtons(){
         if(!canEditGameControls())return;
         List<String> ids=new ArrayList<>(keyViews.keySet());
-        List<String> labels=new ArrayList<>();labels.add("Adicionar botão");
+        List<String> labels=new ArrayList<>();labels.add("Adicionar botão");labels.add("Captura de tela • "+(captureEnabled()?"visível":"oculta"));
         for(String id:ids)labels.add(String.valueOf(keyViews.get(id).getContentDescription())+" • "+commandLabel(buttonDefinition(id)));
         new AlertDialog.Builder(this).setTitle("Gerenciar botões")
-            .setAdapter(ForjaControlPreviews.rows(this,labels.toArray(new String[0]),i->i==0?null:ForjaControlPreviews.view(keyViews.get(ids.get(i-1)))),(d,i)->{
-                if(i==0)chooseTouchCommands(null);else touchButtonOptions(ids.get(i-1));
+            .setAdapter(ForjaControlPreviews.rows(this,labels.toArray(new String[0]),i->i==0?null:ForjaControlPreviews.view(i==1?cameraControl:keyViews.get(ids.get(i-2)))),(d,i)->{
+                if(i==0)chooseTouchCommands(null);else if(i==1)chooseCaptureVisibility();else touchButtonOptions(ids.get(i-2));
             }).setNegativeButton("Fechar",null).show();
+    }
+    private boolean captureEnabled(){
+        String inherited=inheritedButtons.get(BUTTON_PREFIX+"capture");
+        return !"off".equals(!universalControls&&controlPrefs!=null?controlPrefs.getString(BUTTON_PREFIX+"capture",inherited):inherited);
+    }
+    private void chooseCaptureVisibility(){
+        if(!canEditGameControls()||controlPrefs==null)return;
+        new AlertDialog.Builder(this).setTitle("Captura de tela").setSingleChoiceItems(new String[]{"Mostrar","Ocultar"},captureEnabled()?0:1,(d,i)->{
+            d.dismiss();controlPrefs.edit().putString(BUTTON_PREFIX+"capture",i==0?"default":"off").apply();
+            controls.setControlEnabled(cameraControl,captureEnabled());
+        }).setNegativeButton("Cancelar",null).show();
     }
     private void touchButtonOptions(String id){
         if(!canEditGameControls())return;
@@ -852,6 +861,7 @@ public final class RpgModernActivity extends Activity {
     private Map<String,String> captureControlProfile(){
         Map<String,String> values=controls==null?new LinkedHashMap<>():controls.snapshot();
         values.put(ForjaControlPreviews.COLOR_KEY,goldColor()?"gold":"white");
+        values.put(BUTTON_PREFIX+"capture",captureEnabled()?"default":"off");
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
@@ -910,7 +920,7 @@ public final class RpgModernActivity extends Activity {
         if(hiddenSceneCover!=null||overlay==null||web==null||closing||nativeVideo!=null||videoContainer!=null)return;
         controlsBeforeHide=gameControlsVisible();
         closeDrawer();releaseKeys();setGameControls(false);
-        menuControl.setVisibility(View.GONE);cameraControl.setVisibility(View.GONE);
+        controls.showLaunchers(false);
         // PIXI renderable is independent of a window's game-managed visibility.
         // Restrict this to the standard dialogue windows; never change game data.
         web.evaluateJavascript("(function(){try{var s=window.SceneManager&&SceneManager._scene;if(!s)return;var a=[],m=s._messageWindow;function add(w){if(w&&typeof w.renderable==='boolean'&&!a.some(function(x){return x.w===w;})){a.push({w:w,r:w.renderable});w.renderable=false;}}add(m);if(m&&typeof m.subWindows==='function'){var l=m.subWindows();if(l)l.forEach(add);}['_nameBoxWindow','_choiceListWindow','_numberInputWindow','_eventItemWindow','_goldWindow'].forEach(function(k){add(s[k]);if(m)add(m[k]);});window.ForjaHiddenMessageWindows=a;}catch(e){}})();",null);
@@ -923,18 +933,17 @@ public final class RpgModernActivity extends Activity {
         if(hiddenSceneCover==null)return;
         overlay.removeView(hiddenSceneCover);hiddenSceneCover=null;
         if(web!=null)web.evaluateJavascript("(function(){var a=window.ForjaHiddenMessageWindows||[];delete window.ForjaHiddenMessageWindows;a.forEach(function(x){try{if(x.w&&!x.w.destroyed)x.w.renderable=x.r;}catch(e){}});})();",null);
-        menuControl.setVisibility(View.VISIBLE);cameraControl.setVisibility(View.VISIBLE);
+        controls.showLaunchers(true);
         setGameControls(controlsBeforeHide);
     }
-    private boolean gameControlsVisible(){return controls!=null&&controls.getVisibility()==View.VISIBLE;}
+    private boolean gameControlsVisible(){return gameControlsShown;}
     private void setGameControls(boolean visible){
-        releaseKeys();
-        if(controls!=null)controls.setVisibility(visible?View.VISIBLE:View.GONE);
+        releaseKeys();gameControlsShown=visible;refreshControlVisibility();
     }
+    private void refreshControlVisibility(){if(controls!=null)controls.showGameplay(gameControlsShown&&(drawerContainer==null||drawerContainer.getVisibility()!=View.VISIBLE));}
     private void editControlLayout(){
         if(controls==null||controls.isEditing()||nativeVideo!=null||videoContainer!=null||!canEditGameControls())return;
         closeDrawer();releaseKeys();controlsBeforeEdit=gameControlsVisible();setGameControls(true);
-        menuControl.setVisibility(View.GONE);cameraControl.setVisibility(View.GONE);
         editorToolbar=column();editorToolbar.setBackgroundColor(0xee242424);editorToolbar.setPadding(dp(6),dp(3),dp(6),dp(3));editorToolbar.setClickable(true);
         TextView title=new TextView(this);title.setTextColor(0xfff2e7d4);title.setTextSize(12);editorToolbar.addView(title);
         ForjaEditorDrag.attach(overlay,editorToolbar,title);
@@ -969,7 +978,6 @@ public final class RpgModernActivity extends Activity {
         if(controls==null||!controls.isEditing())return;
         controls.finish(save);
         if(editorToolbar!=null){overlay.removeView(editorToolbar);editorToolbar=null;}
-        menuControl.setVisibility(View.VISIBLE);cameraControl.setVisibility(View.VISIBLE);
         setGameControls(controlsBeforeEdit);
     }
     private void drawerItem(String label,Runnable action){drawerItem(label,0,action);}
@@ -980,12 +988,12 @@ public final class RpgModernActivity extends Activity {
         if(icon!=0){android.graphics.drawable.Drawable d=getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));button.setCompoundDrawables(d,null,null,null);button.setCompoundDrawablePadding(dp(7));}}
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
     }
-    private void closeDrawer(){slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();}
+    private void closeDrawer(){slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
     private void options(){
         releaseKeys();
         if(slotsBusy)return;
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
-        drawerContainer.setVisibility(View.VISIBLE);renderHomeMenu();
+        drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();renderHomeMenu();
     }
     private void renderSettingsMenu(){
         drawer.removeAllViews();

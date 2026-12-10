@@ -14,7 +14,6 @@ import com.mxlfall.forja.ForjaInputState;
 public final class ForjaEdgeControls extends RelativeLayout {
     private final Activity host;
     private final File bridge, artwork;
-    private final LinearLayout top;
     private final ForjaEngineOverlay controlEditor;
     private final ScrollView drawer;
     private final LinearLayout menu;
@@ -58,7 +57,6 @@ public final class ForjaEdgeControls extends RelativeLayout {
     public ForjaEdgeControls(Activity activity,File commands,String images,boolean show){
         super(activity);host=activity;bridge=commands;artwork=images==null||images.isEmpty()?null:new File(images);
         visible=show;setClipChildren(false);setClipToPadding(false);
-        top=row();
         String identity=host.getIntent().getStringExtra("forja_source_uri");
         if(identity==null||identity.isEmpty()){
             String save=host.getIntent().getStringExtra("forja_save_dir");
@@ -116,14 +114,13 @@ public final class ForjaEdgeControls extends RelativeLayout {
         for(int i=0;i<functions.size();i++)controlEditor.registerSkin(ids[i],labels[i],functions.get(i),functions.get(i)::setSkin);
         controlEditor.registerSkin("capture","Captura",camera,camera::setSkin);
         controlEditor.registerSkin("forja","Forja",forge,forge::setSkin);
-        top.addView(camera);top.addView(forge);
-        addView(top,at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP));
+        controlEditor.addLauncher("capture","Captura",camera,54,24,-27,9);
+        controlEditor.addLauncher("forja","Forja",forge,54,24,27,9);
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
         drawer=new ScrollView(host);drawer.setFillViewport(false);drawer.setBackgroundColor(0xf5222222);
         drawer.addView(menu,new ScrollView.LayoutParams(-1,-2));drawer.setClickable(true);
         addView(drawer,at(dp(245),-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP));
-        // Keep the top-center buttons available above the menu.
-        top.bringToFront();
+        controlEditor.bringToFront();
         setOnApplyWindowInsetsListener((v,insets)->{updateSize(getWidth(),getHeight());return insets;});
         updateVisibility();
     }
@@ -147,8 +144,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         int safeTop=insets==null?0:insets.getSystemWindowInsetTop(), safeBottom=insets==null?0:insets.getSystemWindowInsetBottom();
         side=virtualW>0&&virtualH>0?Math.max(0,(w-(int)Math.round((double)h*virtualW/virtualH))/2):0;
         controlEditor.insets(safeLeft,safeTop,safeRight,safeBottom);
-        dimensions(camera,dp(54),dp(24));dimensions(forge,dp(54),dp(24));
-        LayoutParams lp=at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP);lp.topMargin=margin+safeTop;top.setLayoutParams(lp);
+        LayoutParams lp;
         int drawerWidth=Math.min(dp(220),Math.max(dp(160),w/3));
         lp=at(drawerWidth,-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP);lp.setMargins(0,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);
     }
@@ -158,7 +154,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         boolean blocked=!ready||interfaceHidden||opened||keyboard!=null||editing;
         if(blocked&&!gamepadBlocked)releaseInput();
         gamepadBlocked=blocked;
-        top.setVisibility(ready&&!interfaceHidden&&!editing?VISIBLE:GONE);
+        controlEditor.setLaunchersVisible(ready&&!interfaceHidden);
         controlEditor.setControlsVisible(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null);
         drawer.setVisibility(ready&&!interfaceHidden&&opened&&!editing?VISIBLE:GONE);
     }
