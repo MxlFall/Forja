@@ -31,3 +31,6 @@ Combinações de jogo são aplicadas integralmente ou ficam temporariamente desa
 
 ## Combinações virtuais RGSS
 O editor passa a oferecer mapeamento dos botões virtuais existentes para uma ou mais teclas reais simultaneamente, com liberação por fonte, preservando comandos de ferramentas separadamente. Ren'Py ainda usa eventos discretos e não deve anunciar combinações simultâneas até que a ponte suporte essa semântica. Botões extras personalizados importados ainda exigem integração específica. Validar em jogo real antes do lançamento.
+
+### Botões extras RGSS
+IDs extra_ compatíveis com o MV/MZ, até 12 ativos, com combinações reais, aparência própria, posição, escala, opacidade e persistência por perfil. Definições incompatíveis ou removidas permanecem armazenadas, não são executadas. Limite aplicado de forma determinística. Teste real pendente.

@@ -148,6 +148,24 @@ public final class ForjaProfileRules {
         for(int code:result)out[i++]=code;
         return out;
     }
+    public static final int MAX_EXTRA_BUTTONS=12;
+    public static boolean extraTouchId(String id){return id!=null&&id.matches("extra_[a-f0-9]{32}");}
+    /** Resolve only active, fully supported extra buttons, deterministically bounded.
+     * The original stored definitions, including off and incompatible, are untouched.
+     */
+    public static Map<String,String> extraTouchCommands(CommandEngine engine,Map<String,String> settings){
+        Map<String,String> result=new LinkedHashMap<>();
+        for(Map.Entry<String,String> item:new java.util.TreeMap<>(settings).entrySet()){
+            String id=item.getKey();
+            if(!extraTouchId(id))continue;
+            String value=normalizeGameCommands(engine,item.getValue());
+            if(value!=null&&!value.isEmpty()){
+                if(result.size()>=MAX_EXTRA_BUTTONS)break;
+                result.put(id,value);
+            }
+        }
+        return result;
+    }
     /** Translate a whole compatible combination; never emit a partial mapping. */
     public static int[] gameCommandCodes(CommandEngine engine,String value,int[] codes){
         String[] ids=commandIds(engine);

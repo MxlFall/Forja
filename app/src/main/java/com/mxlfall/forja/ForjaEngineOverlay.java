@@ -73,6 +73,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 values.put(ForjaProfileRules.KEYBOARD_MODE,keyboardMode());values.put("keyboard.size",keyboardMedium()?"medium":"small");
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
                 if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
+                if(comboInput!=null)for(Map.Entry<String,String> item:extraDefinitions().entrySet())values.put(BUTTON+item.getKey(),item.getValue());
                 for(String key:buttons.keySet())values.put(BUTTON+key,snapshotDefinition(key));
                 if(gamepad!=null)values.putAll(gamepad.snapshot());
                 return values;
@@ -81,6 +82,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 finish(false);universal=state.universalActive;
                 inherited=state.inherited(system,id);
                 layout.useProfile(inherited,universal);
+                refreshExtras();
                 for(String key:skins.keySet())applySkin(key);
                 applyJoystick();
                 if(gamepad!=null){gamepad.setGold(goldColor());gamepad.useProfile(inherited,universal);}
@@ -126,6 +128,37 @@ public final class ForjaEngineOverlay extends FrameLayout {
             if(ForjaProfileRules.defaultTouchAction(id)==null)continue;
             comboButtons.add(id);
             bindCombo(id,buttons.get(id));
+        }
+        refreshExtras();
+        applyButtonVisibility();
+    }
+    private Map<String,String> extraDefinitions(){
+        Map<String,String> result=new LinkedHashMap<>();
+        for(Map.Entry<String,String> item:inherited.entrySet())if(item.getKey().startsWith(BUTTON)&&ForjaProfileRules.extraTouchId(item.getKey().substring(BUTTON.length())))result.put(item.getKey().substring(BUTTON.length()),item.getValue());
+        if(!universal)for(Map.Entry<String,?> item:prefs.getAll().entrySet())if(item.getKey().startsWith(BUTTON)&&ForjaProfileRules.extraTouchId(item.getKey().substring(BUTTON.length()))&&item.getValue() instanceof String)result.put(item.getKey().substring(BUTTON.length()),(String)item.getValue());
+        return result;
+    }
+    private void refreshExtras(){
+        if(comboInput==null)return;
+        comboInput.releasePrefix("native-combo:");
+        Map<String,String> desired=ForjaProfileRules.extraTouchCommands(commandEngine,extraDefinitions());
+        for(String id:new ArrayList<>(comboButtons))if(ForjaProfileRules.extraTouchId(id)&&!desired.containsKey(id)){
+            View old=buttons.remove(id);if(old!=null)layout.removeControl(old);
+            comboButtons.remove(id);buttonLabels.remove(id);skins.remove(id);currentSkins.remove(id);
+        }
+        int index=0;
+        for(Map.Entry<String,String> item:desired.entrySet()){
+            String id=item.getKey();int position=index++;
+            if(buttons.containsKey(id)){applySkin(id);continue;}
+            ImageButton b=new ImageButton(activity);b.setBackgroundColor(Color.TRANSPARENT);b.setPadding(0,0,0,0);b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            String label="Extra • "+comboLabel(item.getValue());b.setContentDescription(label);
+            comboButtons.add(id);addControl(id,label,b,38,32,true,75+(position%3)*42,12+(position/3)*36);
+            registerSkin(id,label,b,(image,gold)->{
+                if(image==null){String first=snapshotDefinition(id).split(",")[0];int n=java.util.Arrays.asList(ForjaProfileRules.commandIds(commandEngine)).indexOf(first);image=ForjaControlPreviews.command(activity,art,n,commandEngine);}
+                if(image!=null)b.setImageBitmap(image);else b.setImageResource(android.R.drawable.ic_input_add);
+                b.setColorFilter(ForjaControlPreviews.filter(gold));
+            });
+            bindCombo(id,b);
         }
         applyButtonVisibility();
     }
@@ -176,7 +209,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     private String definition(String id){
         String value=inherited.get(BUTTON+id);
-        if(value==null&&(ForjaProfileRules.optionalTool(id)||ForjaProfileRules.optionalGameCommand(id)))value="off";
+        if(value==null&&(ForjaProfileRules.optionalTool(id)||ForjaProfileRules.optionalGameCommand(id)||ForjaProfileRules.extraTouchId(id)))value="off";
         return universal?value:prefs.getString(BUTTON+id,value);
     }
     private boolean compatible(String id,String value){
@@ -194,10 +227,13 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public void showTouchCombos(){
         if(!editable()||comboButtons.isEmpty())return;
         List<String> ids=new ArrayList<>(comboButtons);
-        String[] labels=new String[ids.size()];
-        for(int i=0;i<ids.size();i++){String id=ids.get(i);labels[i]=buttonLabels.get(id)+" • "+comboLabel(snapshotDefinition(id));}
+        String[] labels=new String[ids.size()+1];labels[0]="Adicionar botão personalizado";
+        for(int i=0;i<ids.size();i++){String id=ids.get(i);labels[i+1]=buttonLabels.get(id)+" • "+comboLabel(snapshotDefinition(id));}
         new AlertDialog.Builder(activity).setTitle("Mapear botões virtuais")
-            .setAdapter(ForjaControlPreviews.rows(activity,labels,i->ForjaControlPreviews.view(buttons.get(ids.get(i)))),(dialog,i)->chooseTouchCombo(ids.get(i)))
+            .setAdapter(ForjaControlPreviews.rows(activity,labels,i->i==0?null:ForjaControlPreviews.view(buttons.get(ids.get(i-1)))),(dialog,i)->{
+                if(i==0){if(ForjaProfileRules.extraTouchCommands(commandEngine,extraDefinitions()).size()>=ForjaProfileRules.MAX_EXTRA_BUTTONS){Toast.makeText(activity,"Limite de 12 botões extras.",Toast.LENGTH_SHORT).show();return;}chooseTouchCombo(null);}
+                else chooseTouchCombo(ids.get(i-1));
+            })
             .setNegativeButton("Fechar",null).show();
     }
     private String comboLabel(String value){
@@ -210,22 +246,26 @@ public final class ForjaEngineOverlay extends FrameLayout {
     private void chooseTouchCombo(String id){
         if(!editable())return;
         String[] ids=ForjaProfileRules.commandIds(commandEngine),labels=ForjaProfileRules.commandLabels(commandEngine);
-        java.util.Set<String> current=new java.util.HashSet<>(java.util.Arrays.asList(snapshotDefinition(id).split(",")));
+        java.util.Set<String> current=new java.util.HashSet<>(java.util.Arrays.asList((id==null?"confirm":snapshotDefinition(id)).split(",")));
         boolean[] checked=new boolean[ids.length];for(int i=0;i<ids.length;i++)checked[i]=current.contains(ids[i]);
-        new AlertDialog.Builder(activity).setTitle("Comandos • "+buttonLabels.get(id))
+        AlertDialog.Builder dialogBuilder=new AlertDialog.Builder(activity).setTitle(id==null?"Novo botão":"Comandos • "+buttonLabels.get(id))
             .setView(ForjaControlPreviews.choices(activity,labels,checked,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,art,i,commandEngine),goldColor())))
             .setPositiveButton("Salvar",(dialog,w)->{
                 List<String> selected=new ArrayList<>();for(int i=0;i<ids.length;i++)if(checked[i])selected.add(ids[i]);
                 if(!editable())return;
                 if(selected.isEmpty()){Toast.makeText(activity,"Selecione pelo menos um comando.",Toast.LENGTH_SHORT).show();return;}
                 saveCombo(id,android.text.TextUtils.join(",",selected));
-            }).setNeutralButton("Padrão",(dialog,w)->saveCombo(id,ForjaProfileRules.defaultTouchAction(id)))
-            .setNegativeButton("Cancelar",null).show();
+            }).setNegativeButton("Cancelar",null);
+        if(id!=null){if(ForjaProfileRules.extraTouchId(id))dialogBuilder.setNeutralButton("Remover",(dialog,w)->saveCombo(id,"off"));else dialogBuilder.setNeutralButton("Padrão",(dialog,w)->saveCombo(id,ForjaProfileRules.defaultTouchAction(id)));}
+        dialogBuilder.show();
     }
     private void saveCombo(String id,String value){
-        if(!editable()||!comboButtons.contains(id)||!compatible(id,value))return;
+        if(!editable()||comboInput==null)return;
+        if(id==null){if(ForjaProfileRules.extraTouchCommands(commandEngine,extraDefinitions()).size()>=ForjaProfileRules.MAX_EXTRA_BUTTONS)return;id="extra_"+UUID.randomUUID().toString().replace("-","");}
+        else if(!comboButtons.contains(id)||!compatible(id,value))return;
+        if(!"off".equals(value)&&ForjaProfileRules.normalizeGameCommands(commandEngine,value)==null)return;
         resetJoystick();clearGamepad();if(stickInput!=null)stickInput.releaseAll();
-        prefs.edit().putString(BUTTON+id,value).apply();applyButtonVisibility();
+        prefs.edit().putString(BUTTON+id,value).apply();refreshExtras();applyButtonVisibility();
     }
     private void warnUnsupportedButtons(){
         List<String> unsupported=new ArrayList<>();
@@ -270,7 +310,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                     boolean was=!"off".equals(old)&&compatible(key,old);
                     if(was!=enabled[i])change.putString(BUTTON+key,ForjaProfileRules.nativeTouchDefinition(key,enabled[i]?null:"off"));
                 }
-                change.apply();applyButtonVisibility();
+                change.apply();refreshExtras();applyButtonVisibility();
             }).setNegativeButton("Cancelar",null).show();
     }
     public void showJoystickOptions(){

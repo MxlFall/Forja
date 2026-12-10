@@ -94,6 +94,16 @@ public final class ForjaProfileRulesTest {
         eq("[66, 59]",Arrays.toString(ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,"confirm,dash,confirm",rgssKeys)));
         eq(0,ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,"confirm,unknown",rgssKeys).length);
         eq(0,ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,"off",rgssKeys).length);
+        Map<String,String> extras=new LinkedHashMap<>();
+        String first="extra_00000000000000000000000000000001";
+        extras.put(first,"dash,right");extras.put("extra_00000000000000000000000000000002","off");
+        extras.put("extra_00000000000000000000000000000003","confirm,bad");
+        extras.put("extra_invalid","confirm");
+        for(int i=4;i<24;i++)extras.put(String.format(Locale.ROOT,"extra_%032x",i),"confirm");
+        Map<String,String> projected=ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RGSS,extras);
+        eq(12,projected.size());eq("dash,right",projected.get(first));eq(24,extras.size());
+        eq(false,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,extras).containsKey(first));
+        eq(true,ForjaProfileRules.extraTouchId(first));eq(false,ForjaProfileRules.extraTouchId("extra_invalid"));
         System.out.println("ForjaProfileRules: OK");
     }
 }
