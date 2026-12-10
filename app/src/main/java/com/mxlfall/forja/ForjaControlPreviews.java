@@ -1,0 +1,101 @@
+package com.mxlfall.forja;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.*;
+import java.util.function.IntFunction;
+
+final class ForjaControlPreviews {
+    private ForjaControlPreviews(){}
+    static Bitmap view(View v){
+        if(v==null||v.getWidth()<=0||v.getHeight()<=0)return null;
+        try{
+            float scale=Math.min(1f,96f/Math.max(v.getWidth(),v.getHeight()));
+            Bitmap image=Bitmap.createBitmap(Math.max(1,Math.round(v.getWidth()*scale)),Math.max(1,Math.round(v.getHeight()*scale)),Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(image);canvas.scale(scale,scale);v.draw(canvas);return image;
+        }catch(RuntimeException ex){return null;}
+    }
+    static Bitmap stick(Context c,int model){
+        Bitmap base=ForjaVirtualStick.load(c,model,"base",96),thumb=ForjaVirtualStick.load(c,model,"circulo",96);
+        if(base==null&&thumb==null)return null;
+        Bitmap result=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(result);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        if(base!=null)canvas.drawBitmap(base,null,new Rect(0,0,96,96),paint);
+        if(thumb!=null)canvas.drawBitmap(thumb,null,new Rect(32,32,64,64),paint);
+        return result;
+    }
+    static final String[] COMMAND_ART={"03_acao/ok.png","02_funcoes/voltar.png","02_funcoes/avancar.png","02_funcoes/menu.png","cursores_1/esquerda.png","cursores_1/cima.png","cursores_1/direita.png","cursores_1/baixo.png"};
+    static Bitmap command(Context c,ForjaButtonArt art,int i){
+        if(i<0||i>=COMMAND_ART.length)return null;
+        Bitmap b=art.load(COMMAND_ART[i]);
+        if(b!=null)return b;
+        try{
+            java.io.File root=ForjaButtonFiles.current(c);
+            if(root!=null){
+                java.io.File file=new java.io.File(root,COMMAND_ART[i]);
+                if(file.isFile()&&file.getCanonicalPath().startsWith(root.getCanonicalPath()+java.io.File.separator)){
+                    android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();
+                    o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),o);
+                    if(o.outWidth<=0||o.outHeight<=0||o.outWidth>4096||o.outHeight>4096)return null;
+                    o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>96)o.inSampleSize*=2;
+                    o.inJustDecodeBounds=false;return android.graphics.BitmapFactory.decodeFile(file.getPath(),o);
+                }
+            }
+        }catch(Exception ignored){}
+        return null;
+    }
+    static View choices(Context c,String[] labels,boolean[] checked,IntFunction<Bitmap> images){
+        ScrollView scroll=new ScrollView(c);LinearLayout list=new LinearLayout(c);list.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ListAdapter adapter=rows(c,labels,images);
+        for(int i=0;i<labels.length;i++){
+            final int index=i;
+            LinearLayout row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);
+            View preview=adapter.getView(i,null,list);row.addView(preview,new LinearLayout.LayoutParams(0,-2,1));
+            CheckBox box=new CheckBox(c);box.setContentDescription(labels[i]);box.setChecked(checked[i]);
+            box.setOnCheckedChangeListener((v,value)->checked[index]=value);row.addView(box);
+            preview.setOnClickListener(v->box.setChecked(!box.isChecked()));list.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
+        scroll.addView(list);return scroll;
+    }
+    static android.widget.ListAdapter rows(Context c,String[] labels,IntFunction<Bitmap> images){
+        return new BaseAdapter(){
+            final android.util.LruCache<Integer,Bitmap> cache=new android.util.LruCache<Integer,Bitmap>(256*1024){
+                @Override protected int sizeOf(Integer key,Bitmap b){return b.getAllocationByteCount();}
+            };
+            final java.util.HashSet<Integer> unavailable=new java.util.HashSet<>();
+            int dp(float n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
+            public int getCount(){return labels.length;}
+            public Object getItem(int position){return labels[position];}
+            public long getItemId(int position){return position;}
+            public View getView(int position,View convertView,ViewGroup parent){
+                LinearLayout row;
+                if(convertView instanceof LinearLayout)row=(LinearLayout)convertView;
+                else{
+                    row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(12),dp(4));row.setMinimumHeight(dp(48));
+                    ImageView icon=new ImageView(c);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setBackgroundColor(0xff303030);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    row.addView(icon,new LinearLayout.LayoutParams(dp(36),dp(36)));
+                    TextView text=new TextView(c);text.setTextSize(14);text.setPadding(dp(12),0,0,0);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+                }
+                Bitmap b=cache.get(position);
+                if(b==null&&!unavailable.contains(position)){
+                    Bitmap original=images.apply(position);
+                    if(original!=null){
+                        float scale=Math.min(1f,96f/Math.max(original.getWidth(),original.getHeight()));
+                        b=Bitmap.createScaledBitmap(original,Math.max(1,Math.round(original.getWidth()*scale)),Math.max(1,Math.round(original.getHeight()*scale)),true);
+                        cache.put(position,b);
+                    }else unavailable.add(position);
+                }
+                ((ImageView)row.getChildAt(0)).setImageBitmap(b);
+                ((TextView)row.getChildAt(1)).setText(labels[position]);return row;
+            }
+        };
+    }
+}

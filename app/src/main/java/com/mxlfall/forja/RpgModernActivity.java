@@ -690,7 +690,7 @@ public final class RpgModernActivity extends Activity {
         List<String> labels=new ArrayList<>();labels.add("Adicionar botão");
         for(String id:ids)labels.add(String.valueOf(keyViews.get(id).getContentDescription())+" • "+commandLabel(buttonDefinition(id)));
         new AlertDialog.Builder(this).setTitle("Gerenciar botões")
-            .setItems(labels.toArray(new String[0]),(d,i)->{
+            .setAdapter(ForjaControlPreviews.rows(this,labels.toArray(new String[0]),i->i==0?null:ForjaControlPreviews.view(keyViews.get(ids.get(i-1)))),(d,i)->{
                 if(i==0)chooseTouchCommands(null);else touchButtonOptions(ids.get(i-1));
             }).setNegativeButton("Fechar",null).show();
     }
@@ -722,7 +722,7 @@ public final class RpgModernActivity extends Activity {
         String current=id==null?"confirm":buttonDefinition(id);
         for(String a:current.split(",")){int i=actionIndex(a);if(i>=0)selected[i]=true;}
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Comandos do botão")
-            .setMultiChoiceItems(TOUCH_LABELS,selected,(d,i,checked)->selected[i]=checked)
+            .setView(ForjaControlPreviews.choices(this,TOUCH_LABELS,selected,i->ForjaControlPreviews.command(this,buttonArt,i)))
             .setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             List<String> list=new ArrayList<>();
@@ -791,7 +791,7 @@ public final class RpgModernActivity extends Activity {
         if(ids.isEmpty()){Toast.makeText(this,"Nenhuma imagem de controle disponível.",Toast.LENGTH_SHORT).show();return;}
         String[] labels=new String[ids.size()];
         for(int i=0;i<labels.length;i++)labels[i]=String.valueOf(skinButtons.get(ids.get(i)).getContentDescription());
-        new AlertDialog.Builder(this).setTitle("Aparência dos botões").setItems(labels,(d,i)->chooseSkinCategory(ids.get(i))).setNegativeButton("Fechar",null).show();
+        new AlertDialog.Builder(this).setTitle("Aparência dos botões").setAdapter(ForjaControlPreviews.rows(this,labels,i->ForjaControlPreviews.view(skinButtons.get(ids.get(i)))),(d,i)->chooseSkinCategory(ids.get(i))).setNegativeButton("Fechar",null).show();
     }
     private void chooseSkinCategory(String id){
         List<String> categories=buttonArt.categories();
@@ -807,7 +807,7 @@ public final class RpgModernActivity extends Activity {
         String[] labels=new String[paths.size()];
         for(int i=0;i<labels.length;i++)labels[i]=paths.get(i).substring(category.length()+1).replace(".png","").replace('_',' ');
         new AlertDialog.Builder(this).setTitle("Escolher imagem")
-            .setItems(labels,(d,i)->previewSkin(id,paths.get(i)))
+            .setAdapter(ForjaControlPreviews.rows(this,labels,i->buttonArt.load(paths.get(i))),(d,i)->previewSkin(id,paths.get(i)))
             .setNegativeButton("Voltar",(d,i)->chooseSkinCategory(id)).show();
     }
     private void previewSkin(String id,String path){
@@ -840,11 +840,12 @@ public final class RpgModernActivity extends Activity {
         if(!universalControls&&controlPrefs!=null)model=controlPrefs.getInt("joystick.model",model);
         return Math.max(1,Math.min(5,model));
     }
+    private String[] stickLabels(String[] labels){labels[virtualStick.model()-1]+=" • atual";return labels;}
     private void chooseStickModel(){
         if(!canEditGameControls()||virtualStick==null)return;
         String[] labels={"Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
         new AlertDialog.Builder(this).setTitle("Modelo do joystick")
-            .setSingleChoiceItems(labels,virtualStick.model()-1,(dialog,index)->{
+            .setAdapter(ForjaControlPreviews.rows(this,stickLabels(labels),i->ForjaControlPreviews.stick(this,i+1)),(dialog,index)->{
                 dialog.dismiss();releaseKeys();
                 if(controlPrefs!=null)controlPrefs.edit().putInt("joystick.model",index+1).apply();
                 virtualStick.setModel(index+1);

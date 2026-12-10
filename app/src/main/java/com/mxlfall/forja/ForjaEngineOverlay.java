@@ -155,7 +155,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
             labels[i]=buttonLabels.get(ids.get(i));enabled[i]=!"off".equals(definition(ids.get(i)));
         }
         new AlertDialog.Builder(activity).setTitle("Botões disponíveis")
-            .setMultiChoiceItems(labels,enabled,(d,i,checked)->enabled[i]=checked)
+            .setView(ForjaControlPreviews.choices(activity,labels,enabled,i->{String id=ids.get(i);Bitmap b=art.load(currentSkins.get(id));return b!=null?b:ForjaControlPreviews.view(buttons.get(id));}))
             .setPositiveButton("Salvar",(d,w)->{
                 if(!editable())return;
                 resetJoystick();clearGamepad();if(stickInput!=null)stickInput.releaseAll();
@@ -176,13 +176,14 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 if(index==2){
                     String[] models={"Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
                     new AlertDialog.Builder(activity).setTitle("Modelo do joystick")
-                        .setSingleChoiceItems(models,stick.model()-1,(d,i)->{
+                        .setAdapter(ForjaControlPreviews.rows(activity,modelsWithCurrent(models,stick.model()),i->ForjaControlPreviews.stick(activity,i+1)),(d,i)->{
                             d.dismiss();if(!editable())return;
                             prefs.edit().putInt("joystick.model",i+1).apply();applyJoystick();
                         }).setNegativeButton("Cancelar",null).show();
                 }else{prefs.edit().putBoolean("joystick",index==1).apply();applyJoystick();}
             }).setNegativeButton("Cancelar",null).show();
     }
+    private static String[] modelsWithCurrent(String[] labels,int model){labels[model-1]+=" • atual";return labels;}
     public void registerSkin(String id,String label,SkinTarget target){
         skins.put(id,new SkinItem(label,target));applySkin(id);
     }
@@ -210,7 +211,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         String[] labels=new String[ids.size()];
         for(int i=0;i<labels.length;i++)labels[i]=skins.get(ids.get(i)).label;
         new AlertDialog.Builder(activity).setTitle("Aparência dos botões")
-            .setItems(labels,(d,i)->chooseCategory(ids.get(i))).setNegativeButton("Fechar",null).show();
+            .setAdapter(ForjaControlPreviews.rows(activity,labels,i->{String id=ids.get(i);Bitmap b=art.load(currentSkins.get(id));return b!=null?b:ForjaControlPreviews.view(buttons.get(id));}),(d,i)->chooseCategory(ids.get(i))).setNegativeButton("Fechar",null).show();
     }
     private void chooseCategory(String id){
         if(!editable())return;
@@ -228,7 +229,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         String[] names=new String[paths.size()];
         for(int i=0;i<names.length;i++)names[i]=paths.get(i).substring(category.length()+1).replace(".png","").replace('_',' ');
         new AlertDialog.Builder(activity).setTitle("Escolher imagem")
-            .setItems(names,(d,i)->preview(id,paths.get(i)))
+            .setAdapter(ForjaControlPreviews.rows(activity,names,i->art.load(paths.get(i))),(d,i)->preview(id,paths.get(i)))
             .setNegativeButton("Voltar",(d,i)->chooseCategory(id)).show();
     }
     private void preview(String id,String path){

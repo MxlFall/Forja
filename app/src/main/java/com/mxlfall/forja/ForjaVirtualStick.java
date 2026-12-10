@@ -43,7 +43,8 @@ final class ForjaVirtualStick extends View {
         base=load(getContext(),next,"base");thumb=load(getContext(),next,"circulo");
         invalidate();
     }
-    static Bitmap load(Context context,int model,String part){
+    static Bitmap load(Context context,int model,String part){return load(context,model,part,1024);}
+    static Bitmap load(Context context,int model,String part,int limit){
         String modern="01_joysticks/joystick_"+model+"_"+part+".png";
         String legacy="07_joysticks/joystick_"+model+"_"+part+".png";
         try{
@@ -51,7 +52,10 @@ final class ForjaVirtualStick extends View {
             if(current!=null)for(String name:new String[]{modern,legacy}){
                 File file=new File(current,name);
                 if(file.isFile()&&file.getCanonicalPath().startsWith(current.getCanonicalPath()+File.separator)){
-                    Bitmap b=BitmapFactory.decodeFile(file.getPath());
+                    BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(file.getPath(),o);
+                    if(o.outWidth<=0||o.outHeight<=0||o.outWidth>4096||o.outHeight>4096)continue;
+                    o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>limit)o.inSampleSize*=2;o.inJustDecodeBounds=false;
+                    Bitmap b=BitmapFactory.decodeFile(file.getPath(),o);
                     if(b!=null)return b;
                 }
             }
@@ -60,7 +64,12 @@ final class ForjaVirtualStick extends View {
             ZipEntry entry;
             while((entry=zip.getNextEntry())!=null){
                 if(modern.equals(entry.getName())||legacy.equals(entry.getName())){
-                    Bitmap b=BitmapFactory.decodeStream(zip);
+                    java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
+                    while((n=zip.read(buffer))!=-1){if(bytes.size()+n>4*1024*1024)return null;bytes.write(buffer,0,n);}
+                    byte[] data=bytes.toByteArray();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,o);
+                    if(o.outWidth<=0||o.outHeight<=0||o.outWidth>4096||o.outHeight>4096)return null;
+                    o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>limit)o.inSampleSize*=2;o.inJustDecodeBounds=false;
+                    Bitmap b=BitmapFactory.decodeByteArray(data,0,data.length,o);
                     if(b!=null)return b;
                 }
             }

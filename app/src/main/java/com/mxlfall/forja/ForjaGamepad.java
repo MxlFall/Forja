@@ -200,9 +200,9 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     }
     private void chooseCommands(Activity activity){
         final boolean[] selected=new boolean[COMMANDS.length];
+        ForjaButtonArt previewArt=new ForjaButtonArt(activity);
         new AlertDialog.Builder(activity).setTitle("Comandos do jogo")
-            .setMultiChoiceItems(LABELS,selected,(d,i,checked)->selected[i]=checked)
-            .setMessage(null)
+            .setView(ForjaControlPreviews.choices(activity,LABELS,selected,i->ForjaControlPreviews.command(activity,previewArt,i)))
             .setPositiveButton("Capturar botão",(d,w)->capture(activity,selected))
             .setNegativeButton("Cancelar",null).show();
     }
