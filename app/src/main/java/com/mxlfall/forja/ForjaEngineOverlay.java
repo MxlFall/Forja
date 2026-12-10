@@ -23,6 +23,7 @@ import java.util.UUID;
 public final class ForjaEngineOverlay extends FrameLayout {
     private final Activity activity;
     private final String gameId;
+    private final ForjaProfileRules.CommandEngine commandEngine;
     private ForjaGamepad gamepad;
     private final ForjaControlLayout layout;
     private final ForjaProfileMenu profiles;
@@ -52,6 +53,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
 
     public ForjaEngineOverlay(Activity activity,String system,String identity,Runnable changed){
         super(activity);this.activity=activity;this.changed=changed;
+        commandEngine="Visual Novel".equals(system)?ForjaProfileRules.CommandEngine.RENPY:ForjaProfileRules.CommandEngine.RGSS;
         String id=UUID.nameUUIDFromBytes((system+"\n"+identity).getBytes(StandardCharsets.UTF_8)).toString();
         gameId=id;
         prefs=activity.getSharedPreferences("forja-touch-v1-"+id,Context.MODE_PRIVATE);
@@ -99,7 +101,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public void resetJoystick(){if(stick!=null)stick.reset();}
     public void addGamepad(ForjaInputState input,int[] commands){
         if(gamepad!=null)throw new IllegalStateException("Gamepad already registered");
-        gamepad=new ForjaGamepad(activity,input,gameId,commands);
+        gamepad=new ForjaGamepad(activity,input,gameId,commands,commandEngine);
         gamepad.useProfile(inherited,universal);gamepad.start();
     }
     public void clearGamepad(){if(gamepad!=null)gamepad.clear();}

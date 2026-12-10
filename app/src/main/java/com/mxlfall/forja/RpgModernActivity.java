@@ -58,10 +58,10 @@ public final class RpgModernActivity extends Activity {
     private Map<String,String> inheritedButtons=Collections.emptyMap();
     private static final String BUTTON_PREFIX="button.v1.";
     private static final int MAX_EXTRA_BUTTONS=12;
-    private static final int[] TOUCH_KEYS={13,27,90,88,37,38,39,40};
-    private static final String[] TOUCH_ACTIONS={"confirm","cancel","advance","menu","left","up","right","down"};
-    private static final String[] TOUCH_LABELS={"OK","Voltar","Avançar","Menu","Esquerda","Cima","Direita","Baixo"};
-    private static final String[] TOUCH_ART={"03_acao/ok.png","02_funcoes/voltar.png","02_funcoes/avancar.png","02_funcoes/menu.png","cursores_1/esquerda.png","cursores_1/cima.png","cursores_1/direita.png","cursores_1/baixo.png"};
+    private static final int[] TOUCH_KEYS=ForjaProfileRules.modernRpgKeys();
+    private static final String[] TOUCH_ACTIONS=ForjaProfileRules.commandIds(ForjaProfileRules.CommandEngine.RPG_MODERN);
+    private static final String[] TOUCH_LABELS=ForjaProfileRules.commandLabels(ForjaProfileRules.CommandEngine.RPG_MODERN);
+    private static final String[] TOUCH_ART=ForjaControlPreviews.COMMAND_ART.clone();
     private boolean slotsBusy=false,slotsOpen=false;
     private String slotsMode="save";
     private JSONArray nativeSlots=new JSONArray();
@@ -527,6 +527,7 @@ public final class RpgModernActivity extends Activity {
             if(text.equals("Forja")){
                 try(InputStream in=getAssets().open("forja-oval.png")){bitmap=android.graphics.BitmapFactory.decodeStream(in);}catch(IOException ignored){}
             }
+            if(bitmap==null&&buttonArt!=null)bitmap=buttonArt.load(entry);
             if(bitmap==null){
                 File current=VirtualButtons.current(this);
                 if(current!=null){File f=new File(current,entry);if(f.isFile()&&f.getAbsoluteFile().equals(f.getCanonicalFile()))bitmap=android.graphics.BitmapFactory.decodeFile(f.getPath());}
@@ -574,8 +575,16 @@ public final class RpgModernActivity extends Activity {
     }
     private void send(int code,boolean down){
         if(web==null)return;
-        String key=code==13?"Enter":code==27?"Escape":code==90?"z":code==88?"x":code==37?"ArrowLeft":code==38?"ArrowUp":code==39?"ArrowRight":"ArrowDown";
-        String physical=code==90?"KeyZ":code==88?"KeyX":key;
+        String key,physical;
+        switch(code){
+            case 13:key="Enter";break;case 27:key="Escape";break;
+            case 90:key="z";break;case 88:key="x";break;
+            case 37:key="ArrowLeft";break;case 38:key="ArrowUp";break;
+            case 39:key="ArrowRight";break;case 40:key="ArrowDown";break;
+            case 16:key="Shift";break;case 33:key="PageUp";break;case 34:key="PageDown";break;
+            default:return;
+        }
+        physical=code==90?"KeyZ":code==88?"KeyX":code==16?"ShiftLeft":key;
         web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+physical+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
     }
     private void releaseKeys(){

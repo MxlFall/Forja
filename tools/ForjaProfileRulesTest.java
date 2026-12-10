@@ -56,6 +56,19 @@ public final class ForjaProfileRulesTest {
         eq(true,ForjaProfileRules.nativeTouchCompatible("ok","default"));
         eq(false,ForjaProfileRules.nativeTouchCompatible("ok","menu,advance"));
         eq(false,ForjaProfileRules.nativeTouchCompatible("back","confirm"));
+        String[] vn=ForjaProfileRules.commandIds(ForjaProfileRules.CommandEngine.RENPY);
+        String[] rgss=ForjaProfileRules.commandIds(ForjaProfileRules.CommandEngine.RGSS);
+        String[] modern=ForjaProfileRules.commandIds(ForjaProfileRules.CommandEngine.RPG_MODERN);
+        eq(8,vn.length);eq(Arrays.asList(vn),Arrays.asList(rgss));
+        eq(Arrays.asList(vn),Arrays.asList(Arrays.copyOf(modern,8)));
+        eq(Arrays.asList("dash","pageup","pagedown"),Arrays.asList(Arrays.copyOfRange(modern,8,11)));
+        eq(11,ForjaProfileRules.modernRpgKeys().length);
+        eq(16,ForjaProfileRules.modernRpgKeys()[8]);eq(33,ForjaProfileRules.modernRpgKeys()[9]);eq(34,ForjaProfileRules.modernRpgKeys()[10]);
+        for(ForjaProfileRules.CommandEngine engine:ForjaProfileRules.CommandEngine.values()){
+            eq(ForjaProfileRules.commandIds(engine).length,ForjaProfileRules.commandLabels(engine).length);
+            eq(ForjaProfileRules.commandIds(engine).length,new HashSet<>(Arrays.asList(ForjaProfileRules.commandIds(engine))).size());
+        }
+        if(ForjaProfileRules.commandLabels(ForjaProfileRules.CommandEngine.RENPY)[2].equals(ForjaProfileRules.commandLabels(ForjaProfileRules.CommandEngine.RPG_MODERN)[2]))throw new AssertionError("Distinct advance behavior");
         System.out.println("ForjaProfileRules: OK");
     }
 }

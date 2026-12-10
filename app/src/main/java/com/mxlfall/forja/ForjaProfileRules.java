@@ -74,6 +74,24 @@ public final class ForjaProfileRules {
         }
         return Collections.unmodifiableMap(effective);
     }
+    /** Catalogs describe commands actually routed by the adapter, not button artwork.
+     * Keep the first eight stable for existing profiles; native adapters remain limited.
+     */
+    public enum CommandEngine { RENPY, RGSS, RPG_MODERN }
+    public static String[] commandIds(CommandEngine engine){
+        if(engine==CommandEngine.RPG_MODERN)
+            return new String[]{"confirm","cancel","advance","menu","left","up","right","down","dash","pageup","pagedown"};
+        return new String[]{"confirm","cancel","advance","menu","left","up","right","down"};
+    }
+    public static String[] commandLabels(CommandEngine engine){
+        if(engine==CommandEngine.RENPY)
+            return new String[]{"OK • confirmar / continuar","Voltar • diálogo anterior","Avançar • avanço rápido","Menu do jogo","Esquerda","Cima","Direita","Baixo"};
+        if(engine==CommandEngine.RPG_MODERN)
+            return new String[]{"OK • confirmar (Enter)","Voltar • cancelar (Esc)","Avançar • tecla Z (confirmação padrão)","Menu • tecla X (cancelar/menu padrão)","Esquerda","Cima","Direita","Baixo","Corrida • Shift","Página anterior • Page Up","Próxima página • Page Down"};
+        return new String[]{"OK • Enter","Voltar • Esc","Avançar • tecla Z","Menu • tecla X","Esquerda","Cima","Direita","Baixo"};
+    }
+    public static int[] modernRpgKeys(){return new int[]{13,27,90,88,37,38,39,40,16,33,34};}
+
     /** Stable semantic defaults for the shared virtual control IDs. */
     public static String defaultTouchAction(String id){
         if(id==null)return null;

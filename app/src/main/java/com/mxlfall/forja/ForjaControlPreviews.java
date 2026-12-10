@@ -32,7 +32,7 @@ final class ForjaControlPreviews {
         if(thumb!=null)canvas.drawBitmap(thumb,null,new Rect(32,32,64,64),paint);
         return result;
     }
-    static final String[] COMMAND_ART={"03_acao/ok.png","02_funcoes/voltar.png","02_funcoes/avancar.png","02_funcoes/menu.png","cursores_1/esquerda.png","cursores_1/cima.png","cursores_1/direita.png","cursores_1/baixo.png"};
+    static final String[] COMMAND_ART={"03_comandos/ok.png","03_comandos/voltar.png","03_comandos/avancar.png","03_comandos/menu.png","02_cursores/modelo_1/esquerda.png","02_cursores/modelo_1/cima.png","02_cursores/modelo_1/direita.png","02_cursores/modelo_1/baixo.png","03_comandos/acelerar.png","03_comandos/retroceder.png","03_comandos/avancar.png"};
     static Bitmap command(Context c,ForjaButtonArt art,int i){
         if(i<0||i>=COMMAND_ART.length)return null;
         Bitmap b=art.load(COMMAND_ART[i]);

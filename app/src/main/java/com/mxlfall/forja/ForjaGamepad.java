@@ -20,12 +20,13 @@ import java.util.Map;
  */
 final class ForjaGamepad implements InputManager.InputDeviceListener {
     private final int[] COMMANDS;
-    private static final String[] LABELS={"OK","Voltar","Avançar","Menu","Esquerda","Cima","Direita","Baixo"};
+    private final String[] LABELS;
+    private final ForjaProfileRules.CommandEngine engine;
     private final ForjaInputState state;
     private final InputManager manager;
     private final SharedPreferences profile;
     private static final String PAD_PREFIX="pad.v1.";
-    private static final String[] ACTIONS={"confirm","cancel","advance","menu","left","up","right","down"};
+    private final String[] ACTIONS;
     private Map<String,String> inherited=new HashMap<>();
     private boolean exclusive;
     private final Map<String,Integer> directions=new HashMap<>();
@@ -33,10 +34,11 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private boolean registered;
 
     ForjaGamepad(Context context,ForjaInputState state,String gameId){
-        this(context,state,gameId,new int[]{13,27,90,88,37,38,39,40});
+        this(context,state,gameId,ForjaProfileRules.modernRpgKeys(),ForjaProfileRules.CommandEngine.RPG_MODERN);
     }
-    ForjaGamepad(Context context,ForjaInputState state,String gameId,int[] commands){
-        if(commands==null||commands.length!=ACTIONS.length)throw new IllegalArgumentException("Engine commands");
+    ForjaGamepad(Context context,ForjaInputState state,String gameId,int[] commands,ForjaProfileRules.CommandEngine engine){
+        this.engine=engine;ACTIONS=ForjaProfileRules.commandIds(engine);LABELS=ForjaProfileRules.commandLabels(engine);
+        if(commands==null||commands.length!=ACTIONS.length||LABELS.length!=ACTIONS.length)throw new IllegalArgumentException("Engine commands");
         this.state=state;COMMANDS=commands.clone();
         manager=(InputManager)context.getSystemService(Context.INPUT_SERVICE);
         profile=context.getSharedPreferences("forja-pad-v1-"+gameId,Context.MODE_PRIVATE);
@@ -78,6 +80,9 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             case KeyEvent.KEYCODE_DPAD_UP:return new int[]{COMMANDS[5]};
             case KeyEvent.KEYCODE_DPAD_RIGHT:return new int[]{COMMANDS[6]};
             case KeyEvent.KEYCODE_DPAD_DOWN:return new int[]{COMMANDS[7]};
+            case KeyEvent.KEYCODE_BUTTON_L1:return engine==ForjaProfileRules.CommandEngine.RPG_MODERN?new int[]{COMMANDS[9]}:new int[0];
+            case KeyEvent.KEYCODE_BUTTON_R1:return engine==ForjaProfileRules.CommandEngine.RPG_MODERN?new int[]{COMMANDS[10]}:new int[0];
+            case KeyEvent.KEYCODE_BUTTON_L2:case KeyEvent.KEYCODE_BUTTON_R2:return engine==ForjaProfileRules.CommandEngine.RPG_MODERN?new int[]{COMMANDS[8]}:new int[0];
             default:return new int[0];
         }
     }
@@ -222,7 +227,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
                 key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
             if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0&&captured[0]==null){
                 captured[0]=setting(event.getDevice(),key);deviceId[0]=event.getDeviceId();keyCode[0]=key;
-                capture.setMessage("Solte o botão para salvar.");
+                capture.setMessage(KeyEvent.keyCodeToString(key)+" • solte o botão para salvar.");
             }else if(event.getAction()==KeyEvent.ACTION_UP&&captured[0]!=null&&
                 deviceId[0]==event.getDeviceId()&&keyCode[0]==key){
                 profile.edit().putString(captured[0],value.toString()).apply();bindings.clear();clear();capture.dismiss();
