@@ -48,6 +48,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     private final Map<String,View> buttons=new LinkedHashMap<>();
     private final Map<String,String> buttonLabels=new LinkedHashMap<>();
     private static final String BUTTON="button.v1.";
+    private String lastCompatibilityWarning="";
 
     public ForjaEngineOverlay(Activity activity,String system,String identity,Runnable changed){
         super(activity);this.activity=activity;this.changed=changed;
@@ -64,7 +65,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 Map<String,String> values=layout.snapshot();
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
                 if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
-                for(String key:buttons.keySet()){String value=definition(key);if(value!=null)values.put(BUTTON+key,value);}
+                for(String key:buttons.keySet())values.put(BUTTON+key,ForjaProfileRules.nativeTouchDefinition(key,definition(key)));
                 if(gamepad!=null)values.putAll(gamepad.snapshot());
                 return values;
             }
@@ -75,6 +76,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 for(String key:skins.keySet())applySkin(key);
                 applyJoystick();
                 if(gamepad!=null)gamepad.useProfile(inherited,universal);
+                warnUnsupportedButtons();
             }
         });
     }
@@ -121,6 +123,21 @@ public final class ForjaEngineOverlay extends FrameLayout {
         String value=inherited.get(BUTTON+id);
         return universal?value:prefs.getString(BUTTON+id,value);
     }
+    private void warnUnsupportedButtons(){
+        List<String> unsupported=new ArrayList<>();
+        for(Map.Entry<String,String> e:inherited.entrySet())if(e.getKey().startsWith(BUTTON)){
+            String id=e.getKey().substring(BUTTON.length());
+            if(!buttons.containsKey(id)){
+                if(!"off".equals(e.getValue()))unsupported.add(id);
+            }else if(!ForjaProfileRules.nativeTouchCompatible(id,definition(id)))unsupported.add(id);
+        }
+        Collections.sort(unsupported);
+        String signature=unsupported.toString();
+        if(!unsupported.isEmpty()&&!signature.equals(lastCompatibilityWarning)){
+            Toast.makeText(activity,"Alguns comandos de toque do perfil não são suportados por este motor. Os padrões seguros foram mantidos.",Toast.LENGTH_LONG).show();
+        }
+        lastCompatibilityWarning=signature;
+    }
     private boolean direction(View view){for(View arrow:directions)if(view==arrow)return true;return false;}
     private void applyButtonVisibility(){
         for(Map.Entry<String,View> e:buttons.entrySet()){
@@ -146,7 +163,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 for(int i=0;i<ids.size();i++){
                     String key=ids.get(i),old=definition(key);
                     boolean was=!"off".equals(old);
-                    if(was!=enabled[i])change.putString(BUTTON+key,enabled[i]?"default":"off");
+                    if(was!=enabled[i])change.putString(BUTTON+key,ForjaProfileRules.nativeTouchDefinition(key,enabled[i]?null:"off"));
                 }
                 change.apply();applyButtonVisibility();
             }).setNegativeButton("Cancelar",null).show();

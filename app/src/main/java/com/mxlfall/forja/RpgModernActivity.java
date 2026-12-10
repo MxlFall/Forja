@@ -666,6 +666,7 @@ public final class RpgModernActivity extends Activity {
         currentButtons.clear();
         for(Map.Entry<String,String> e:effective.entrySet()){
             String id=e.getKey(),value=normalizeCommands(e.getValue());
+            if("default".equals(e.getValue())&&baseCommands.containsKey(id))value=defaultAction(baseCommands.get(id));
             if(value!=null&&(baseCommands.containsKey(id)||extraId(id)))currentButtons.put(id,value);
         }
         int count=0;
@@ -829,7 +830,8 @@ public final class RpgModernActivity extends Activity {
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
-        for(Map.Entry<String,String> e:currentButtons.entrySet())values.put(BUTTON_PREFIX+e.getKey(),e.getValue());
+        for(String id:baseCommands.keySet())values.put(BUTTON_PREFIX+id,buttonDefinition(id));
+        for(Map.Entry<String,String> e:currentButtons.entrySet())if(extraId(e.getKey()))values.put(BUTTON_PREFIX+e.getKey(),e.getValue());
         if(gamepad!=null)values.putAll(gamepad.snapshot());
         return values;
     }

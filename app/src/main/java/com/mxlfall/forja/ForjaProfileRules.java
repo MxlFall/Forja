@@ -74,6 +74,30 @@ public final class ForjaProfileRules {
         }
         return Collections.unmodifiableMap(effective);
     }
+    /** Stable semantic defaults for the shared virtual control IDs. */
+    public static String defaultTouchAction(String id){
+        if(id==null)return null;
+        switch(id){
+            case "ok": return "confirm";
+            case "back": return "cancel";
+            case "advance": case "menu": case "left": case "up": case "right": case "down": return id;
+            default: return null;
+        }
+    }
+
+    /** Native overlays currently support visibility, not arbitrary virtual-button combos.
+     * A foreign combo must not silently masquerade as an applied mapping when captured.
+     */
+    public static String nativeTouchDefinition(String id,String requested){
+        if("off".equals(requested))return "off";
+        String action=defaultTouchAction(id);
+        return action==null?"default":action;
+    }
+    public static boolean nativeTouchCompatible(String id,String requested){
+        return requested==null||"default".equals(requested)||"off".equals(requested)
+            ||requested.equals(defaultTouchAction(id));
+    }
+
     private static String validateName(String name){
         if(name==null||name.trim().isEmpty()||name.trim().length()>80)
             throw new IllegalArgumentException("Invalid profile name");

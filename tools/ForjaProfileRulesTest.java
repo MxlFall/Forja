@@ -45,6 +45,17 @@ public final class ForjaProfileRulesTest {
         reject(()->new ForjaProfileRules.UniversalSelection(mario,true));
         reject(()->new ForjaProfileRules.UniversalSelection(null,true));
         reject(()->ForjaProfileRules.resolve("n64",factory,null,null,null,null,on,null));
+        eq("confirm",ForjaProfileRules.defaultTouchAction("ok"));
+        eq("cancel",ForjaProfileRules.defaultTouchAction("back"));
+        eq("left",ForjaProfileRules.defaultTouchAction("left"));
+        eq(null,ForjaProfileRules.defaultTouchAction("extra_test"));
+        eq("confirm",ForjaProfileRules.nativeTouchDefinition("ok","advance,menu"));
+        eq("off",ForjaProfileRules.nativeTouchDefinition("ok","off"));
+        eq("default",ForjaProfileRules.nativeTouchDefinition("hide",null));
+        eq(true,ForjaProfileRules.nativeTouchCompatible("ok","confirm"));
+        eq(true,ForjaProfileRules.nativeTouchCompatible("ok","default"));
+        eq(false,ForjaProfileRules.nativeTouchCompatible("ok","menu,advance"));
+        eq(false,ForjaProfileRules.nativeTouchCompatible("back","confirm"));
         System.out.println("ForjaProfileRules: OK");
     }
 }
