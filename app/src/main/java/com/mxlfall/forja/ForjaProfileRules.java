@@ -126,6 +126,41 @@ public final class ForjaProfileRules {
         }
         return String.join(",",result);
     }
+    /** Versioned timed combos are distinct from legacy comma-separated held
+     * combinations. Do not route them until an adapter has a timed executor.
+     * Each step contains a simultaneous group, hold time, and following gap.
+     */
+    public static final String TIMED_COMBO_PREFIX="seq.v1:";
+    public static final int MAX_COMBO_STEPS=16, MAX_COMBO_ACTIONS=32;
+    public static final class ComboStep {
+        public final String commands;
+        public final int holdMs,gapMs;
+        private ComboStep(String commands,int holdMs,int gapMs){
+            this.commands=commands;this.holdMs=holdMs;this.gapMs=gapMs;
+        }
+    }
+    public static java.util.List<ComboStep> parseTimedCombo(CommandEngine engine,String value){
+        if(value==null||!value.startsWith(TIMED_COMBO_PREFIX)||value.length()>4096)return null;
+        String[] steps=value.substring(TIMED_COMBO_PREFIX.length()).split(";",-1);
+        if(steps.length<1||steps.length>MAX_COMBO_STEPS)return null;
+        java.util.List<ComboStep> out=new java.util.ArrayList<>();
+        int actions=0;
+        for(String step:steps){
+            String[] fields=step.split("/",-1);
+            if(fields.length!=3||!fields[0].matches("[0-9]{1,4}")||!fields[1].matches("[0-9]{1,4}"))return null;
+            int hold=Integer.parseInt(fields[0]),gap=Integer.parseInt(fields[1]);
+            if(hold<16||hold>2000||gap<0||gap>2000)return null;
+            String normalized=normalizeGameCommands(engine,fields[2]);
+            if(normalized==null||normalized.isEmpty())return null;
+            // Duplicate actions inside one simultaneous step do not represent
+            // repeat presses; repeated actions must occupy distinct steps.
+            if(!normalized.equals(fields[2]))return null;
+            actions+=normalized.split(",").length;
+            if(actions>MAX_COMBO_ACTIONS)return null;
+            out.add(new ComboStep(normalized,hold,gap));
+        }
+        return Collections.unmodifiableList(out);
+    }
     /** Resolve persisted numeric pad codes without partial combos or accidental
      * fallback to another command. Internal tools must be single, available
      * actions and never mixed with engine keycodes.

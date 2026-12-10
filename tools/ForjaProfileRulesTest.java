@@ -104,6 +104,27 @@ public final class ForjaProfileRulesTest {
         eq(12,projected.size());eq("dash,right",projected.get(first));eq(24,extras.size());
         eq(false,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,extras).containsKey(first));
         eq(true,ForjaProfileRules.extraTouchId(first));eq(false,ForjaProfileRules.extraTouchId("extra_invalid"));
+        // Six distinct simultaneous commands are already valid in the legacy format.
+        String six="confirm,cancel,advance,menu,right,dash";
+        eq(6,ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,six,ForjaProfileRules.classicRpgKeys()).length);
+        // Six sequential steps, with a repeated confirm and a final simultaneous pair.
+        String sequence="seq.v1:80/40/right;80/40/confirm;80/40/confirm;80/40/cancel;80/40/advance;80/0/menu,dash";
+        java.util.List<ForjaProfileRules.ComboStep> steps=ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,sequence);
+        eq(6,steps.size());eq("right",steps.get(0).commands);eq("confirm",steps.get(1).commands);eq("confirm",steps.get(2).commands);
+        eq("menu,dash",steps.get(5).commands);eq(80,steps.get(5).holdMs);eq(0,steps.get(5).gapMs);
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RENPY,sequence));
+        eq(null,ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RGSS,sequence));
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"confirm,menu"));
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"seq.v1:0/40/confirm"));
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"seq.v1:80/2001/confirm"));
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"seq.v1:80/40/confirm,confirm"));
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"seq.v1:80/40/forja.quit"));
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"seq.v1:80/40/confirm;"));
+        StringBuilder longSequence=new StringBuilder("seq.v1:");
+        for(int i=0;i<17;i++){if(i>0)longSequence.append(';');longSequence.append("80/40/confirm");}
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,longSequence.toString()));
+        String many="seq.v1:80/40/"+six+";80/40/"+six+";80/40/"+six+";80/40/"+six+";80/40/"+six+";80/0/"+six;
+        eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,many));
         System.out.println("ForjaProfileRules: OK");
     }
 }
