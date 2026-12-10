@@ -80,6 +80,7 @@ public final class RpgLabLaunch {
             .put("gameTitle",title).put("execName","Game").put("fixedAspectRatio",true)
             .put("allowSymlinks",false).put("enableSettings",false).put("JITEnable",false)
             .put("preloadScript",new org.json.JSONArray().put(preload.getAbsolutePath()));
+        if(!fixture&&!extractOnly)RpgClassicPerformance.apply(config,c,home);
         File launcher=new File(session,"launcher.json");
         GameData.write(launcher,config.toString());
         File captures=fixture?ForjaFolders.dir(c.getFilesDir(),"forja-smoke-captures"):ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela");

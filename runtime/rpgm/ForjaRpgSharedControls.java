@@ -220,6 +220,7 @@ final class ForjaRpgSharedControls {
     private void renderSettings(){
         closePanel();drawer.removeAllViews();
         item("Controles  ›",android.R.drawable.ic_menu_manage,()->renderControls());
+        item("Desempenho",android.R.drawable.ic_menu_preferences,()->{closeDrawer();com.mxlfall.forja.RpgClassicPerformance.editGame(activity,activity.getIntent().getStringExtra("forja_rgss_title"),activity.getIntent().getStringExtra("forja_rgss_uri"));});
         item("Voltar",android.R.drawable.ic_media_previous,()->renderHome());
         drawerScroll.scrollTo(0,0);
     }
