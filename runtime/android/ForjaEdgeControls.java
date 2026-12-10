@@ -130,6 +130,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         quickSave.setOnClickListener(x->{if(quickAvailable()){releaseInput();send("quick_save");}});
         quickLoad.setOnClickListener(x->quickLoad());
         controlEditor.setQuickActions(quickSave,quickLoad);
+        addToolShortcuts();
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
         drawer=new ScrollView(host);drawer.setFillViewport(false);drawer.setBackgroundColor(0xf5222222);
         drawer.addView(menu,new ScrollView.LayoutParams(-1,-2));drawer.setClickable(true);
@@ -182,6 +183,34 @@ public final class ForjaEdgeControls extends RelativeLayout {
             try(FileOutputStream out=new FileOutputStream(tmp)){out.write(command.getBytes("US-ASCII"));}
             if(!tmp.renameTo(dest))tmp.delete();
         }catch(IOException e){Toast.makeText(host,"Controle indisponível",Toast.LENGTH_SHORT).show();}
+    }
+    private void addToolShortcuts(){
+        String[] ids=com.mxlfall.forja.ForjaProfileRules.OPTIONAL_TOOLS;
+        String[] labels=com.mxlfall.forja.ForjaProfileRules.OPTIONAL_TOOL_LABELS;
+        String[] art=com.mxlfall.forja.ForjaProfileRules.OPTIONAL_TOOL_ART;
+        for(int i=0;i<ids.length;i++){
+            final String id=ids[i],path=art[i];
+            IconButton button=new IconButton(labels[i],path,true,null);
+            // The display toggles must remain accessible even when gameplay
+            // controls are hidden. Every additional tool is off by default.
+            if("controls_show".equals(id)||"controls_hide".equals(id))controlEditor.addLauncher(id,labels[i],button,46,24,"controls_show".equals(id)?-100:100,9);
+            else controlEditor.addControl(id,labels[i],button,46,24,true,75+(i%2)*50,60+(i/2)*25);
+            controlEditor.registerSkin(id,labels[i],button,(image,gold)->button.setSkin(image!=null?image:controlEditor.buttonImage(path),gold));
+            button.setOnClickListener(x->runTool(id));
+            controlEditor.setToolAction(id,button);
+        }
+    }
+    private void runTool(String id){
+        if(!quickAvailable())return;
+        releaseInput();
+        switch(id){
+            case "settings":opened=true;menuPage="settings";mode="";renderMenu();updateVisibility();break;
+            case "controls_show":visible=true;updateVisibility();break;
+            case "controls_hide":visible=false;updateVisibility();break;
+            case "slots":opened=true;mode="save";menuPage="";send("slots");renderMenu();updateVisibility();break;
+            case "keyboard":gameKeyboard();break;
+            case "quit":closeAndSend("quit");break;
+        }
     }
     private boolean quickAvailable(){return ready&&!interfaceHidden&&!opened&&keyboard==null&&!controlEditor.editing()&&hasWindowFocus();}
     private void quickLoad(){
@@ -371,7 +400,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private final class IconButton extends View {
         private final Bitmap image;
         private Bitmap customImage;
-        void setSkin(Bitmap bitmap,boolean gold){customImage=bitmap;paint.setColorFilter(gold?new android.graphics.LightingColorFilter(0xffd7b66d,0):null);invalidate();}
+        void setSkin(Bitmap bitmap,boolean gold){customImage=bitmap;setTag(bitmap!=null?bitmap:image);paint.setColorFilter(gold?new android.graphics.LightingColorFilter(0xffd7b66d,0):null);invalidate();}
         private final String label;
         private final boolean oval,isForge,originalOval;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);

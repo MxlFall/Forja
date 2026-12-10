@@ -30,6 +30,7 @@ final class ForjaControlPreviews {
     static Bitmap view(View v){
         if(v==null)return null;
         if(v.getWidth()<=0||v.getHeight()<=0){
+            if(v.getTag() instanceof Bitmap)return (Bitmap)v.getTag();
             // Disabled optional controls still need their actual artwork in mapping lists.
             if(v instanceof ImageView){android.graphics.drawable.Drawable d=((ImageView)v).getDrawable();if(d!=null){Bitmap b=Bitmap.createBitmap(96,64,Bitmap.Config.ARGB_8888);android.graphics.Rect old=new android.graphics.Rect(d.getBounds());d.setBounds(0,0,96,64);d.draw(new Canvas(b));d.setBounds(old);return b;}}
             return null;

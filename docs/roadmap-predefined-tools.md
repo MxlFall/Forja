@@ -1,0 +1,24 @@
+# Funções predefinidas dos controles Forja
+
+Requisito da v0.5.1: mostrar somente funções realmente implementadas pelo adaptador. O PNG é aparência, não a implementação do comando. A arte pode ser trocada sem mudar a ação; atalhos novos são desativados por padrão. Forja é o único botão obrigatório. A escolha de um comando conhecido já vincula a ação, e o mapeamento físico é opcional.
+
+## Catálogo e condições
+
+| Função | Arte original | Comportamento |
+|---|---|---|
+| Salvar rápido | 03_comandos/salvar.png ou salvamento_rapido.png | Slot rápido independente; sem confirmação de sobrescrita |
+| Carregar rápido | 03_comandos/carregar.png ou carregamento_rapido.png | Confirmar antes de perder progresso |
+| Configurações | 14_forja/configuracoes.png | Abrir a seção de configurações |
+| Mostrar controles | 14_forja/ativar_controle.png | Exibir controles virtuais, sem alterar diálogo |
+| Ocultar controles | 14_forja/desativar_controle.png | Ocultar controles virtuais, mantendo uma forma de reexibir |
+| Slots | 13_vn_rpgm/salvar_slot.png | Abrir painel de slots |
+| Teclado | 13_vn_rpgm/teclado.png | Abrir teclado interno onde suportado |
+| Sair | 14_forja/sair.png | Confirmação de saída |
+| Menu | 03_comandos/menu.png | Menu nativo do jogo, não painel Forja |
+| Opções | 14_forja/opcoes.png | Painel Forja; arte alternativa ao botão Forja, sem criar obrigação adicional |
+| Captura | 14_forja/captura_de_tela.png | Capturar cena |
+| Ocultar diálogo | 13_vn_rpgm/ocultar_dialogo.png | Somente quando o motor consegue ocultar e restaurar a interface |
+| Abrir/criar configuração | 14_forja/abrir_configuracao_jogo.png / criar_configuracao_jogo.png | Somente quando há configuração específica suportada |
+| Turbo, câmera lenta, rebobinar, pausa, reiniciar, troca de disco, telas, microfone, vibração, mouse virtual, áudio | Artes existentes em 03_comandos | Planejados por capacidade real do motor; não cadastrar ações fictícias |
+
+Implementação inicial: registro de funções opcionais no mapeamento físico comum e atalhos Ren'Py (configurações, mostrar/ocultar controles, slots, teclado, saída). RPG Maker deve registrar apenas as ações reais equivalentes. Não alterar as funções dos botões já existentes em perfis antigos. RGSS rápido continua cópia de saves convencionais, não estado instantâneo. Testar visibilidade independente, confirmação, restauração, perfis e conflitos de entrada. Os demais itens da tabela são requisitos de integração, não declaração de implementação.

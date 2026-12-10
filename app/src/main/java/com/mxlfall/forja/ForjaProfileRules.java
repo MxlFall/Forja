@@ -101,6 +101,14 @@ public final class ForjaProfileRules {
     }
     public static int[] modernRpgKeys(){return new int[]{13,27,90,88,37,38,39,40,16,33,34};}
 
+    /** Independent Forja tools; stable IDs, never passed to a game as keycodes.
+     * Registration by the engine is required before a function can be offered.
+     */
+    public static final String[] OPTIONAL_TOOLS={"settings","controls_show","controls_hide","slots","keyboard","quit"};
+    public static final String[] OPTIONAL_TOOL_LABELS={"Configurações","Mostrar controles","Ocultar controles","Slots de salvamento","Teclado Forja","Sair do jogo"};
+    public static final String[] OPTIONAL_TOOL_ART={"14_forja/configuracoes.png","14_forja/ativar_controle.png","14_forja/desativar_controle.png","13_vn_rpgm/salvar_slot.png","13_vn_rpgm/teclado.png","14_forja/sair.png"};
+    public static int toolIndex(String id){for(int i=0;i<OPTIONAL_TOOLS.length;i++)if(OPTIONAL_TOOLS[i].equals(id))return i;return -1;}
+    public static boolean optionalTool(String id){return "quick_save".equals(id)||"quick_load".equals(id)||toolIndex(id)>=0;}
     /** Stable semantic defaults for the shared virtual control IDs. */
     public static String defaultTouchAction(String id){
         if(id==null)return null;

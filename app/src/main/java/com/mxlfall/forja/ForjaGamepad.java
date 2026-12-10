@@ -46,7 +46,15 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     void setQuickActions(android.view.View save,android.view.View load){
         quickSavePreview=save;quickLoadPreview=load;quickSave=save==null?null:()->save.performClick();quickLoad=load==null?null:()->load.performClick();bindings.clear();clear();
     }
-    private Runnable function(int code){switch(code){case OPEN_FORJA:return openForja;case CAPTURE_SCENE:return captureScene;case QUICK_SAVE:return quickSave;case QUICK_LOAD:return quickLoad;default:return null;}}
+    private Runnable function(int code){switch(code){case OPEN_FORJA:return openForja;case CAPTURE_SCENE:return captureScene;case QUICK_SAVE:return quickSave;case QUICK_LOAD:return quickLoad;default:android.view.View tool=toolViews.get(code);return tool==null?null:()->tool.performClick();}}
+    private final Map<Integer,android.view.View> toolViews=new java.util.LinkedHashMap<>();
+    void setToolAction(String id,android.view.View view){
+        int index=ForjaProfileRules.toolIndex(id);
+        if(index<0)throw new IllegalArgumentException("Função Forja inválida");
+        int code=-10100-index;
+        if(view==null)toolViews.remove(code);else toolViews.put(code,view);
+        bindings.clear();clear();
+    }
     private boolean gold;
     void setGold(boolean gold){this.gold=gold;}
 
@@ -114,6 +122,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(Integer.toString(CAPTURE_SCENE).equals(value))return "forja.capture";
         if(Integer.toString(QUICK_SAVE).equals(value))return "forja.quick_save";
         if(Integer.toString(QUICK_LOAD).equals(value))return "forja.quick_load";
+        for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++)if(Integer.toString(-10100-i).equals(value))return "forja."+ForjaProfileRules.OPTIONAL_TOOLS[i];
         for(String token:value.split(",")){
             try{
                 int code=Integer.parseInt(token);
@@ -131,6 +140,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if("forja.capture".equals(value))return Integer.toString(CAPTURE_SCENE);
         if("forja.quick_save".equals(value))return Integer.toString(QUICK_SAVE);
         if("forja.quick_load".equals(value))return Integer.toString(QUICK_LOAD);
+        for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++)if(("forja."+ForjaProfileRules.OPTIONAL_TOOLS[i]).equals(value))return Integer.toString(-10100-i);
         StringBuilder out=new StringBuilder();
         for(String token:value.split(",")){
             for(int i=0;i<ACTIONS.length;i++)if(ACTIONS[i].equals(token)){
@@ -252,6 +262,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         java.util.ArrayList<android.view.View> previews=new java.util.ArrayList<>(java.util.Arrays.asList(forjaPreview,capturePreview));
         if(quickSave!=null){labels.add("Salvar rápido");codes.add(QUICK_SAVE);previews.add(quickSavePreview);}
         if(quickLoad!=null){labels.add("Carregar rápido");codes.add(QUICK_LOAD);previews.add(quickLoadPreview);}
+        for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++){int code=-10100-i;android.view.View view=toolViews.get(code);if(view!=null){labels.add(ForjaProfileRules.OPTIONAL_TOOL_LABELS[i]);codes.add(code);previews.add(view);}}
         new AlertDialog.Builder(activity).setTitle("Funções da Forja")
             .setAdapter(ForjaControlPreviews.rows(activity,labels.toArray(new String[0]),i->ForjaControlPreviews.view(previews.get(i))),(d,i)->{
                 captureValue(activity,Integer.toString(codes.get(i)),labels.get(i));
