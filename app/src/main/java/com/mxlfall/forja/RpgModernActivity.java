@@ -108,6 +108,7 @@ public final class RpgModernActivity extends Activity {
             if(source==null||name==null||name.trim().isEmpty())throw new IOException("Selecione um jogo na biblioteca.");
             Game game=new Game(name,"RPG Maker",source);currentGame=game;
             String controlId=RenPyGames.digest(source);
+            keyboardPositionScope=controlId;
             gamepad=new ForjaGamepad(this,inputState,controlId);
             if(menuControl!=null&&cameraControl!=null)gamepad.setLauncherActions(menuControl,cameraControl);
             controlPrefs=getSharedPreferences("forja-touch-v1-"+controlId,MODE_PRIVATE);
@@ -827,7 +828,8 @@ public final class RpgModernActivity extends Activity {
         String setting=inheritedSkins.get("keyboard.size");
         return "medium".equals(!universalControls&&controlPrefs!=null?controlPrefs.getString("keyboard.size",setting):setting);
     }
-    private String keyboardScope(){return currentGame==null?"modern":RenPyGames.digest(currentGame.uri);}
+    private String keyboardPositionScope="modern";
+    private String keyboardScope(){return keyboardPositionScope;}
     private void showKeyboardSettings(){
         if(!canEditGameControls()||controlPrefs==null)return;
         new AlertDialog.Builder(this).setTitle("Teclado do jogo").setItems(new String[]{
