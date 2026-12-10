@@ -8,6 +8,7 @@ import android.widget.*;
 import com.forja.rgss.sdl.SDLActivity;
 import com.mxlfall.forja.ForjaEngineOverlay;
 import com.mxlfall.forja.ForjaInputState;
+import com.mxlfall.forja.ForjaCompactKeyboard;
 import java.io.*;
 import java.util.*;
 
@@ -19,6 +20,8 @@ final class ForjaRpgSharedControls {
     private final ForjaEngineOverlay editor;
     private final ScrollView drawerScroll;
     private Runnable panelClose;
+    private ForjaCompactKeyboard keyboard;
+    private boolean textActive,automaticKeyboard,autoAttempted,suspended;
     private final ForjaInputState input=new ForjaInputState((code,down)->{if(down)SDLActivity.onNativeKeyDown(code);else SDLActivity.onNativeKeyUp(code);});
     private int controlSize=100,controlOpacity=100;
     private boolean controlVisible=true;
@@ -46,12 +49,42 @@ final class ForjaRpgSharedControls {
     private void refreshVisibility(){
         editor.setControlsVisible(controlVisible&&drawerScroll.getVisibility()!=View.VISIBLE);
         editor.setLaunchersVisible(true);
+        if(automaticKeyboard&&!useAutomaticKeyboard())dismissKeyboard();
+        maybeOpenKeyboard();
     }
-    void suspend(){releaseAll();editor.finish(false);closeDrawer();}
+    boolean useAutomaticKeyboard(){return "auto".equals(editor.keyboardMode());}
+    boolean keyboardVisible(){return keyboard!=null;}
+    void textInputChanged(boolean active){
+        if(active!=textActive)autoAttempted=false;
+        textActive=active;
+        if(!active&&automaticKeyboard)dismissKeyboard();
+        maybeOpenKeyboard();
+    }
+    private void maybeOpenKeyboard(){
+        if(textActive&&useAutomaticKeyboard()&&!autoAttempted&&!suspended&&keyboard==null&&
+            activity.hasWindowFocus()&&!editor.editing()&&drawerScroll.getVisibility()!=View.VISIBLE){
+            autoAttempted=true;showKeyboard(true);
+        }
+    }
+    private void showKeyboard(boolean automatic){
+        if(keyboard!=null||suspended)return;
+        releaseAll();automaticKeyboard=automatic;
+        android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+        if(imm!=null&&activity.getCurrentFocus()!=null)imm.hideSoftInputFromWindow(activity.getCurrentFocus().getWindowToken(),0);
+        keyboard=new ForjaCompactKeyboard(activity,overlay,value->{
+            if(!SDLActivity.forjaSendText(value)){
+                Toast.makeText(activity,"Este campo não aceita texto livre. Use os controles do jogo.",Toast.LENGTH_SHORT).show();
+            }
+            if("\n".equals(value))dismissKeyboard();
+        },()->{keyboard=null;automaticKeyboard=false;},editor.keyboardMedium(),editor.keyboardScope());
+    }
+    boolean dismissKeyboard(){if(keyboard==null)return false;keyboard.dismiss();return true;}
+    void resumeKeyboard(){suspended=false;autoAttempted=false;overlay.post(this::maybeOpenKeyboard);}
+    void suspend(){suspended=true;dismissKeyboard();releaseAll();editor.finish(false);closeDrawer();}
     void releaseInput(){releaseAll();}
-    void dispose(){releaseAll();editor.stopGamepad();}
-    boolean gamepadKey(KeyEvent event){return editor.gamepadKey(event,drawerScroll.getVisibility()!=View.VISIBLE);}
-    boolean gamepadMotion(MotionEvent event){return drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadMotion(event);}
+    void dispose(){suspended=true;dismissKeyboard();releaseAll();editor.stopGamepad();}
+    boolean gamepadKey(KeyEvent event){return keyboard==null&&editor.gamepadKey(event,drawerScroll.getVisibility()!=View.VISIBLE);}
+    boolean gamepadMotion(MotionEvent event){return keyboard==null&&drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadMotion(event);}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setGravity(Gravity.CENTER);return r;}
     private LinearLayout col(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER_HORIZONTAL);return l;}
@@ -172,7 +205,7 @@ final class ForjaRpgSharedControls {
         overlay.addView(drawerScroll,position(dp(220),-1,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_TOP));
         drawerScroll.setVisibility(View.GONE);
         renderHome();
-        menu.setOnClickListener(v->{releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();}});
+        menu.setOnClickListener(v->{dismissKeyboard();releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();}});
         camera.setOnClickListener(v->{closeDrawer();capture();});
         editor.setLauncherActions(menu,camera);
         editor.bringToFront();
@@ -200,6 +233,7 @@ final class ForjaRpgSharedControls {
         item("Direcionais / joystick",android.R.drawable.ic_menu_directions,()->{releaseAll();closeDrawer();editor.showJoystickOptions();});
         item("Aparência dos botões",android.R.drawable.ic_menu_gallery,()->{releaseAll();closeDrawer();editor.showSkins();});
         item("Mapear controle físico",android.R.drawable.ic_menu_manage,()->{releaseAll();closeDrawer();editor.showGamepadMapping();});
+        item("Teclado do jogo",android.R.drawable.ic_menu_edit,()->{releaseAll();closeDrawer();editor.showKeyboardSettings();});
         item("Perfis de controle",android.R.drawable.ic_menu_agenda,()->{releaseAll();closeDrawer();editor.showProfiles();});
         item("Voltar",android.R.drawable.ic_media_previous,()->renderSettings());
         drawerScroll.scrollTo(0,0);
@@ -207,6 +241,7 @@ final class ForjaRpgSharedControls {
     private void renderHome(){
         closePanel();drawer.removeAllViews();
         item("Configurações  ›",android.R.drawable.ic_menu_preferences,()->renderSettings());
+        item("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard(false);});
         item("Salvar / recuperar slots",android.R.drawable.ic_menu_save,()->{
             try{
                 java.lang.reflect.Method method=activity.getClass().getDeclaredMethod("showForjaSlots",LinearLayout.class,ViewGroup.class,Runnable.class);

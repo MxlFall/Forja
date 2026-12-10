@@ -105,9 +105,14 @@ jobs:
               protected abstract String[] getLibraries();
               public static void onNativeKeyDown(int code){}
               public static void onNativeKeyUp(int code){}
+              protected boolean forjaUseInternalKeyboard(){return false;}
+              protected boolean forjaInternalKeyboardVisible(){return false;}
+              protected void forjaTextInputChanged(boolean active){}
+              public static boolean forjaSendText(String text){return true;}
           }
           JAVA
           python3 -m py_compile tools/rpgm_integrated_lab.py tools/renpy_build.py
+          python3 tests/rpgm_private_install_test.py
       - name: Testar separação real do módulo RenPy
         run: |
           set -euo pipefail

@@ -75,6 +75,43 @@ def merge(inputs,output):
 def private_candidate():
     return os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
 
+def patch_rgss_keyboard(source):
+    """Patch only the pinned SDL Java bridge; existing native JNI symbols remain unchanged."""
+    def replace(old,new):
+        nonlocal source
+        if source.count(old)!=1:
+            raise RuntimeError("Unexpected SDL keyboard anchor: "+old[:80])
+        source=source.replace(old,new,1)
+    anchor="    public static boolean isScreenKeyboardShown()"
+    replace(anchor, """    protected boolean forjaUseInternalKeyboard(){return false;}
+    protected boolean forjaInternalKeyboardVisible(){return false;}
+    protected void forjaTextInputChanged(boolean active){}
+    public static boolean forjaSendText(String value){
+        if(value==null||value.isEmpty())return false;
+        if("\\b".equals(value)||"\\n".equals(value)){
+            int code="\\b".equals(value)?KeyEvent.KEYCODE_DEL:KeyEvent.KEYCODE_ENTER;
+            onNativeKeyDown(code);onNativeKeyUp(code);return true;
+        }
+        if(!mScreenKeyboardShown||mTextEdit==null){
+            // Standard RGSS name-entry menus use game buttons, not SDL text fields.
+            // A manually opened keyboard may still provide supported ASCII keys.
+            if(value.length()!=1||value.charAt(0)>=128)return false;
+            SDLInputConnection.nativeGenerateScancodeForUnichar(value.charAt(0));return true;
+        }
+        for(int i=0;i<value.length();i++)if(value.charAt(i)<128)
+            SDLInputConnection.nativeGenerateScancodeForUnichar(value.charAt(i));
+        SDLInputConnection.nativeCommitText(value,1);return true;
+    }
+
+"""+anchor)
+    replace("        InputMethodManager imm = (InputMethodManager) SDL.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);\n        return imm.isAcceptingText();",
+            "        if(mSingleton!=null&&mSingleton.forjaUseInternalKeyboard())return mSingleton.forjaInternalKeyboardVisible();\n        InputMethodManager imm = (InputMethodManager) SDL.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);\n        return imm.isAcceptingText();")
+    replace("            imm.showSoftInput(mTextEdit, 0);\n\n            mScreenKeyboardShown = true;",
+            "            mScreenKeyboardShown = true;\n            if(mSingleton!=null&&mSingleton.forjaUseInternalKeyboard())imm.hideSoftInputFromWindow(mTextEdit.getWindowToken(),0);\n            else imm.showSoftInput(mTextEdit, 0);\n            if(mSingleton!=null)mSingleton.forjaTextInputChanged(true);")
+    replace("                    mScreenKeyboardShown = false;\n\n                    mSurface.requestFocus();",
+            "                    mScreenKeyboardShown = false;\n                    if(mSingleton!=null)mSingleton.forjaTextInputChanged(false);\n\n                    mSurface.requestFocus();")
+    return source
+
 def install(project, app):
     candidate=private_candidate()
     if candidate and set(ABIS)!=set(SUPPORTED_ABIS):
@@ -92,6 +129,9 @@ def install(project, app):
         else:
             shutil.copy2(src,dest)
     if candidate:
+        sdl=app/"java/com/forja/rgss/sdl/SDLActivity.java"
+        if not sdl.is_file():raise RuntimeError("Missing pinned SDL text bridge")
+        sdl.write_text(patch_rgss_keyboard(sdl.read_text()),encoding="utf-8")
         shared=app/"java/com/hatkid/mkxpz/ForjaRpgSharedControls.java"
         if shared.exists():raise RuntimeError("Shared RGSS controls collision")
         shutil.copy2(ROOT/"runtime/rpgm/ForjaRpgSharedControls.java",shared)

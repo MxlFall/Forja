@@ -26,6 +26,9 @@ class PrivateInstallTest(unittest.TestCase):
             java=payload/"java/com/hatkid/mkxpz"
             java.mkdir(parents=True)
             (java/"MainActivity.java").write_text("laboratory bridge")
+            sdl=payload/"java/com/forja/rgss/sdl/SDLActivity.java"
+            sdl.parent.mkdir(parents=True)
+            sdl.write_text("    public static boolean isScreenKeyboardShown()\n        InputMethodManager imm = (InputMethodManager) SDL.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);\n        return imm.isAcceptingText();\n            imm.showSoftInput(mTextEdit, 0);\n\n            mScreenKeyboardShown = true;\n                    mScreenKeyboardShown = false;\n\n                    mSurface.requestFocus();\n")
             (java/"ForjaSmokeActivity.java").write_text("test only")
             (payload/"assets/forja-rpg-buttons").mkdir(parents=True)
             (payload/"assets/forja-smoke").mkdir()
@@ -51,6 +54,12 @@ class PrivateInstallTest(unittest.TestCase):
             self.assertFalse((app/"java/com/hatkid/mkxpz/ForjaDirectSmokeActivity.java").exists())
             self.assertEqual((app/"java/com/hatkid/mkxpz/MainActivity.java").read_bytes(),
                              (lab.ROOT/"runtime/rpgm/ForjaPrivateActivity.java").read_bytes())
+            patched=(app/"java/com/forja/rgss/sdl/SDLActivity.java").read_text()
+            self.assertIn("forjaSendText",patched)
+            self.assertIn("forjaTextInputChanged(true)",patched)
+            self.assertIn("forjaTextInputChanged(false)",patched)
+            self.assertIn("else imm.showSoftInput(mTextEdit, 0)",patched)
+            with self.assertRaises(RuntimeError):lab.patch_rgss_keyboard(patched)
             self.assertTrue((app/"assets/forja-rgss-notices/COPYING").is_file())
             self.assertTrue((app/"assets/forja-rgss-source-lock.json").is_file())
 
