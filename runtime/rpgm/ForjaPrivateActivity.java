@@ -72,7 +72,16 @@ public final class MainActivity extends SDLActivity {
         if(!focused&&forjaControls!=null)forjaControls.releaseInput();
         super.onWindowFocusChanged(focused);
     }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        if(forjaControls!=null&&hasWindowFocus()&&forjaControls.gamepadKey(event))return true;
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event){
+        if(forjaControls!=null&&hasWindowFocus()&&forjaControls.gamepadMotion(event))return true;
+        return super.dispatchGenericMotionEvent(event);
+    }
     @Override protected void onDestroy(){
+        if(forjaControls!=null)forjaControls.dispose();
         super.onDestroy();
         // This activity lives exclusively in :rgss. Ruby cannot reliably
         // reinitialize in the same process after a game has exited.

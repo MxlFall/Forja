@@ -22,6 +22,8 @@ import java.util.UUID;
  */
 public final class ForjaEngineOverlay extends FrameLayout {
     private final Activity activity;
+    private final String gameId;
+    private ForjaGamepad gamepad;
     private final ForjaControlLayout layout;
     private final ForjaProfileMenu profiles;
     private final SharedPreferences prefs;
@@ -50,6 +52,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public ForjaEngineOverlay(Activity activity,String system,String identity,Runnable changed){
         super(activity);this.activity=activity;this.changed=changed;
         String id=UUID.nameUUIDFromBytes((system+"\n"+identity).getBytes(StandardCharsets.UTF_8)).toString();
+        gameId=id;
         prefs=activity.getSharedPreferences("forja-touch-v1-"+id,Context.MODE_PRIVATE);
         art=new ForjaButtonArt(activity);
         setClickable(false);setClipChildren(false);setMotionEventSplittingEnabled(true);
@@ -62,6 +65,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
                 if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
                 for(String key:buttons.keySet()){String value=definition(key);if(value!=null)values.put(BUTTON+key,value);}
+                if(gamepad!=null)values.putAll(gamepad.snapshot());
                 return values;
             }
             @Override public void apply(ForjaProfileStore.Snapshot state){
@@ -70,6 +74,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 layout.useProfile(inherited,universal);
                 for(String key:skins.keySet())applySkin(key);
                 applyJoystick();
+                if(gamepad!=null)gamepad.useProfile(inherited,universal);
             }
         });
     }
@@ -90,9 +95,19 @@ public final class ForjaEngineOverlay extends FrameLayout {
         applyJoystick();
     }
     public void resetJoystick(){if(stick!=null)stick.reset();}
+    public void addGamepad(ForjaInputState input,int[] commands){
+        if(gamepad!=null)throw new IllegalStateException("Gamepad already registered");
+        gamepad=new ForjaGamepad(activity,input,gameId,commands);
+        gamepad.useProfile(inherited,universal);gamepad.start();
+    }
+    public void clearGamepad(){if(gamepad!=null)gamepad.clear();}
+    public void stopGamepad(){if(gamepad!=null)gamepad.stop();}
+    public boolean gamepadKey(android.view.KeyEvent event){return gamepad!=null&&!editing()&&gamepad.key(event);}
+    public boolean gamepadMotion(android.view.MotionEvent event){return gamepad!=null&&!editing()&&gamepad.motion(event);}
+    public void showGamepadMapping(){if(gamepad!=null&&editable())gamepad.showMapping(activity);}
     private void applyJoystick(){
         if(stick==null){applyButtonVisibility();return;}
-        resetJoystick();stickInput.releaseAll();
+        resetJoystick();clearGamepad();stickInput.releaseAll();
         boolean enabled="true".equals(inherited.get("joystick"));
         int model=1;
         try{model=Integer.parseInt(inherited.get("joystick.model"));}catch(NumberFormatException ignored){}
@@ -126,7 +141,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
             .setMultiChoiceItems(labels,enabled,(d,i,checked)->enabled[i]=checked)
             .setPositiveButton("Salvar",(d,w)->{
                 if(!editable())return;
-                resetJoystick();if(stickInput!=null)stickInput.releaseAll();
+                resetJoystick();clearGamepad();if(stickInput!=null)stickInput.releaseAll();
                 SharedPreferences.Editor change=prefs.edit();
                 for(int i=0;i<ids.size();i++){
                     String key=ids.get(i),old=definition(key);
@@ -229,7 +244,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         if(universal||profiles.busy()){
             Toast.makeText(activity,universal?"Desative o perfil universal para editar.":"Carregando perfis.",Toast.LENGTH_SHORT).show();return;
         }
-        resetJoystick();if(stickInput!=null)stickInput.releaseAll();
+        resetJoystick();clearGamepad();if(stickInput!=null)stickInput.releaseAll();
         toolbar=new LinearLayout(activity);toolbar.setOrientation(LinearLayout.VERTICAL);
         toolbar.setPadding(dp(6),dp(4),dp(6),dp(4));toolbar.setBackgroundColor(0xee242424);toolbar.setClickable(true);
         TextView title=new TextView(activity);title.setTextColor(Color.WHITE);title.setTextSize(12);toolbar.addView(title);
@@ -267,5 +282,5 @@ public final class ForjaEngineOverlay extends FrameLayout {
         layout.setVisibility(visible?VISIBLE:GONE);
         notifyChanged();
     }
-    @Override protected void onDetachedFromWindow(){finish(false);super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){stopGamepad();finish(false);super.onDetachedFromWindow();}
 }

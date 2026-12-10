@@ -49,6 +49,9 @@ final class ForjaRpgSharedControls {
     }
     void suspend(){releaseAll();editor.finish(false);closeDrawer();}
     void releaseInput(){releaseAll();}
+    void dispose(){releaseAll();editor.stopGamepad();}
+    boolean gamepadKey(KeyEvent event){return drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadKey(event);}
+    boolean gamepadMotion(MotionEvent event){return drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadMotion(event);}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setGravity(Gravity.CENTER);return r;}
     private LinearLayout col(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER_HORIZONTAL);return l;}
@@ -67,7 +70,7 @@ final class ForjaRpgSharedControls {
         }catch(IOException e){throw new IllegalStateException("Missing original Forja image: "+name,e);}
         return b;
     }
-    private void releaseAll(){editor.resetJoystick();input.releaseAll();}
+    private void releaseAll(){editor.resetJoystick();editor.clearGamepad();input.releaseAll();}
     private ImageButton key(String label,String image,int code){
         ImageButton b=icon(label,image);
         final String source="rgss-touch:"+image;
@@ -148,6 +151,7 @@ final class ForjaRpgSharedControls {
             addControl("down","Baixo",key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),29,29,false,38,9)
         };
         editor.addJoystick(input,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN,arrows,controlSize,controlOpacity);
+        editor.addGamepad(input,new int[]{KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_ESCAPE,KeyEvent.KEYCODE_Z,KeyEvent.KEYCODE_X,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN});
         addControl("ok","OK",key("OK","ok.png",KeyEvent.KEYCODE_ENTER),29,29,false,101,38);
         addControl("advance","Avançar",key("Avançar","advance.png",KeyEvent.KEYCODE_Z),54,24,true,9,81);
         addControl("back","Voltar",key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),54,24,true,9,57);
@@ -187,6 +191,7 @@ final class ForjaRpgSharedControls {
         item("Mostrar / remover botões",()->{releaseAll();closeDrawer();editor.showButtonVisibility();});
         item("Direcionais / joystick",()->{releaseAll();closeDrawer();editor.showJoystickOptions();});
         item("Aparência dos botões",()->{releaseAll();closeDrawer();editor.showSkins();});
+        item("Mapear controle físico",()->{releaseAll();closeDrawer();editor.showGamepadMapping();});
         item("Perfis de controle",()->{releaseAll();closeDrawer();editor.showProfiles();});
         item("Salvar / recuperar slots",()->{
             try{

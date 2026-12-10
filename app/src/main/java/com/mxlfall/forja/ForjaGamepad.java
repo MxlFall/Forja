@@ -19,7 +19,7 @@ import java.util.Map;
  * separate analog sink in the future. Call from the main thread.
  */
 final class ForjaGamepad implements InputManager.InputDeviceListener {
-    private static final int[] COMMANDS={13,27,90,88,37,38,39,40};
+    private final int[] COMMANDS;
     private static final String[] LABELS={"OK","Voltar","Avançar","Menu","Esquerda","Cima","Direita","Baixo"};
     private final ForjaInputState state;
     private final InputManager manager;
@@ -33,7 +33,11 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private boolean registered;
 
     ForjaGamepad(Context context,ForjaInputState state,String gameId){
-        this.state=state;
+        this(context,state,gameId,new int[]{13,27,90,88,37,38,39,40});
+    }
+    ForjaGamepad(Context context,ForjaInputState state,String gameId,int[] commands){
+        if(commands==null||commands.length!=ACTIONS.length)throw new IllegalArgumentException("Engine commands");
+        this.state=state;COMMANDS=commands.clone();
         manager=(InputManager)context.getSystemService(Context.INPUT_SERVICE);
         profile=context.getSharedPreferences("forja-pad-v1-"+gameId,Context.MODE_PRIVATE);
     }
@@ -64,23 +68,23 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             ||(has(source,InputDevice.SOURCE_DPAD)&&
             (has(d.getSources(),InputDevice.SOURCE_GAMEPAD)||has(d.getSources(),InputDevice.SOURCE_JOYSTICK))));
     }
-    private static int[] defaults(int key){
+    private int[] defaults(int key){
         switch(key){
-            case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_BUTTON_START:return new int[]{13};
-            case KeyEvent.KEYCODE_BUTTON_B:return new int[]{27};
-            case KeyEvent.KEYCODE_BUTTON_X:return new int[]{90};
-            case KeyEvent.KEYCODE_BUTTON_Y:case KeyEvent.KEYCODE_BUTTON_SELECT:return new int[]{88};
-            case KeyEvent.KEYCODE_DPAD_LEFT:return new int[]{37};
-            case KeyEvent.KEYCODE_DPAD_UP:return new int[]{38};
-            case KeyEvent.KEYCODE_DPAD_RIGHT:return new int[]{39};
-            case KeyEvent.KEYCODE_DPAD_DOWN:return new int[]{40};
+            case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_BUTTON_START:return new int[]{COMMANDS[0]};
+            case KeyEvent.KEYCODE_BUTTON_B:return new int[]{COMMANDS[1]};
+            case KeyEvent.KEYCODE_BUTTON_X:return new int[]{COMMANDS[2]};
+            case KeyEvent.KEYCODE_BUTTON_Y:case KeyEvent.KEYCODE_BUTTON_SELECT:return new int[]{COMMANDS[3]};
+            case KeyEvent.KEYCODE_DPAD_LEFT:return new int[]{COMMANDS[4]};
+            case KeyEvent.KEYCODE_DPAD_UP:return new int[]{COMMANDS[5]};
+            case KeyEvent.KEYCODE_DPAD_RIGHT:return new int[]{COMMANDS[6]};
+            case KeyEvent.KEYCODE_DPAD_DOWN:return new int[]{COMMANDS[7]};
             default:return new int[0];
         }
     }
     private static String setting(InputDevice device,int key){
         return device.getDescriptor()+":key:"+key;
     }
-    private static String semantic(String value){
+    private String semantic(String value){
         StringBuilder out=new StringBuilder();
         if(value==null||value.isEmpty())return "";
         for(String token:value.split(",")){
@@ -93,7 +97,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         }
         return out.toString();
     }
-    private static String digital(String value){
+    private String digital(String value){
         if(value==null)return null;
         if(value.isEmpty())return "";
         StringBuilder out=new StringBuilder();
@@ -177,9 +181,9 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             !has(event.getSource(),InputDevice.SOURCE_JOYSTICK))return false;
         String p=prefix(event.getDeviceId());
         float[] stick=ForjaInputState.stick(axis(event,MotionEvent.AXIS_X),axis(event,MotionEvent.AXIS_Y),0.18f);
-        direction(p+"stick-x",stick[0],37,39);direction(p+"stick-y",stick[1],38,40);
-        direction(p+"hat-x",axis(event,MotionEvent.AXIS_HAT_X),37,39);
-        direction(p+"hat-y",axis(event,MotionEvent.AXIS_HAT_Y),38,40);
+        direction(p+"stick-x",stick[0],COMMANDS[4],COMMANDS[6]);direction(p+"stick-y",stick[1],COMMANDS[5],COMMANDS[7]);
+        direction(p+"hat-x",axis(event,MotionEvent.AXIS_HAT_X),COMMANDS[4],COMMANDS[6]);
+        direction(p+"hat-y",axis(event,MotionEvent.AXIS_HAT_Y),COMMANDS[5],COMMANDS[7]);
         return true;
     }
     void showMapping(Activity activity){
