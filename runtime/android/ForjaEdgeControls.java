@@ -8,6 +8,7 @@ import java.io.*;
 import java.util.*;
 import org.json.*;
 import com.mxlfall.forja.ForjaEngineOverlay;
+import com.mxlfall.forja.ForjaInputState;
 
 /** Android window coordinates, independent of the Ren'Py virtual scene. */
 public final class ForjaEdgeControls extends RelativeLayout {
@@ -73,6 +74,18 @@ public final class ForjaEdgeControls extends RelativeLayout {
         controlEditor.addControl("left","Esquerda",arrows.get(1),29,29,false,9,38);
         controlEditor.addControl("right","Direita",arrows.get(2),29,29,false,67,38);
         controlEditor.addControl("down","Baixo",arrows.get(3),29,29,false,38,9);
+        // Ren'Py's existing bridge queues discrete navigation events, not held keys.
+        ForjaInputState navigation=new ForjaInputState((code,down)->{
+            if(!down)return;
+            switch(code){
+                case KeyEvent.KEYCODE_DPAD_LEFT: send("left");break;
+                case KeyEvent.KEYCODE_DPAD_UP: send("up");break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: send("right");break;
+                case KeyEvent.KEYCODE_DPAD_DOWN: send("down");break;
+            }
+        });
+        controlEditor.addJoystick(navigation,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN,arrows.toArray(new View[0]),100,100);
         ok=new IconButton("OK","03_acao/ok.png",false,"ok");
         controlEditor.addControl("ok","OK",ok,29,29,false,101,38);
         functions.add(new IconButton("Avançar","02_funcoes/avancar.png",true,"advance"));
@@ -107,7 +120,10 @@ public final class ForjaEdgeControls extends RelativeLayout {
         updateVisibility();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();controlEditor.refreshProfiles();post(tick);}
-    @Override protected void onDetachedFromWindow(){removeCallbacks(tick);super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(tick);controlEditor.resetJoystick();super.onDetachedFromWindow();}
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);if(!focused)controlEditor.resetJoystick();
+    }
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);updateSize(w,h);}
     private void dimensions(View view,int w,int h){
         view.setLayoutParams(new LinearLayout.LayoutParams(w,h));
@@ -250,6 +266,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
         item(visible?"Ocultar controles":"Mostrar controles",android.R.drawable.ic_menu_view,true,()->{visible=!visible;opened=false;updateVisibility();});
         item("Editar layout dos controles",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.edit();
+        });
+        item("Direcionais / joystick",android.R.drawable.ic_menu_preferences,true,()->{
+            closeKeyboard();opened=false;updateVisibility();controlEditor.showJoystickOptions();
         });
         item("Aparência dos botões",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showSkins();
