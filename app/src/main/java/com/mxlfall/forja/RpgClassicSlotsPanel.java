@@ -10,15 +10,19 @@ import java.util.*;
 public final class RpgClassicSlotsPanel {
     private final Activity host;private final LinearLayout drawer;private final ViewGroup overlay;private final Runnable back;
     private final RpgClassicSlots model;
-    private boolean closed=false,busy=false;private String mode="save";
+    private boolean closed=false,busy=false;private String mode="save",initialAction="";
     private RpgClassicSlots.Slot[] slots;
     private ForjaCompactKeyboard keyboard;
     private interface Work{String run()throws Exception;}
-    private RpgClassicSlotsPanel(Activity h,LinearLayout d,ViewGroup o,File active,File root,int v,Runnable back)throws IOException{
-        host=h;drawer=d;overlay=o;this.back=back;model=new RpgClassicSlots(active,root,v);refresh();
+    private RpgClassicSlotsPanel(Activity h,LinearLayout d,ViewGroup o,File active,File root,int v,Runnable back,String action)throws IOException{
+        host=h;drawer=d;overlay=o;this.back=back;initialAction=action;model=new RpgClassicSlots(active,root,v);refresh();
     }
     public static Runnable open(Activity h,LinearLayout d,ViewGroup o,File active,File root,int v,Runnable back)throws IOException{
-        RpgClassicSlotsPanel p=new RpgClassicSlotsPanel(h,d,o,active,root,v,back);return p::close;
+        return open(h,d,o,active,root,v,back,"");
+    }
+    public static Runnable open(Activity h,LinearLayout d,ViewGroup o,File active,File root,int v,Runnable back,String action)throws IOException{
+        if(!"".equals(action)&&!"quick_save".equals(action)&&!"quick_load".equals(action))throw new IOException("Ação inválida.");
+        RpgClassicSlotsPanel p=new RpgClassicSlotsPanel(h,d,o,active,root,v,back,action);return p::close;
     }
     private int dp(float x){return Math.round(x*host.getResources().getDisplayMetrics().density);}
     private Button button(String text,Runnable action){
@@ -40,7 +44,18 @@ public final class RpgClassicSlotsPanel {
             host.runOnUiThread(()->{
                 if(closed||host.isFinishing()||host.isDestroyed())return;
                 busy=false;if(list!=null)slots=list;
-                if(result==null){render();return;}
+                if(result==null){
+                    String action=initialAction;initialAction="";
+                    if(!action.isEmpty()&&slots!=null){
+                        RpgClassicSlots.Slot quick=slots[RpgClassicSlots.QUICK-1];
+                        if("quick_save".equals(action)){saveWithPreview(quick);return;}
+                        mode="load";
+                        if(quick.occupied()){confirm("load",quick);return;}
+                        drawer.removeAllViews();note("Slot rápido vazio.");item("Voltar aos slots",this::render);item("Fechar",back);return;
+                    }
+                    render();return;
+                }
+                initialAction="";
                 drawer.removeAllViews();note(result);item("Voltar",()->refresh());item("Fechar",back);
             });
         },"forja-rgss-slots").start();

@@ -260,8 +260,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         java.util.ArrayList<String> labels=new java.util.ArrayList<>(java.util.Arrays.asList("Forja • abrir / fechar menu","Captura de tela"));
         java.util.ArrayList<Integer> codes=new java.util.ArrayList<>(java.util.Arrays.asList(OPEN_FORJA,CAPTURE_SCENE));
         java.util.ArrayList<android.view.View> previews=new java.util.ArrayList<>(java.util.Arrays.asList(forjaPreview,capturePreview));
-        if(quickSave!=null){labels.add("Salvar rápido");codes.add(QUICK_SAVE);previews.add(quickSavePreview);}
-        if(quickLoad!=null){labels.add("Carregar rápido");codes.add(QUICK_LOAD);previews.add(quickLoadPreview);}
+        if(quickSave!=null){labels.add(engine==ForjaProfileRules.CommandEngine.RGSS?"Copiar saves para slot rápido":"Salvar rápido");codes.add(QUICK_SAVE);previews.add(quickSavePreview);}
+        if(quickLoad!=null){labels.add(engine==ForjaProfileRules.CommandEngine.RGSS?"Recuperar cópia rápida":"Carregar rápido");codes.add(QUICK_LOAD);previews.add(quickLoadPreview);}
         for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++){int code=-10100-i;android.view.View view=toolViews.get(code);if(view!=null){labels.add(ForjaProfileRules.OPTIONAL_TOOL_LABELS[i]);codes.add(code);previews.add(view);}}
         new AlertDialog.Builder(activity).setTitle("Funções da Forja")
             .setAdapter(ForjaControlPreviews.rows(activity,labels.toArray(new String[0]),i->ForjaControlPreviews.view(previews.get(i))),(d,i)->{

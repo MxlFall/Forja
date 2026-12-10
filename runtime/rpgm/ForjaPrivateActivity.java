@@ -30,6 +30,10 @@ public final class MainActivity extends SDLActivity {
         if(activeSaves==null||slotFolder==null)throw new java.io.IOException("Slots indisponíveis.");
         return com.mxlfall.forja.RpgClassicSlotsPanel.open(this,drawer,overlay,activeSaves,slotFolder,generation,back);
     }
+    Runnable showForjaQuickSlot(android.widget.LinearLayout drawer,android.view.ViewGroup overlay,Runnable back,String action)throws java.io.IOException{
+        if(activeSaves==null||slotFolder==null)throw new java.io.IOException("Slots indisponíveis.");
+        return com.mxlfall.forja.RpgClassicSlotsPanel.open(this,drawer,overlay,activeSaves,slotFolder,generation,back,action);
+    }
     @Override protected void onCreate(Bundle state){
         try{
             if(!new File(getApplicationInfo().nativeLibraryDir,"libmkxp-z.so").isFile())

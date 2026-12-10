@@ -67,6 +67,8 @@ jobs:
                   assert old not in pngs, old
               required = "cursores_1/cima.png cursores_1/baixo.png cursores_1/esquerda.png cursores_1/direita.png 03_acao/ok.png 02_funcoes/captura_de_tela.png 02_funcoes/avancar.png 02_funcoes/voltar.png 02_funcoes/menu.png 02_funcoes/ocultar.png 02_funcoes/mostrar.png 11_forja/forja.png".split()
               assert all(x in aliases or x in pngs for x in required)
+              tools = "03_comandos/salvamento_rapido.png 03_comandos/carregamento_rapido.png 14_forja/configuracoes.png 14_forja/ativar_controle.png 14_forja/desativar_controle.png 13_vn_rpgm/salvar_slot.png 13_vn_rpgm/teclado.png 14_forja/sair.png".split()
+              assert all(x in pngs for x in tools), "Arte original de ferramenta ausente"
               print(f"Validado: {len(pngs)} PNGs e {len(aliases)} aliases")
           PY
       - uses: actions/setup-java@v4

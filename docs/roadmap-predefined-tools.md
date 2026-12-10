@@ -22,3 +22,6 @@ Requisito da v0.5.1: mostrar somente funções realmente implementadas pelo adap
 | Turbo, câmera lenta, rebobinar, pausa, reiniciar, troca de disco, telas, microfone, vibração, mouse virtual, áudio | Artes existentes em 03_comandos | Planejados por capacidade real do motor; não cadastrar ações fictícias |
 
 Implementação inicial: registro de funções opcionais no mapeamento físico comum e atalhos Ren'Py (configurações, mostrar/ocultar controles, slots, teclado, saída). RPG Maker deve registrar apenas as ações reais equivalentes. Não alterar as funções dos botões já existentes em perfis antigos. RGSS rápido continua cópia de saves convencionais, não estado instantâneo. Testar visibilidade independente, confirmação, restauração, perfis e conflitos de entrada. Os demais itens da tabela são requisitos de integração, não declaração de implementação.
+
+## Integração RGSS
+Os atalhos comuns usam o painel e o teclado existentes. Copiar saves para slot rápido executa a cópia verificada dos arquivos já gravados, sem confirmação de sobrescrita; recuperar cópia rápida exige confirmação e cria recuperação separada. Não altera saves ativos nem afirma carregar o estado da VM em execução. O usuário deverá continuar a recuperação pela biblioteca. Artes ausentes não são registradas. Validação automatizada e teste real ainda necessários.

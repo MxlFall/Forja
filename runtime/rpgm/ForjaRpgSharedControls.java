@@ -208,12 +208,61 @@ final class ForjaRpgSharedControls {
         menu.setOnClickListener(v->{dismissKeyboard();releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();}});
         camera.setOnClickListener(v->{closeDrawer();capture();});
         editor.setLauncherActions(menu,camera);
+        addToolShortcuts();
         editor.bringToFront();
         overlay.setOnApplyWindowInsetsListener((v,insets)->{
             editor.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
         refreshVisibility();editor.refreshProfiles();
+    }
+    private ImageButton toolButton(String id,String label,String path,int index){
+        // Only use verified artwork. Missing art must never prevent the game from opening.
+        Bitmap original=editor.buttonImage(path);
+        if(original==null)return null;
+        ImageButton button=new ImageButton(activity);
+        button.setContentDescription(label);button.setBackgroundColor(Color.TRANSPARENT);
+        button.setPadding(0,0,0,0);button.setScaleType(ImageView.ScaleType.FIT_CENTER);button.setImageBitmap(original);
+        if("controls_show".equals(id)||"controls_hide".equals(id))
+            editor.addLauncher(id,label,button,46,24,"controls_show".equals(id)?-108:108,5);
+        else editor.addControl(id,label,button,46,24,true,75+(index%3)*48,12+(index/3)*28);
+        registerSkin(id,label,button);button.setOnClickListener(v->runTool(id));return button;
+    }
+    private void addToolShortcuts(){
+        ImageButton save=toolButton("quick_save","Copiar saves para slot rápido","03_comandos/salvamento_rapido.png",0);
+        ImageButton load=toolButton("quick_load","Recuperar cópia rápida","03_comandos/carregamento_rapido.png",1);
+        editor.setQuickActions(save,load);
+        String[] ids=com.mxlfall.forja.ForjaProfileRules.OPTIONAL_TOOLS;
+        String[] labels=com.mxlfall.forja.ForjaProfileRules.OPTIONAL_TOOL_LABELS;
+        String[] art=com.mxlfall.forja.ForjaProfileRules.OPTIONAL_TOOL_ART;
+        for(int i=0;i<ids.length;i++){
+            ImageButton button=toolButton(ids[i],labels[i],art[i],i+2);
+            if(button!=null)editor.setToolAction(ids[i],button);
+        }
+    }
+    private void runTool(String id){
+        if(suspended||keyboard!=null||editor.editing()||!activity.hasWindowFocus()||drawerScroll.getVisibility()==View.VISIBLE)return;
+        releaseAll();
+        switch(id){
+            case "quick_save":case "quick_load":openSlotPanel(id);break;
+            case "slots":openSlotPanel("");break;
+            case "settings":drawerScroll.setVisibility(View.VISIBLE);renderSettings();refreshVisibility();break;
+            case "controls_show":controlVisible=true;refreshVisibility();break;
+            case "controls_hide":controlVisible=false;refreshVisibility();break;
+            case "keyboard":showKeyboard(false);break;
+            case "quit":drawerScroll.setVisibility(View.VISIBLE);confirmQuit();refreshVisibility();break;
+        }
+    }
+    private void openSlotPanel(String action){
+        closePanel();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();
+        try{
+            if(action.isEmpty())panelClose=activity.showForjaSlots(drawer,overlay,this::renderHome);
+            else panelClose=activity.showForjaQuickSlot(drawer,overlay,this::closeDrawer,action);
+        }catch(Exception e){closeDrawer();Toast.makeText(activity,"Slots indisponíveis nesta sessão.",Toast.LENGTH_SHORT).show();}
+    }
+    private void confirmQuit(){
+        closePanel();drawer.removeAllViews();item("Encerrar o jogo? Salve primeiro.",()->{});
+        item("Confirmar",()->MainActivity.nativeRequestQuit());item("Cancelar",()->renderHome());
     }
     private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}}
     private void closeDrawer(){closePanel();drawerScroll.setVisibility(View.GONE);refreshVisibility();}
@@ -243,16 +292,8 @@ final class ForjaRpgSharedControls {
         closePanel();drawer.removeAllViews();
         item("Configurações  ›",android.R.drawable.ic_menu_preferences,()->renderSettings());
         item("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard(false);});
-        item("Salvar / recuperar slots",android.R.drawable.ic_menu_save,()->{
-            try{
-                java.lang.reflect.Method method=activity.getClass().getDeclaredMethod("showForjaSlots",LinearLayout.class,ViewGroup.class,Runnable.class);
-                method.setAccessible(true);panelClose=(Runnable)method.invoke(activity,drawer,overlay,(Runnable)this::renderHome);
-            }catch(Exception e){Toast.makeText(activity,"Slots indisponíveis nesta sessão.",Toast.LENGTH_SHORT).show();}
-        });
-        item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,()->{
-            closePanel();drawer.removeAllViews();item("Encerrar o jogo? Salve primeiro.",()->{});
-            item("Confirmar",()->MainActivity.nativeRequestQuit());item("Cancelar",()->renderHome());
-        });
+        item("Salvar / recuperar slots",android.R.drawable.ic_menu_save,()->openSlotPanel(""));
+        item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,this::confirmQuit);
         item("Fechar",android.R.drawable.ic_menu_close_clear_cancel,()->closeDrawer());
         drawerScroll.scrollTo(0,0);
     }
