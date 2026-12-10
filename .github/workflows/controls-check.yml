@@ -10,6 +10,7 @@ on:
       - 'runtime/rpgm/**'
       - 'tools/rpgm_integrated_lab.py'
       - 'tools/renpy_build.py'
+      - 'tools/forja_control_module.py'
       - '.github/workflows/controls-check.yml'
       - '**/*.gradle'
   workflow_dispatch:
@@ -107,5 +108,22 @@ jobs:
           }
           JAVA
           python3 -m py_compile tools/rpgm_integrated_lab.py tools/renpy_build.py
+      - name: Testar separação real do módulo RenPy
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/forja-module/app" "$RUNNER_TEMP/forja-module/library" "$RUNNER_TEMP/forja-module/classes"
+          cp -r app/src/main/java/. "$RUNNER_TEMP/forja-module/app/"
+          PYTHONPATH=tools python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from forja_control_module import stage_controls, SHARED
+          root=Path(os.environ["RUNNER_TEMP"])/"forja-module"
+          stage_controls(root/"app",root/"library")
+          for name in SHARED:
+              path=Path("com/mxlfall/forja")/(name+".java")
+              assert not (root/"app"/path).exists()
+              assert (root/"library"/path).is_file()
+          PY
+          javac -encoding UTF-8 -source 8 -target 8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/forja-module/classes" $(find "$RUNNER_TEMP/forja-module/library" -name '*.java') "$RUNNER_TEMP/forja-module/app/org/renpy/android/ForjaEdgeControls.java" "$RUNNER_TEMP/forja-module/app/org/renpy/android/ForjaCompactKeyboard.java"
       - name: Validar compilação Java Android
         run: gradle :app:compileDebugJavaWithJavac --no-daemon

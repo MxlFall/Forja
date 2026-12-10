@@ -24,7 +24,7 @@ final class ForjaButtonArt {
     private void index(){
         if(!entries.isEmpty())return;
         try{
-            File root=VirtualButtons.current(context);
+            File root=ForjaButtonFiles.current(context);
             if(root!=null)scan(root,root,0);
         }catch(IOException ignored){}
         if(entries.isEmpty())try(ZipInputStream zip=new ZipInputStream(context.getAssets().open(PACK))){
@@ -59,7 +59,7 @@ final class ForjaButtonArt {
         if(!selectable(path))return null;
         Bitmap b=cache.get(path);if(b!=null)return b;
         try{
-            File root=VirtualButtons.current(context);
+            File root=ForjaButtonFiles.current(context);
             if(root!=null){
                 File f=new File(root,path);
                 if(f.isFile()&&f.getCanonicalPath().equals(f.getAbsolutePath())&&f.getCanonicalPath().startsWith(root.getCanonicalPath()+File.separator)){

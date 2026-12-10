@@ -47,7 +47,7 @@ final class ForjaVirtualStick extends View {
         String modern="01_joysticks/joystick_"+model+"_"+part+".png";
         String legacy="07_joysticks/joystick_"+model+"_"+part+".png";
         try{
-            File current=VirtualButtons.current(context);
+            File current=ForjaButtonFiles.current(context);
             if(current!=null)for(String name:new String[]{modern,legacy}){
                 File file=new File(current,name);
                 if(file.isFile()&&file.getCanonicalPath().startsWith(current.getCanonicalPath()+File.separator)){

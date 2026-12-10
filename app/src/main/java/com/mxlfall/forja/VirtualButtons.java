@@ -16,13 +16,7 @@ final class VirtualButtons {
     private static final String[] METADATA={"catalogo.json","consoles_e_layouts.json","especificacao_controles.json","migracao_v4.json","pares_funcoes.json"};
     static File root(Context c){return new File(c.getFilesDir(),"forja-buttons");}
     static File current(Context c)throws IOException{
-        File base=root(c).getCanonicalFile();
-        File marker=new File(base,"active.txt");
-        if(!marker.isFile())return null;
-        String name=GameData.read(marker,256).trim();
-        if(!name.matches("[a-f0-9-]{36}"))return null;
-        File f=GameData.safeChild(base,name);
-        return f.isDirectory()?f:null;
+        return ForjaButtonFiles.current(c);
     }
     static boolean modern(Context c)throws IOException{
         File f=current(c);return f!=null&&new File(f,"catalogo.json").isFile()&&new File(f,"migracao_v4.json").isFile();

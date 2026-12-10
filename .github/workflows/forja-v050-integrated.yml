@@ -4,6 +4,7 @@ on:
     branches: [controls-v050]
     paths:
       - '.github/workflows/forja-v050-integrated.yml'
+      - 'tools/forja_control_module.py'
   workflow_dispatch:
 permissions:
   contents: read

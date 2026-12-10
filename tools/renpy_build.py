@@ -141,6 +141,9 @@ def inject(project):
         print("Forja oval original not uploaded; retaining fallback",flush=True)
     java=list(project.rglob("PythonSDLActivity.java"))
     if len(java)!=1: raise RuntimeError("Expected one runtime activity source")
+    from forja_control_module import stage_controls
+    module=next(x for x in java[0].parents if x.name=="renpyandroid")
+    stage_controls(app/"java",module/"src/main/java")
     needle='nativeSetEnv("ANDROID_APK", apkFilePath);'
     code='''
         String selected = getIntent().getStringExtra("forja_game_dir");
