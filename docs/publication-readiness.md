@@ -31,3 +31,9 @@ Estado: **privado — publicação ainda não liberada**. Este documento registr
 - [ ] Proteções de workflows aplicadas no nível do repositório e verificadas em todas as branches relevantes.
 - [ ] Compilação sem segredos de produção validada; builds oficiais e rascunhos privados protegidos.
 - [ ] Mudança de visibilidade realizada pelo titular.
+
+## Auditoria histórica preliminar — 10/12/2026
+- Enumeração paginada de todos os commits alcançáveis pelas oito branches existentes no momento da consulta: 153 commits distintos. As oito listagens chegaram ao fim; não equivale a enumeração de refs de PR, objetos órfãos ou tags inacessíveis.
+- Sete commits foram sinalizados pelo assunto por menções a assinatura, chaves ou credenciais. Seus diffs textuais disponíveis foram verificados por padrões de credenciais usuais (PEM, tokens GitHub, chaves Google/AWS e atribuições longas de senha/chave/token). Nenhuma correspondência nesses sete diffs. A análise não cobre todos os demais diffs, arquivos binários, segredos de formatos diferentes, conteúdo omitido ou logs; não autoriza publicar o histórico.
+- Alteração de proteção registrada em 2323470cc974fe510f78cc4f47dc56da9a55bee5 na branch controls-v050. Não houve execução CI disparada pelo commit, devido ao filtro de caminhos da validação de controles. Compilação anterior 48217596020 permanece falha; causa de cobrança não confirmada.
+- Repositório ainda privado. Não houve exclusão de arquivos, publicação de releases, alteração de secrets ou modificação das branches estáveis. A inspeção de licenças externas e as configurações administrativas não estão concluídas.
