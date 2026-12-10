@@ -39,6 +39,10 @@ public final class ForjaEngineOverlay extends FrameLayout {
     private final Runnable changed;
     private LinearLayout toolbar;
     private boolean visible,universal;
+    private ForjaVirtualStick stick;
+    private ForjaInputState stickInput;
+    private View[] directions=new View[0];
+    private boolean joystick;
 
     public ForjaEngineOverlay(Activity activity,String system,String identity,Runnable changed){
         super(activity);this.activity=activity;this.changed=changed;
@@ -53,6 +57,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
             @Override public Map<String,String> capture(){
                 Map<String,String> values=layout.snapshot();
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
+                if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
                 return values;
             }
             @Override public void apply(ForjaProfileStore.Snapshot state){
@@ -60,6 +65,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 inherited=state.inherited(system,id);
                 layout.useProfile(inherited,universal);
                 for(String key:skins.keySet())applySkin(key);
+                applyJoystick();
             }
         });
     }
@@ -68,6 +74,42 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     public void addControl(String id,String label,View view,int w,int h,boolean right,int edge,int bottom,int size,int opacity){
         layout.add(id,label,view,w,h,right,edge,bottom,size,opacity);
+    }
+    /** Optional digital stick, using the engine's own key codes and shared touch ownership. */
+    public void addJoystick(ForjaInputState input,int left,int up,int right,int down,View[] arrows,int size,int opacity){
+        if(stick!=null)throw new IllegalStateException("Joystick already registered");
+        stickInput=input;directions=arrows.clone();
+        stick=new ForjaVirtualStick(activity,input,left,up,right,down);
+        layout.add("stick","Joystick",stick,87,87,false,9,9,size,opacity);
+        applyJoystick();
+    }
+    public void resetJoystick(){if(stick!=null)stick.reset();}
+    private void applyJoystick(){
+        if(stick==null)return;
+        resetJoystick();stickInput.releaseAll();
+        boolean enabled="true".equals(inherited.get("joystick"));
+        int model=1;
+        try{model=Integer.parseInt(inherited.get("joystick.model"));}catch(NumberFormatException ignored){}
+        if(!universal){enabled=prefs.getBoolean("joystick",enabled);model=prefs.getInt("joystick.model",model);}
+        joystick=enabled;stick.setModel(model);
+        for(View arrow:directions)arrow.setVisibility(enabled?GONE:VISIBLE);
+        stick.setVisibility(enabled?VISIBLE:GONE);
+        layout.requestLayout();
+    }
+    public void showJoystickOptions(){
+        if(stick==null||!editable())return;
+        new AlertDialog.Builder(activity).setTitle("Controle direcional")
+            .setItems(new String[]{"Direcionais","Joystick","Modelo do joystick"},(dialog,index)->{
+                if(!editable())return;
+                if(index==2){
+                    String[] models={"Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
+                    new AlertDialog.Builder(activity).setTitle("Modelo do joystick")
+                        .setSingleChoiceItems(models,stick.model()-1,(d,i)->{
+                            d.dismiss();if(!editable())return;
+                            prefs.edit().putInt("joystick.model",i+1).apply();applyJoystick();
+                        }).setNegativeButton("Cancelar",null).show();
+                }else{prefs.edit().putBoolean("joystick",index==1).apply();applyJoystick();}
+            }).setNegativeButton("Cancelar",null).show();
     }
     public void registerSkin(String id,String label,SkinTarget target){
         skins.put(id,new SkinItem(label,target));applySkin(id);
@@ -137,6 +179,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public void insets(int l,int t,int r,int b){layout.insets(l,t,r,b);}
     public void setControlsVisible(boolean show){
         visible=show;
+        if(!show&&!editing())resetJoystick();
         layout.setVisibility(editing()||show?VISIBLE:GONE);
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -146,6 +189,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         if(universal||profiles.busy()){
             Toast.makeText(activity,universal?"Desative o perfil universal para editar.":"Carregando perfis.",Toast.LENGTH_SHORT).show();return;
         }
+        resetJoystick();if(stickInput!=null)stickInput.releaseAll();
         toolbar=new LinearLayout(activity);toolbar.setOrientation(LinearLayout.VERTICAL);
         toolbar.setPadding(dp(6),dp(4),dp(6),dp(4));toolbar.setBackgroundColor(0xee242424);toolbar.setClickable(true);
         TextView title=new TextView(activity);title.setTextColor(Color.WHITE);title.setTextSize(12);toolbar.addView(title);

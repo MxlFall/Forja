@@ -7,6 +7,7 @@ import android.view.*;
 import android.widget.*;
 import com.forja.rgss.sdl.SDLActivity;
 import com.mxlfall.forja.ForjaEngineOverlay;
+import com.mxlfall.forja.ForjaInputState;
 import java.io.*;
 import java.util.*;
 
@@ -18,7 +19,7 @@ final class ForjaRpgSharedControls {
     private final ForjaEngineOverlay editor;
     private final ScrollView drawerScroll;
     private Runnable panelClose;
-    private final HashSet<Integer> pressed=new HashSet<>();
+    private final ForjaInputState input=new ForjaInputState((code,down)->{if(down)SDLActivity.onNativeKeyDown(code);else SDLActivity.onNativeKeyUp(code);});
     private int controlSize=100,controlOpacity=100;
     private boolean controlVisible=true;
     // The isolated upstream fixture has no Forja library settings. Keep its
@@ -34,9 +35,9 @@ final class ForjaRpgSharedControls {
             if((s==80||s==100||s==120)&&(o==50||o==75||o==100)){controlSize=s;controlOpacity=o;controlVisible=v;}
         }catch(NoSuchMethodException ignored){}catch(ReflectiveOperationException e){android.util.Log.w("ForjaRGSS","Overlay defaults",e);}
     }
-    private void addControl(String id,String label,ImageButton view,int w,int h,boolean right,int edge,int bottom){
+    private ImageButton addControl(String id,String label,ImageButton view,int w,int h,boolean right,int edge,int bottom){
         editor.addControl(id,label,view,w,h,right,Math.round(edge*controlSize/100f),Math.round(bottom*controlSize/100f),controlSize,controlOpacity);
-        registerSkin(id,label,view);
+        registerSkin(id,label,view);return view;
     }
     private void registerSkin(String id,String label,ImageButton view){
         final android.graphics.drawable.Drawable original=view.getDrawable();
@@ -66,23 +67,25 @@ final class ForjaRpgSharedControls {
         }catch(IOException e){throw new IllegalStateException("Missing original Forja image: "+name,e);}
         return b;
     }
-    private void release(int code){if(pressed.remove(code))SDLActivity.onNativeKeyUp(code);}
-    private void releaseAll(){for(Integer code:new ArrayList<>(pressed))release(code);}
+    private void releaseAll(){editor.resetJoystick();input.releaseAll();}
     private ImageButton key(String label,String image,int code){
         ImageButton b=icon(label,image);
+        final String source="rgss-touch:"+image;
+        final int[] pointer={-1};
         b.setOnTouchListener((v,e)->{
-            switch(e.getActionMasked()){
-                case MotionEvent.ACTION_DOWN:
-                    if(pressed.add(code))SDLActivity.onNativeKeyDown(code);return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    release(code);v.performClick();return true;
-                default:return true;
+            int action=e.getActionMasked(),index=e.getActionIndex();
+            if(action==MotionEvent.ACTION_DOWN){
+                pointer[0]=e.getPointerId(index);input.replace(source,code);
+            }else if(action==MotionEvent.ACTION_CANCEL||
+                ((action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP)&&e.getPointerId(index)==pointer[0])){
+                input.release(source);pointer[0]=-1;
+                if(action!=MotionEvent.ACTION_CANCEL)v.performClick();
             }
+            return true;
         });
         b.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             public void onViewAttachedToWindow(View v){}
-            public void onViewDetachedFromWindow(View v){release(code);}
+            public void onViewDetachedFromWindow(View v){input.release(source);pointer[0]=-1;}
         });
         return b;
     }
@@ -138,10 +141,13 @@ final class ForjaRpgSharedControls {
         String identity=a.getIntent().getStringExtra("forja_rgss_uri");
         editor=new ForjaEngineOverlay(a,system,identity==null?"rgss":identity,this::refreshVisibility);
         overlay.addView(editor,new RelativeLayout.LayoutParams(-1,-1));
-        addControl("up","Cima",key("Cima","up.png",KeyEvent.KEYCODE_DPAD_UP),29,29,false,38,67);
-        addControl("left","Esquerda",key("Esquerda","left.png",KeyEvent.KEYCODE_DPAD_LEFT),29,29,false,9,38);
-        addControl("right","Direita",key("Direita","right.png",KeyEvent.KEYCODE_DPAD_RIGHT),29,29,false,67,38);
-        addControl("down","Baixo",key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),29,29,false,38,9);
+        View[] arrows={
+            addControl("up","Cima",key("Cima","up.png",KeyEvent.KEYCODE_DPAD_UP),29,29,false,38,67),
+            addControl("left","Esquerda",key("Esquerda","left.png",KeyEvent.KEYCODE_DPAD_LEFT),29,29,false,9,38),
+            addControl("right","Direita",key("Direita","right.png",KeyEvent.KEYCODE_DPAD_RIGHT),29,29,false,67,38),
+            addControl("down","Baixo",key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),29,29,false,38,9)
+        };
+        editor.addJoystick(input,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN,arrows,controlSize,controlOpacity);
         addControl("ok","OK",key("OK","ok.png",KeyEvent.KEYCODE_ENTER),29,29,false,101,38);
         addControl("advance","Avançar",key("Avançar","advance.png",KeyEvent.KEYCODE_Z),54,24,true,9,81);
         addControl("back","Voltar",key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),54,24,true,9,57);
@@ -178,6 +184,7 @@ final class ForjaRpgSharedControls {
             releaseAll();controlVisible=!controlVisible;closeDrawer();
         });
         item("Editar layout dos controles",()->{releaseAll();closeDrawer();editor.edit();});
+        item("Direcionais / joystick",()->{releaseAll();closeDrawer();editor.showJoystickOptions();});
         item("Aparência dos botões",()->{releaseAll();closeDrawer();editor.showSkins();});
         item("Perfis de controle",()->{releaseAll();closeDrawer();editor.showProfiles();});
         item("Salvar / recuperar slots",()->{

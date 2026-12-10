@@ -18,6 +18,7 @@ import java.util.zip.ZipInputStream;
 final class ForjaVirtualStick extends View {
     private static final String SOURCE="virtual-stick:primary";
     private final ForjaInputState input;
+    private final int left,up,right,down;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final RectF rect=new RectF();
     private Bitmap base,thumb;
@@ -26,8 +27,11 @@ final class ForjaVirtualStick extends View {
     private float offsetX,offsetY;
 
     ForjaVirtualStick(Context context,ForjaInputState input){
+        this(context,input,37,38,39,40);
+    }
+    ForjaVirtualStick(Context context,ForjaInputState input,int left,int up,int right,int down){
         super(context);
-        this.input=input;
+        this.input=input;this.left=left;this.up=up;this.right=right;this.down=down;
         setContentDescription("Forja Joystick");
         setModel(1);
     }
@@ -93,9 +97,9 @@ final class ForjaVirtualStick extends View {
         int h=direction(axes[0],horizontal),v=direction(axes[1],vertical);
         if(h!=horizontal||v!=vertical){
             horizontal=h;vertical=v;
-            if(h!=0&&v!=0)input.replace(SOURCE,h<0?37:39,v<0?38:40);
-            else if(h!=0)input.replace(SOURCE,h<0?37:39);
-            else if(v!=0)input.replace(SOURCE,v<0?38:40);
+            if(h!=0&&v!=0)input.replace(SOURCE,h<0?left:right,v<0?up:down);
+            else if(h!=0)input.replace(SOURCE,h<0?left:right);
+            else if(v!=0)input.replace(SOURCE,v<0?up:down);
             else input.release(SOURCE);
         }
         invalidate();
