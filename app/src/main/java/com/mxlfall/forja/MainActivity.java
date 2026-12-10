@@ -35,7 +35,6 @@ public class MainActivity extends Activity {
     private long launchStarted=0;
     private TextView importProgress;
     private boolean launchedEngine=false;
-    private boolean managedScanned=false;
     private boolean bundledArtChecked=false;
     private String importStatus="";
     private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}
@@ -311,10 +310,6 @@ public class MainActivity extends Activity {
             bundledArtChecked=true;
             installBundledArtwork();
         }
-        if(!managedScanned&&!scanning&&RenPyGames.hasStorageAccess(this)){
-            managedScanned=true;
-            scanManaged(null,false);
-        }
         if(launchedEngine){
             launchedEngine=false;render();
             String report=engineReport(false);
@@ -356,7 +351,6 @@ public class MainActivity extends Activity {
                 if(isFinishing()||isDestroyed())return;
                 scanning=false;artworkCache.evictAll();render();
                 if(report!=null&&!report.isEmpty())toast("Imagens: "+report);
-                if(!managedScanned&&RenPyGames.hasStorageAccess(this)){managedScanned=true;scanManaged(null,false);}
             });
         },"forja-bundled-art").start();
     }
@@ -1019,7 +1013,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){
         super.onRequestPermissionsResult(requestCode,permissions,results);
-        if(requestCode==91&&!managedScanned&&RenPyGames.hasStorageAccess(this)){managedScanned=true;scanManaged(null,false);}
+        if(requestCode==91&&RenPyGames.hasStorageAccess(this))toast("Acesso concedido. Use Buscar em pastas para atualizar a biblioteca.");
     }
     private void importMenu(){
         if(scanning){toast("Busca em andamento.");return;}

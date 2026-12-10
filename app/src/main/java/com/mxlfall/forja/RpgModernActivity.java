@@ -911,6 +911,7 @@ public final class RpgModernActivity extends Activity {
         menuControl.setVisibility(View.GONE);cameraControl.setVisibility(View.GONE);
         editorToolbar=column();editorToolbar.setBackgroundColor(0xee242424);editorToolbar.setPadding(dp(6),dp(3),dp(6),dp(3));editorToolbar.setClickable(true);
         TextView title=new TextView(this);title.setTextColor(0xfff2e7d4);title.setTextSize(12);editorToolbar.addView(title);
+        ForjaEditorDrag.attach(overlay,editorToolbar,title);
         LinearLayout sliders=row();editorToolbar.addView(sliders,new LinearLayout.LayoutParams(-1,-2));
         SeekBar size=new SeekBar(this);size.setMax(120);
         SeekBar alpha=new SeekBar(this);alpha.setMax(80);
@@ -936,7 +937,7 @@ public final class RpgModernActivity extends Activity {
         }
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(380),getResources().getDisplayMetrics().widthPixels),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         overlay.addView(editorToolbar,lp);
-        controls.begin((label,scale,opacity)->{title.setText(label+" • arraste para posicionar");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeText.setText("Tam. "+scale+"%");alphaText.setText("Opac. "+opacity+"%");});
+        controls.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeText.setText("Tam. "+scale+"%");alphaText.setText("Opac. "+opacity+"%");});
     }
     private void finishControlLayout(boolean save){
         if(controls==null||!controls.isEditing())return;

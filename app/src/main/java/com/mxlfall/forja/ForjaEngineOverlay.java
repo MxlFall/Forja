@@ -265,6 +265,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         toolbar=new LinearLayout(activity);toolbar.setOrientation(LinearLayout.VERTICAL);
         toolbar.setPadding(dp(6),dp(4),dp(6),dp(4));toolbar.setBackgroundColor(0xee242424);toolbar.setClickable(true);
         TextView title=new TextView(activity);title.setTextColor(Color.WHITE);title.setTextSize(12);toolbar.addView(title);
+        ForjaEditorDrag.attach(this,toolbar,title);
         LinearLayout sliders=new LinearLayout(activity);sliders.setGravity(Gravity.CENTER_VERTICAL);toolbar.addView(sliders);
         TextView sizeLabel=new TextView(activity),alphaLabel=new TextView(activity);
         sizeLabel.setTextColor(Color.WHITE);alphaLabel.setTextColor(Color.WHITE);sizeLabel.setTextSize(11);alphaLabel.setTextSize(11);
@@ -289,7 +290,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         }
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(390),getResources().getDisplayMetrics().widthPixels),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         addView(toolbar,lp);layout.setVisibility(VISIBLE);
-        layout.begin((label,scale,opacity)->{title.setText(label+" • arraste para posicionar");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeLabel.setText("Tam. "+scale+"%");alphaLabel.setText("Opac. "+opacity+"%");});
+        layout.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeLabel.setText("Tam. "+scale+"%");alphaLabel.setText("Opac. "+opacity+"%");});
         notifyChanged();
     }
     public void finish(boolean save){

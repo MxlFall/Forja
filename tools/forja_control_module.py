@@ -7,7 +7,7 @@ import shutil
 SHARED = (
     "ForjaEngineOverlay", "ForjaInputState", "ForjaControlLayout",
     "ForjaProfileMenu", "ForjaProfileStore", "ForjaProfileRules",
-    "ForjaButtonArt", "ForjaVirtualStick", "ForjaGamepad", "ForjaButtonFiles",
+    "ForjaButtonArt", "ForjaVirtualStick", "ForjaGamepad", "ForjaButtonFiles", "ForjaEditorDrag",
 )
 
 def stage_controls(app_java, library_java):
