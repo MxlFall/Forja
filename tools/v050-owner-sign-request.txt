@@ -1,0 +1,5 @@
+Forja v0.5.0
+Validated source: 1423f6e20c203bf9aacdb81adfda5bdcebbb3943
+Integrated run: 48480518748
+Controls run: 48480518698
+Request: verify owner-configured protections before permanent signing. Owner environment approval remains mandatory. Draft only; no publication.
