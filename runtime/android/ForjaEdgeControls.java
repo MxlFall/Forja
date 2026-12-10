@@ -116,6 +116,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         controlEditor.registerSkin("forja","Forja",forge,forge::setSkin);
         controlEditor.addLauncher("capture","Captura",camera,54,24,-27,9);
         controlEditor.addLauncher("forja","Forja",forge,54,24,27,9);
+        controlEditor.setLauncherActions(forge,camera);
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
         drawer=new ScrollView(host);drawer.setFillViewport(false);drawer.setBackgroundColor(0xf5222222);
         drawer.addView(menu,new ScrollView.LayoutParams(-1,-2));drawer.setClickable(true);
@@ -130,7 +131,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         super.onWindowFocusChanged(focused);if(!focused)releaseInput();
     }
     public void releaseInput(){if(controlEditor!=null){controlEditor.resetJoystick();controlEditor.clearGamepad();}}
-    public boolean gamepadKey(KeyEvent event){return !gamepadBlocked&&hasWindowFocus()&&controlEditor.gamepadKey(event);}
+    public boolean gamepadKey(KeyEvent event){return ready&&!interfaceHidden&&keyboard==null&&!controlEditor.editing()&&hasWindowFocus()&&controlEditor.gamepadKey(event,!gamepadBlocked);}
     public boolean gamepadMotion(MotionEvent event){return !gamepadBlocked&&hasWindowFocus()&&controlEditor.gamepadMotion(event);}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);updateSize(w,h);}
     private void dimensions(View view,int w,int h){

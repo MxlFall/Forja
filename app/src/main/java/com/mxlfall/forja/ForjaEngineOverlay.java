@@ -114,7 +114,9 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     public void clearGamepad(){if(gamepad!=null)gamepad.clear();}
     public void stopGamepad(){if(gamepad!=null)gamepad.stop();}
-    public boolean gamepadKey(android.view.KeyEvent event){return gamepad!=null&&!editing()&&gamepad.key(event);}
+    public void setLauncherActions(View forja,View capture){if(gamepad!=null)gamepad.setLauncherActions(forja,capture);}
+    public boolean gamepadKey(android.view.KeyEvent event){return gamepadKey(event,true);}
+    public boolean gamepadKey(android.view.KeyEvent event,boolean gameplay){return gamepad!=null&&!editing()&&gamepad.key(event,gameplay,true);}
     public boolean gamepadMotion(android.view.MotionEvent event){return gamepad!=null&&!editing()&&gamepad.motion(event);}
     public void showGamepadMapping(){if(gamepad!=null&&editable())gamepad.showMapping(activity);}
     private void applyJoystick(){

@@ -90,6 +90,7 @@ public final class RpgModernActivity extends Activity {
             Game game=new Game(name,"RPG Maker",source);currentGame=game;
             String controlId=RenPyGames.digest(source);
             gamepad=new ForjaGamepad(this,inputState,controlId);
+            if(menuControl!=null&&cameraControl!=null)gamepad.setLauncherActions(menuControl,cameraControl);
             controlPrefs=getSharedPreferences("forja-touch-v1-"+controlId,MODE_PRIVATE);
             File original=RenPyGames.resolveExternalFolder(this,source).getCanonicalFile();
             String kind=PcGameValidator.rpg(original);
@@ -508,6 +509,7 @@ public final class RpgModernActivity extends Activity {
         menu.setOnClickListener(v->options());
         View camera=button("Captura","02_funcoes/captura_de_tela.png");cameraControl=camera;registerSkin("capture",camera);
         controls.addLauncher("capture","Captura",camera,62,28,-70,5);controls.setControlEnabled(camera,captureEnabled());camera.setOnClickListener(v->captureScene());
+        if(gamepad!=null)gamepad.setLauncherActions(menu,camera);
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
         FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);controls.bringToFront();
@@ -601,7 +603,8 @@ public final class RpgModernActivity extends Activity {
         return !activityPaused&&!closing&&hiddenSceneCover==null&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing());
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
-        if(gamepad!=null&&gamepadInGame()&&gamepad.key(event))return true;
+        boolean allowLaunchers=!activityPaused&&!closing&&hiddenSceneCover==null&&drawerContainer!=null&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing())&&hasWindowFocus();
+        if(gamepad!=null&&allowLaunchers&&gamepad.key(event,gamepadInGame(),true))return true;
         return super.dispatchKeyEvent(event);
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event){

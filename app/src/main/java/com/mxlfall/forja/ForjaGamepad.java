@@ -32,6 +32,16 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private final Map<String,Integer> directions=new HashMap<>();
     private final Map<String,int[]> bindings=new HashMap<>();
     private boolean registered;
+    // Reserved internal values; never dispatch these to SDL, JS or Ren'Py.
+    private static final int OPEN_FORJA=-10001,CAPTURE_SCENE=-10002;
+    private Runnable openForja,captureScene;
+    private android.view.View forjaPreview,capturePreview;
+    private final Map<String,Integer> pendingLaunchers=new HashMap<>();
+    void setLauncherActions(android.view.View forja,android.view.View capture){
+        forjaPreview=forja;capturePreview=capture;
+        openForja=forja==null?null:()->forja.performClick();
+        captureScene=capture==null?null:()->capture.performClick();
+    }
     private boolean gold;
     void setGold(boolean gold){this.gold=gold;}
 
@@ -55,7 +65,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(manager!=null&&registered){manager.unregisterInputDeviceListener(this);registered=false;}
         clear();
     }
-    void clear(){state.releasePrefix("device:");directions.clear();}
+    void clear(){state.releasePrefix("device:");directions.clear();pendingLaunchers.clear();}
     @Override public void onInputDeviceAdded(int id){}
     @Override public void onInputDeviceRemoved(int id){forget(id);}
     @Override public void onInputDeviceChanged(int id){forget(id);}
@@ -64,6 +74,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         String p=prefix(id);
         state.releasePrefix(p);
         for(String s:new ArrayList<>(directions.keySet()))if(s.startsWith(p))directions.remove(s);
+        for(String s:new ArrayList<>(pendingLaunchers.keySet()))if(s.startsWith(p))pendingLaunchers.remove(s);
     }
     private static boolean has(int source,int type){return (source&type)==type;}
     private static boolean controller(InputDevice d,int source){
@@ -94,6 +105,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private String semantic(String value){
         StringBuilder out=new StringBuilder();
         if(value==null||value.isEmpty())return "";
+        if(Integer.toString(OPEN_FORJA).equals(value))return "forja.menu";
+        if(Integer.toString(CAPTURE_SCENE).equals(value))return "forja.capture";
         for(String token:value.split(",")){
             try{
                 int code=Integer.parseInt(token);
@@ -107,6 +120,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private String digital(String value){
         if(value==null)return null;
         if(value.isEmpty())return "";
+        if("forja.menu".equals(value))return Integer.toString(OPEN_FORJA);
+        if("forja.capture".equals(value))return Integer.toString(CAPTURE_SCENE);
         StringBuilder out=new StringBuilder();
         for(String token:value.split(",")){
             for(int i=0;i<ACTIONS.length;i++)if(ACTIONS[i].equals(token)){
@@ -140,6 +155,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             for(String item:value.split(",")){
                 try{
                     int n=Integer.parseInt(item);
+                    if((n==OPEN_FORJA&&openForja!=null)||(n==CAPTURE_SCENE&&captureScene!=null)){list.clear();list.add(n);break;}
                     for(int allowed:COMMANDS)if(n==allowed&&!list.contains(n))list.add(n);
                 }catch(NumberFormatException ignored){}
             }
@@ -149,7 +165,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         bindings.put(id,result);
         return result;
     }
-    boolean key(KeyEvent event){
+    boolean key(KeyEvent event){return key(event,true,true);}
+    boolean key(KeyEvent event,boolean gameplay,boolean launchers){
         InputDevice d=event.getDevice();
         if(!controller(d,event.getSource()))return false;
         int key=event.getKeyCode();
@@ -157,11 +174,24 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             &&key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP
             &&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
         String id=prefix(event.getDeviceId())+"key:"+key;
+        int[] mapped=mapping(d,key);
+        boolean launcher=mapped.length==1&&(mapped[0]==OPEN_FORJA||mapped[0]==CAPTURE_SCENE);
         if(event.getAction()==KeyEvent.ACTION_DOWN){
-            if(event.getRepeatCount()==0)state.replace(id,mapping(d,key));
+            if(event.getRepeatCount()==0){
+                if(launcher){if(launchers)pendingLaunchers.put(id,mapped[0]);}
+                else if(gameplay)state.replace(id,mapped);
+            }
             return true;
         }
-        if(event.getAction()==KeyEvent.ACTION_UP){state.release(id);return true;}
+        if(event.getAction()==KeyEvent.ACTION_UP){
+            state.release(id);
+            Integer pending=pendingLaunchers.remove(id);
+            if(launchers&&pending!=null&&launcher&&pending==mapped[0]){
+                Runnable action=pending==OPEN_FORJA?openForja:captureScene;
+                if(action!=null)action.run();
+            }
+            return true;
+        }
         return false;
     }
     private static float axis(MotionEvent e,int axis){
@@ -197,13 +227,22 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         clear();
         if(exclusive){android.widget.Toast.makeText(activity,"Desative o perfil universal para alterar o jogo.",android.widget.Toast.LENGTH_SHORT).show();return;}
         new AlertDialog.Builder(activity).setTitle("Mapeamento • este jogo")
-            .setItems(new String[]{"Mapear botão ou combinação","Restaurar mapeamento padrão"},(dialog,which)->{
+            .setItems(new String[]{"Mapear botão ou combinação","Mapear função Forja","Restaurar mapeamento padrão"},(dialog,which)->{
                 if(which==0)chooseCommands(activity);
+                else if(which==1)chooseLauncher(activity);
                 else new AlertDialog.Builder(activity).setMessage("Remover os mapeamentos personalizados deste jogo?")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
                         clear();profile.edit().clear().apply();bindings.clear();
                     }).show();
             }).setNegativeButton("Fechar",null).show();
+    }
+    private void chooseLauncher(Activity activity){
+        if(openForja==null||captureScene==null)return;
+        String[] labels={"Forja • abrir / fechar menu","Captura de tela"};
+        new AlertDialog.Builder(activity).setTitle("Funções da Forja")
+            .setAdapter(ForjaControlPreviews.rows(activity,labels,i->ForjaControlPreviews.view(i==0?forjaPreview:capturePreview)),(d,i)->{
+                captureValue(activity,Integer.toString(i==0?OPEN_FORJA:CAPTURE_SCENE),labels[i]);
+            }).setNegativeButton("Cancelar",null).show();
     }
     private void chooseCommands(Activity activity){
         final boolean[] selected=new boolean[COMMANDS.length];
@@ -218,8 +257,11 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         for(int i=0;i<selected.length;i++)if(selected[i]){
             if(value.length()>0)value.append(',');value.append(COMMANDS[i]);
         }
+        captureValue(activity,value.toString(),value.length()==0?"Nenhum comando selecionado: o botão ficará desativado.":"O botão executará os comandos selecionados juntos.");
+    }
+    private void captureValue(Activity activity,String value,String description){
         AlertDialog capture=new AlertDialog.Builder(activity).setTitle("Pressione um botão do controle")
-            .setMessage(value.length()==0?"Nenhum comando selecionado: o botão ficará desativado.":"O botão executará os comandos selecionados juntos.")
+            .setMessage(description)
             .setNegativeButton("Cancelar",null).create();
         final String[] captured={null};
         final int[] deviceId={-1},keyCode={-1};
@@ -232,7 +274,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
                 capture.setMessage(KeyEvent.keyCodeToString(key)+" • solte o botão para salvar.");
             }else if(event.getAction()==KeyEvent.ACTION_UP&&captured[0]!=null&&
                 deviceId[0]==event.getDeviceId()&&keyCode[0]==key){
-                profile.edit().putString(captured[0],value.toString()).apply();bindings.clear();clear();capture.dismiss();
+                profile.edit().putString(captured[0],value).apply();bindings.clear();clear();capture.dismiss();
                 android.widget.Toast.makeText(activity,"Mapeamento salvo para este jogo.",android.widget.Toast.LENGTH_SHORT).show();
             }
             return true;

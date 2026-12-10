@@ -50,7 +50,7 @@ final class ForjaRpgSharedControls {
     void suspend(){releaseAll();editor.finish(false);closeDrawer();}
     void releaseInput(){releaseAll();}
     void dispose(){releaseAll();editor.stopGamepad();}
-    boolean gamepadKey(KeyEvent event){return drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadKey(event);}
+    boolean gamepadKey(KeyEvent event){return editor.gamepadKey(event,drawerScroll.getVisibility()!=View.VISIBLE);}
     boolean gamepadMotion(MotionEvent event){return drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadMotion(event);}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setGravity(Gravity.CENTER);return r;}
@@ -174,6 +174,7 @@ final class ForjaRpgSharedControls {
         renderHome();
         menu.setOnClickListener(v->{releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();}});
         camera.setOnClickListener(v->{closeDrawer();capture();});
+        editor.setLauncherActions(menu,camera);
         editor.bringToFront();
         overlay.setOnApplyWindowInsetsListener((v,insets)->{
             editor.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
