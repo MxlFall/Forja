@@ -41,7 +41,7 @@ final class ForjaRpgSharedControls {
     }
     private void registerSkin(String id,String label,ImageButton view){
         final android.graphics.drawable.Drawable original=view.getDrawable();
-        editor.registerSkin(id,label,bitmap->{if(bitmap==null)view.setImageDrawable(original);else view.setImageBitmap(bitmap);});
+        editor.registerSkin(id,label,view,(bitmap,gold)->{if(bitmap==null)view.setImageDrawable(original);else view.setImageBitmap(bitmap);view.setColorFilter(gold?new LightingColorFilter(0xffd7b66d,0):null);});
     }
     private void refreshVisibility(){
         editor.setControlsVisible(controlVisible&&drawerScroll.getVisibility()!=View.VISIBLE);

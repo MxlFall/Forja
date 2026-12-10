@@ -32,6 +32,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private final Map<String,Integer> directions=new HashMap<>();
     private final Map<String,int[]> bindings=new HashMap<>();
     private boolean registered;
+    private boolean gold;
+    void setGold(boolean gold){this.gold=gold;}
 
     ForjaGamepad(Context context,ForjaInputState state,String gameId){
         this(context,state,gameId,ForjaProfileRules.modernRpgKeys(),ForjaProfileRules.CommandEngine.RPG_MODERN);
@@ -207,7 +209,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         final boolean[] selected=new boolean[COMMANDS.length];
         ForjaButtonArt previewArt=new ForjaButtonArt(activity);
         new AlertDialog.Builder(activity).setTitle("Comandos do jogo")
-            .setView(ForjaControlPreviews.choices(activity,LABELS,selected,i->ForjaControlPreviews.command(activity,previewArt,i)))
+            .setView(ForjaControlPreviews.choices(activity,LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,previewArt,i),gold)))
             .setPositiveButton("Capturar botão",(d,w)->capture(activity,selected))
             .setNegativeButton("Cancelar",null).show();
     }

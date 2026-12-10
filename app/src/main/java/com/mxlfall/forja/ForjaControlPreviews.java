@@ -15,6 +15,18 @@ import java.util.function.IntFunction;
 
 final class ForjaControlPreviews {
     private ForjaControlPreviews(){}
+    static final String COLOR_KEY="controls.color";
+    static final int GOLD=0xffd7b66d;
+    static android.graphics.ColorFilter filter(boolean gold){return gold?new android.graphics.LightingColorFilter(GOLD,0):null;}
+    static boolean gold(String setting){return "gold".equals(setting);}
+    static Bitmap tinted(Bitmap source,boolean gold){
+        if(source==null||!gold)return source;
+        int w=source.getWidth(),h=source.getHeight();float scale=Math.min(1f,96f/Math.max(w,h));
+        Bitmap output=Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),Bitmap.Config.ARGB_8888);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);paint.setColorFilter(filter(true));
+        new Canvas(output).drawBitmap(source,null,new Rect(0,0,output.getWidth(),output.getHeight()),paint);
+        return output;
+    }
     static Bitmap view(View v){
         if(v==null||v.getWidth()<=0||v.getHeight()<=0)return null;
         try{
@@ -29,7 +41,7 @@ final class ForjaControlPreviews {
         Bitmap result=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(result);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         if(base!=null)canvas.drawBitmap(base,null,new Rect(0,0,96,96),paint);
-        if(thumb!=null)canvas.drawBitmap(thumb,null,new Rect(32,32,64,64),paint);
+        if(thumb!=null)canvas.drawBitmap(thumb,null,new Rect(31,31,65,65),paint);
         return result;
     }
     static final String[] COMMAND_ART={"03_comandos/ok.png","03_comandos/voltar.png","03_comandos/avancar.png","03_comandos/menu.png","02_cursores/modelo_1/esquerda.png","02_cursores/modelo_1/cima.png","02_cursores/modelo_1/direita.png","02_cursores/modelo_1/baixo.png","03_comandos/acelerar.png","03_comandos/retroceder.png","03_comandos/avancar.png"};

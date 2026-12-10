@@ -502,11 +502,11 @@ public final class RpgModernActivity extends Activity {
         refreshButtonDefinitions(Collections.emptyMap());
         useVirtualStick(preferredStick());
         setGameControls(false);
-        View menu=button("Forja","11_forja/forja.png");menuControl=menu;
+        View menu=button("Forja","11_forja/forja.png");menuControl=menu;registerSkin("forja",menu);
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(72),dp(32),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         mp.topMargin=dp(4);root.addView(menu,mp);
         menu.setOnClickListener(v->options());
-        View camera=button("Captura","02_funcoes/captura_de_tela.png");cameraControl=camera;
+        View camera=button("Captura","02_funcoes/captura_de_tela.png");cameraControl=camera;registerSkin("capture",camera);
         FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(dp(62),dp(28),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         cp.topMargin=dp(5);root.addView(camera,cp);camera.setTranslationX(-dp(70));camera.setOnClickListener(v->captureScene());
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
@@ -731,7 +731,7 @@ public final class RpgModernActivity extends Activity {
         String current=id==null?"confirm":buttonDefinition(id);
         for(String a:current.split(",")){int i=actionIndex(a);if(i>=0)selected[i]=true;}
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Comandos do botão")
-            .setView(ForjaControlPreviews.choices(this,TOUCH_LABELS,selected,i->ForjaControlPreviews.command(this,buttonArt,i)))
+            .setView(ForjaControlPreviews.choices(this,TOUCH_LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(this,buttonArt,i),goldColor())))
             .setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             List<String> list=new ArrayList<>();
@@ -783,24 +783,39 @@ public final class RpgModernActivity extends Activity {
         if(inherited==null)inherited="";
         return !universalControls&&controlPrefs!=null?controlPrefs.getString(key,inherited):inherited;
     }
+    private boolean goldColor(){
+        String inherited=inheritedSkins.get(ForjaControlPreviews.COLOR_KEY);
+        return ForjaControlPreviews.gold(!universalControls&&controlPrefs!=null?controlPrefs.getString(ForjaControlPreviews.COLOR_KEY,inherited):inherited);
+    }
+    private void chooseControlColor(){
+        if(!canEditGameControls()||controlPrefs==null)return;
+        new AlertDialog.Builder(this).setTitle("Cor dos controles").setSingleChoiceItems(new String[]{"Branco","Dourado"},goldColor()?1:0,(d,i)->{
+            d.dismiss();if(!canEditGameControls())return;
+            controlPrefs.edit().putString(ForjaControlPreviews.COLOR_KEY,i==1?"gold":"white").apply();
+            refreshSkins(inheritedSkins);
+        }).setNegativeButton("Cancelar",null).show();
+    }
     private void applySkin(String id,String path){
         ImageButton b=skinButtons.get(id);
         if(b==null)return;
         android.graphics.Bitmap bitmap=buttonArt.load(path);
         if(bitmap!=null){b.setImageBitmap(bitmap);currentSkins.put(id,path);}
         else{b.setImageDrawable(defaultSkins.get(id));currentSkins.put(id,"");}
+        b.setColorFilter(ForjaControlPreviews.filter(goldColor()));
     }
     private void refreshSkins(Map<String,String> values){
         inheritedSkins=new LinkedHashMap<>(values);
         for(String id:skinButtons.keySet())applySkin(id,skinPreference(id));
+        if(virtualStick!=null)virtualStick.setGold(goldColor());
+        if(gamepad!=null)gamepad.setGold(goldColor());
     }
     private void chooseButtonSkin(){
         if(!canEditGameControls()||buttonArt==null)return;
         List<String> ids=new ArrayList<>(skinButtons.keySet());
         if(ids.isEmpty()){Toast.makeText(this,"Nenhuma imagem de controle disponível.",Toast.LENGTH_SHORT).show();return;}
-        String[] labels=new String[ids.size()];
-        for(int i=0;i<labels.length;i++)labels[i]=String.valueOf(skinButtons.get(ids.get(i)).getContentDescription());
-        new AlertDialog.Builder(this).setTitle("Aparência dos botões").setAdapter(ForjaControlPreviews.rows(this,labels,i->ForjaControlPreviews.view(skinButtons.get(ids.get(i)))),(d,i)->chooseSkinCategory(ids.get(i))).setNegativeButton("Fechar",null).show();
+        String[] labels=new String[ids.size()+1];labels[0]="Cor dos controles • "+(goldColor()?"Dourado":"Branco");
+        for(int i=1;i<labels.length;i++)labels[i]=String.valueOf(skinButtons.get(ids.get(i-1)).getContentDescription());
+        new AlertDialog.Builder(this).setTitle("Aparência dos botões").setAdapter(ForjaControlPreviews.rows(this,labels,i->i==0?null:ForjaControlPreviews.view(skinButtons.get(ids.get(i-1)))),(d,i)->{if(i==0)chooseControlColor();else chooseSkinCategory(ids.get(i-1));}).setNegativeButton("Fechar",null).show();
     }
     private void chooseSkinCategory(String id){
         List<String> categories=buttonArt.categories();
@@ -816,13 +831,13 @@ public final class RpgModernActivity extends Activity {
         String[] labels=new String[paths.size()];
         for(int i=0;i<labels.length;i++)labels[i]=paths.get(i).substring(category.length()+1).replace(".png","").replace('_',' ');
         new AlertDialog.Builder(this).setTitle("Escolher imagem")
-            .setAdapter(ForjaControlPreviews.rows(this,labels,i->buttonArt.load(paths.get(i))),(d,i)->previewSkin(id,paths.get(i)))
+            .setAdapter(ForjaControlPreviews.rows(this,labels,i->ForjaControlPreviews.tinted(buttonArt.load(paths.get(i)),goldColor())),(d,i)->previewSkin(id,paths.get(i)))
             .setNegativeButton("Voltar",(d,i)->chooseSkinCategory(id)).show();
     }
     private void previewSkin(String id,String path){
         android.graphics.Bitmap bitmap=buttonArt.load(path);
         if(bitmap==null){Toast.makeText(this,"Imagem indisponível.",Toast.LENGTH_SHORT).show();return;}
-        ImageView preview=new ImageView(this);preview.setImageBitmap(bitmap);
+        ImageView preview=new ImageView(this);preview.setImageBitmap(bitmap);preview.setColorFilter(ForjaControlPreviews.filter(goldColor()));
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setAdjustViewBounds(true);
         preview.setMaxHeight(dp(120));preview.setPadding(dp(16),dp(8),dp(16),dp(8));
         new AlertDialog.Builder(this).setTitle("Prévia do botão").setView(preview)
@@ -836,6 +851,7 @@ public final class RpgModernActivity extends Activity {
     }
     private Map<String,String> captureControlProfile(){
         Map<String,String> values=controls==null?new LinkedHashMap<>():controls.snapshot();
+        values.put(ForjaControlPreviews.COLOR_KEY,goldColor()?"gold":"white");
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
@@ -854,7 +870,7 @@ public final class RpgModernActivity extends Activity {
         if(!canEditGameControls()||virtualStick==null)return;
         String[] labels={"Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
         new AlertDialog.Builder(this).setTitle("Modelo do joystick")
-            .setAdapter(ForjaControlPreviews.rows(this,stickLabels(labels),i->ForjaControlPreviews.stick(this,i+1)),(dialog,index)->{
+            .setAdapter(ForjaControlPreviews.rows(this,stickLabels(labels),i->ForjaControlPreviews.tinted(ForjaControlPreviews.stick(this,i+1),goldColor())),(dialog,index)->{
                 dialog.dismiss();releaseKeys();
                 if(controlPrefs!=null)controlPrefs.edit().putInt("joystick.model",index+1).apply();
                 virtualStick.setModel(index+1);

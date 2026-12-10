@@ -110,12 +110,12 @@ public final class ForjaEdgeControls extends RelativeLayout {
         for(int i=0;i<arrows.size();i++){
             IconButton button=arrows.get(i);
             String[] directionIds={"up","left","right","down"},directionLabels={"Cima","Esquerda","Direita","Baixo"};
-            controlEditor.registerSkin(directionIds[i],directionLabels[i],button::setSkin);
+            controlEditor.registerSkin(directionIds[i],directionLabels[i],button,button::setSkin);
         }
-        controlEditor.registerSkin("ok","OK",ok::setSkin);
-        for(int i=0;i<functions.size();i++)controlEditor.registerSkin(ids[i],labels[i],functions.get(i)::setSkin);
-        controlEditor.registerSkin("capture","Captura",camera::setSkin);
-        controlEditor.registerSkin("forja","Forja",forge::setSkin);
+        controlEditor.registerSkin("ok","OK",ok,ok::setSkin);
+        for(int i=0;i<functions.size();i++)controlEditor.registerSkin(ids[i],labels[i],functions.get(i),functions.get(i)::setSkin);
+        controlEditor.registerSkin("capture","Captura",camera,camera::setSkin);
+        controlEditor.registerSkin("forja","Forja",forge,forge::setSkin);
         top.addView(camera);top.addView(forge);
         addView(top,at(-2,-2,CENTER_HORIZONTAL,ALIGN_PARENT_TOP));
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
@@ -321,7 +321,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private final class IconButton extends View {
         private final Bitmap image;
         private Bitmap customImage;
-        void setSkin(Bitmap bitmap){customImage=bitmap;invalidate();}
+        void setSkin(Bitmap bitmap,boolean gold){customImage=bitmap;paint.setColorFilter(gold?new android.graphics.LightingColorFilter(0xffd7b66d,0):null);invalidate();}
         private final String label;
         private final boolean oval,isForge,originalOval;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);

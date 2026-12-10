@@ -36,6 +36,7 @@ final class ForjaVirtualStick extends View {
         setModel(1);
     }
     int model(){return model;}
+    void setGold(boolean gold){paint.setColorFilter(ForjaControlPreviews.filter(gold));invalidate();}
     void setModel(int requested){
         int next=Math.max(1,Math.min(5,requested));
         if(model==next)return;
