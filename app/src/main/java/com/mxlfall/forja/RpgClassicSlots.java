@@ -88,17 +88,38 @@ final class RpgClassicSlots {
         if(copy.isEmpty())return;
         for(int n=1;n<=QUICK;n++)if(copy.equals(p.getProperty(prefix(n)+"copy")))return;
         // If verification/cleanup fails, retain the old bytes; never risk active saves.
-        try{RpgSaveCopies.discard(copies,copy,version);}catch(IOException ignored){}
+        try{RpgSaveCopies.discard(copies,copy,version);File png=safe(new File(copies,copy+".png"));if(png.isFile())png.delete();}catch(IOException ignored){}
     }
-    synchronized Slot save(int n,String revision)throws IOException{
+    synchronized Slot save(int n,String revision)throws IOException{return save(n,revision,null);}
+    synchronized Slot save(int n,String revision,byte[] png)throws IOException{
         Properties p=read();Slot old=check(p,n,revision);
         File snapshot=RpgSaveCopies.create(active,copies,version);
         Slot next=new Slot(n,revision(),snapshot.getName(),old.name,System.currentTimeMillis());
+        writePreview(next,png);
         set(p,next);
         try{write(p);}catch(IOException e){discardUnreferenced(read(),snapshot.getName());throw e;}
         discardUnreferenced(p,old.copy);return next;
     }
-    synchronized Slot saveQuick()throws IOException{return save(QUICK,get(read(),QUICK).revision);}
+    synchronized Slot saveQuick()throws IOException{return saveQuick(null);}
+    synchronized Slot saveQuick(byte[] png)throws IOException{return save(QUICK,get(read(),QUICK).revision,png);}
+    File preview(Slot s)throws IOException{
+        if(!s.occupied()||!s.copy.matches("slot-[0-9a-f-]{36}"))return null;
+        File file=safe(new File(copies,s.copy+".png"));
+        return file.isFile()&&file.length()<=1024*1024?file:null;
+    }
+    private void writePreview(Slot s,byte[] png){
+        if(png==null||png.length<8||png.length>1024*1024)return;
+        byte[] magic={(byte)137,80,78,71,13,10,26,10};
+        for(int i=0;i<8;i++)if(png[i]!=magic[i])return;
+        File temp=null;
+        try{
+            File target=safe(new File(copies,s.copy+".png"));
+            if(target.exists())return;
+            temp=File.createTempFile(".preview-",".tmp",copies);
+            try(FileOutputStream out=new FileOutputStream(temp)){out.write(png);out.getFD().sync();}
+            if(!temp.renameTo(target))throw new IOException("Miniatura indisponível");
+        }catch(IOException ignored){}finally{if(temp!=null)temp.delete();}
+    }
     synchronized void rename(int n,String revision,String name)throws IOException{
         if(n==QUICK)throw new IOException("O slot rápido não pode ser renomeado.");
         Properties p=read();Slot s=check(p,n,revision);

@@ -113,3 +113,19 @@ namespace={}
 exec(compile(name_source,"slot-name","exec"),namespace)
 assert [namespace["_forja_slot_name"](i) for i in range(1,8)]==["forja-1","forja-2","forja-3","forja-4","forja-5","forja-6","forja-quick"]
 print("RenPy normal and independent quick slot identifiers verified.")
+
+# Real sidecar helper: PNG uses the native save stem and is replaced atomically.
+helpers=[n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name in ("_forja_slot_png","_forja_write_slot_png","_forja_remove_slot_png")]
+with tempfile.TemporaryDirectory() as tmp:
+    stem=Path(tmp)/"forja-quick-LT1"
+    env={"_forja_os":os,"_forja_slot_path":lambda name:str(stem)+".save"}
+    exec(compile(ast.Module(body=helpers,type_ignores=[]),"slot-png","exec"),env)
+    path=env["_forja_slot_png"]("forja-quick")
+    assert path==str(stem)+".png"
+    env["_forja_write_slot_png"](path,b"test-png")
+    assert Path(path).read_bytes()==b"test-png"
+    env["_forja_write_slot_png"](path,b"new-png")
+    assert Path(path).read_bytes()==b"new-png"
+    env["_forja_remove_slot_png"]("forja-quick")
+    assert not Path(path).exists()
+print("RenPy persistent thumbnail stem, replacement and removal verified.")

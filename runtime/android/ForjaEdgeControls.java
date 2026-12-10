@@ -291,7 +291,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
             }
             menu.addView(tabs);
             JSONArray slots=state.optJSONArray("slots");
-            for(int i=1;i<=7;i++){
+            for(int i:new int[]{7,1,2,3,4,5,6}){
                 final int n=i;final JSONObject s=slots==null?null:slots.optJSONObject(i-1);
                 boolean filled=s!=null&&s.optBoolean("occupied");
                 LinearLayout item=slotCard(n,s,s!=null&&(mode.equals("save")||filled),()->{

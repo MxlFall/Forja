@@ -1213,7 +1213,7 @@ public final class RpgModernActivity extends Activity {
             float scale=Math.min(1f,1280f/Math.max(w,h));
             bitmap=android.graphics.Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);canvas.scale(scale,scale);web.draw(canvas);
-            File folder=ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela");
+            File folder=ForjaFolders.captureRoot(ForjaFolders.root());
             File target=GameData.safeChild(folder,new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+"-"+UUID.randomUUID().toString().substring(0,8)+".png");
             try(FileOutputStream out=new FileOutputStream(target)){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG");}
             Toast.makeText(this,"Captura salva.",Toast.LENGTH_SHORT).show();

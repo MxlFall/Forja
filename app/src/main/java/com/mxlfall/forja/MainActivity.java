@@ -288,7 +288,7 @@ public class MainActivity extends Activity {
             stage="Preparar botões";
             try{java.io.File buttons=VirtualButtons.current(this);if(buttons!=null)i.putExtra("forja_buttons",buttons.getAbsolutePath());}catch(Exception e){android.util.Log.e("Forja","Botões indisponíveis",e);toast("Botões indisponíveis; usando controles básicos.");}
             stage="Preparar capturas";
-            try{if(RenPyGames.hasStorageAccess(this))i.putExtra("forja_capture_dir",ForjaFolders.dir(ForjaFolders.root(),"Capturas de Tela").getAbsolutePath());}catch(Exception e){android.util.Log.e("Forja","Capturas indisponíveis",e);toast("Pasta de capturas indisponível.");}
+            try{if(RenPyGames.hasStorageAccess(this))i.putExtra("forja_capture_dir",ForjaFolders.captureRoot(ForjaFolders.root()).getAbsolutePath());}catch(Exception e){android.util.Log.e("Forja","Capturas indisponíveis",e);toast("Pasta de capturas indisponível.");}
             if(p.sourceUri!=null)i.putExtra("forja_source_uri",p.sourceUri);
             stage="Abrir atividade Ren’Py";
             try(java.io.FileWriter out=new java.io.FileWriter(new java.io.File(logs,"startup.txt"),true)){

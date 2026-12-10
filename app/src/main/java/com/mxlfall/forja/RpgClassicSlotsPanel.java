@@ -52,18 +52,21 @@ public final class RpgClassicSlotsPanel {
     }
     private void render(){
         drawer.removeAllViews();note("Cópias de saves RGSS");
-        note("Salve primeiro pelo menu do jogo. Não é um save state.");
+        note("Salve primeiro pelo menu do jogo. A miniatura mostra a cena atual; a cópia contém os saves já gravados.");
         LinearLayout tabs=new LinearLayout(host);
         for(String m:new String[]{"save","load"}){
             Button b=button(m.equals("save")?"Salvar":"Recuperar",()->{mode=m;render();});
             if(m.equals(mode))b.setBackgroundColor(0xff55452f);tabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));
         }
         drawer.addView(tabs);
-        if(slots!=null)for(RpgClassicSlots.Slot s:slots){
-            LinearLayout line=new LinearLayout(host);
+        if(slots!=null)for(int n:new int[]{7,1,2,3,4,5,6}){
+            RpgClassicSlots.Slot s=slots[n-1];
+            LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView preview=new ImageView(host);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setBackgroundColor(0xff151515);
+            try{File file=model.preview(s);if(file!=null){android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),bounds);if(bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=320&&bounds.outHeight<=240)preview.setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.getPath()));}}catch(Exception ignored){}
+            line.addView(preview,new LinearLayout.LayoutParams(dp(56),dp(38)));
             Button b=button(label(s),()->{
-                if(mode.equals("save")&&s.number==RpgClassicSlots.QUICK)task(()->{model.saveQuick();return "Cópia rápida verificada.";});
-                else if(mode.equals("save")&&!s.occupied())task(()->{model.save(s.number,s.revision);return "Cópia verificada criada.";});
+                if(mode.equals("save")&&(s.number==RpgClassicSlots.QUICK||!s.occupied()))saveWithPreview(s);
                 else if(s.occupied())confirm(mode,s);
             });
             b.setContentDescription(s.number==RpgClassicSlots.QUICK?"Slot rápido":"Slot "+String.format(Locale.ROOT,"%02d",s.number));
@@ -75,13 +78,44 @@ public final class RpgClassicSlotsPanel {
     }
     private void confirm(String action,RpgClassicSlots.Slot s){
         drawer.removeAllViews();note(label(s));note(action.equals("load")?"Criar uma recuperação separada? Seus saves principais serão preservados.":action.equals("delete")?"Excluir esta cópia do slot? Saves ativos serão preservados.":"Substituir esta cópia pelos saves já gravados no jogo?");
-        item("Confirmar",()->task(()->{
-            if(action.equals("save")){model.save(s.number,s.revision);return "Cópia verificada atualizada.";}
+        item("Confirmar",()->{
+            if(action.equals("save")){saveWithPreview(s);return;}
+            task(()->{
             if(action.equals("delete")){model.delete(s.number,s.revision);return "Slot removido. Saves ativos preservados.";}
             model.recover(s.number,s.revision);
             return "Recuperação pronta. Saia do jogo e escolha Abrir recuperação RGSS nas opções da biblioteca. Carregue o save pelo menu original do jogo.";
-        }));
+        });});
         item("Cancelar",()->render());
+    }
+    private SurfaceView surface(View v){
+        if(v instanceof SurfaceView)return (SurfaceView)v;
+        if(v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;for(int i=0;i<group.getChildCount();i++){SurfaceView found=surface(group.getChildAt(i));if(found!=null)return found;}}
+        return null;
+    }
+    private void saveWithPreview(RpgClassicSlots.Slot s){
+        if(closed||busy)return;
+        busy=true;
+        SurfaceView game=surface(host.findViewById(android.R.id.content));
+        if(android.os.Build.VERSION.SDK_INT<24||game==null||game.getWidth()<1||game.getHeight()<1){finishPreview(s,null);return;}
+        float scale=Math.min(160f/game.getWidth(),120f/game.getHeight());
+        android.graphics.Bitmap bitmap=null;
+        try{
+            bitmap=android.graphics.Bitmap.createBitmap(Math.max(1,Math.round(game.getWidth()*scale)),Math.max(1,Math.round(game.getHeight()*scale)),android.graphics.Bitmap.Config.ARGB_8888);
+            final android.graphics.Bitmap image=bitmap;
+            PixelCopy.request(game,image,result->{
+                byte[] png=null;
+                try{if(result==PixelCopy.SUCCESS){ByteArrayOutputStream out=new ByteArrayOutputStream();if(image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))png=out.toByteArray();}}
+                catch(Exception ignored){}finally{image.recycle();}
+                finishPreview(s,png);
+            },new android.os.Handler(android.os.Looper.getMainLooper()));
+        }catch(Exception ex){if(bitmap!=null)bitmap.recycle();finishPreview(s,null);}
+    }
+    private void finishPreview(RpgClassicSlots.Slot s,byte[] png){
+        busy=false;if(closed||host.isFinishing()||host.isDestroyed())return;
+        task(()->{
+            if(s.number==RpgClassicSlots.QUICK)model.saveQuick(png);else model.save(s.number,s.revision,png);
+            return png==null?"Cópia verificada. Miniatura indisponível.":"Cópia verificada criada.";
+        });
     }
     private void extras(RpgClassicSlots.Slot s){
         drawer.removeAllViews();note(label(s));if(s.number!=RpgClassicSlots.QUICK)item("Renomear",()->rename(s));item("Excluir",()->confirm("delete",s));item("Voltar",()->render());

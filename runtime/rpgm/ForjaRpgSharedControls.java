@@ -167,7 +167,7 @@ final class ForjaRpgSharedControls {
                     try(FileOutputStream out=new FileOutputStream(dest)){
                         if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG encode");
                     }
-                    Toast.makeText(activity,isTest?"Captura de teste salva":"Captura salva em .Forja/Capturas de Tela",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity,isTest?"Captura de teste salva":"Captura salva em .Forja/- Capturas de Tela",Toast.LENGTH_SHORT).show();
                 }catch(IOException e){android.util.Log.e("ForjaRGSS","Capture failed",e);}
                 finally{bitmap.recycle();}
             },new Handler(Looper.getMainLooper()));

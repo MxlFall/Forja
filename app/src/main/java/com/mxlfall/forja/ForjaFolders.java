@@ -42,10 +42,17 @@ final class ForjaFolders {
             File parent=dir(root,group[0]);
             for(int i=1;i<group.length;i++)dir(dir(parent,group[i]),GameData.DIR);
         }
-        dir(root,"Capturas de Tela");
+        captureRoot(root);
         File assets=dataRoot(root);
         for(String name:new String[]{"Capas","Icones","Cache","Traduções"})dir(assets,name);
         return root;
+    }
+    static synchronized File captureRoot(File root)throws IOException{
+        File old=new File(root,"Capturas de Tela"),next=new File(root,"- Capturas de Tela");
+        // Never overwrite or merge existing captures. If the new directory
+        // already exists, keep the old one intact as a separate archive.
+        if(old.isDirectory()&&!next.exists()&&old.getAbsolutePath().equals(old.getCanonicalPath()))old.renameTo(next);
+        return dir(root,"- Capturas de Tela");
     }
     static File dataRoot(File root)throws IOException{
         File old=new File(root,".Dados"), next=new File(root,"- Dados");

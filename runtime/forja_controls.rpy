@@ -80,7 +80,7 @@ init 999 python:
                 name = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8] + ".png"
                 path = _forja_os.path.join(folder, name)
                 if renpy.screenshot(path) and _forja_os.path.isfile(path) and _forja_os.path.getsize(path) > 0:
-                    renpy.notify("Captura salva em .Forja/Capturas de Tela")
+                    renpy.notify("Captura salva em .Forja/- Capturas de Tela")
                 else:
                     renpy.notify("Não foi possível salvar a captura.")
             except Exception:
@@ -376,6 +376,25 @@ init 999 python:
             with _forja_text_io.open(path+".tmp", "w", encoding="utf-8") as stream:
                 stream.write(data.decode("utf-8") if isinstance(data, bytes) else data)
             _forja_os.rename(path+".tmp", path)
+        def _forja_slot_png(name):
+            return _forja_os.path.splitext(_forja_slot_path(name))[0] + ".png"
+        def _forja_write_slot_png(path, data):
+            if _forja_os.path.islink(path) or _forja_os.path.islink(path + ".tmp"):
+                raise IOError("Unsafe thumbnail path")
+            if _forja_os.path.isfile(path):
+                with open(path, "rb") as stream:
+                    if stream.read(1024 * 1024 + 1) == data:
+                        return
+            with open(path + ".tmp", "wb") as stream:
+                stream.write(data)
+            _forja_os.rename(path + ".tmp", path)
+        def _forja_remove_slot_png(name):
+            try:
+                path = _forja_slot_png(name)
+                if _forja_os.path.isfile(path) and not _forja_os.path.islink(path):
+                    _forja_os.unlink(path)
+            except Exception:
+                pass
         def _forja_slot_thumb(name, number):
             target = _forja_os.path.join(_forja_bridge, "slot-%d.png" % number)
             try:
@@ -390,9 +409,13 @@ init 999 python:
                         data = image.read(1024 * 1024 + 1)
                 if len(data) > 1024 * 1024 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
                     return False
-                with open(target+".tmp", "wb") as stream:
-                    stream.write(data)
-                _forja_os.rename(target+".tmp", target)
+                # Sidecar beside the actual native save, including its suffix stem.
+                # A failure to write external storage must not hide a valid preview.
+                try:
+                    _forja_write_slot_png(_forja_slot_png(name), data)
+                except Exception:
+                    pass
+                _forja_write_slot_png(target, data)
                 return True
             except Exception:
                 return False
@@ -528,6 +551,7 @@ init 999 python:
                         FileDelete(name, slot=True, confirm=False)()
                         if not _forja_slot_occupied(name):
                             _forja_set_slot_label(name, u"")
+                            _forja_remove_slot_png(name)
                         _forja_write_state(True)
                     elif action == "rename" and len(parts) == 4:
                         label = _forja_b64.b64decode(parts[3]).decode("utf-8")
@@ -629,7 +653,7 @@ screen forja_runtime_controls():
                             textbutton "Fechar" text_size unit action [SetScreenVariable("slots_mode", ""), SetScreenVariable("expanded", False)]
                         if slots_mode:
                             text ("Salvar slot" if slots_mode == "save" else "Carregar slot") color "#D7B66D" size unit
-                            for slot in range(1, 8):
+                            for slot in (7, 1, 2, 3, 4, 5, 6):
                                 $ slot_name = _forja_slot_name(slot)
                                 $ slot_title = "Slot rápido" if slot == 7 else "Slot %02d" % slot
                                 $ occupied = FileLoadable(slot_name, slot=True)
@@ -641,6 +665,7 @@ screen forja_runtime_controls():
                                     else:
                                         textbutton ("%s — %s" % (slot_title, "Ocupado" if occupied else "Vazio")) text_size unit sensitive occupied action FileLoad(slot_name, slot=True, confirm=True)
                                     if occupied:
+                                        add FileScreenshot(slot_name, slot=True) xysize (unit*4, int(unit*2.5))
                                         text stamp size int(unit*0.8) color "#C6C0B5"
                             textbutton "Voltar" text_size unit action SetScreenVariable("slots_mode", "")
                         else:
