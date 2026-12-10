@@ -121,6 +121,15 @@ public final class ForjaEdgeControls extends RelativeLayout {
         controlEditor.addLauncher("capture","Captura",camera,54,24,-27,9);
         controlEditor.addLauncher("forja","Forja",forge,54,24,27,9);
         controlEditor.setLauncherActions(forge,camera);
+        IconButton quickSave=new IconButton("Salvar rápido","03_comandos/salvamento_rapido.png",true,null);
+        IconButton quickLoad=new IconButton("Carregar rápido","03_comandos/carregamento_rapido.png",true,null);
+        controlEditor.addControl("quick_save","Salvar rápido",quickSave,54,24,true,75,9);
+        controlEditor.addControl("quick_load","Carregar rápido",quickLoad,54,24,true,75,33);
+        controlEditor.registerSkin("quick_save","Salvar rápido",quickSave,(image,gold)->quickSave.setSkin(image!=null?image:controlEditor.buttonImage("03_comandos/salvamento_rapido.png"),gold));
+        controlEditor.registerSkin("quick_load","Carregar rápido",quickLoad,(image,gold)->quickLoad.setSkin(image!=null?image:controlEditor.buttonImage("03_comandos/carregamento_rapido.png"),gold));
+        quickSave.setOnClickListener(x->{if(quickAvailable()){releaseInput();send("quick_save");}});
+        quickLoad.setOnClickListener(x->quickLoad());
+        controlEditor.setQuickActions(quickSave,quickLoad);
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
         drawer=new ScrollView(host);drawer.setFillViewport(false);drawer.setBackgroundColor(0xf5222222);
         drawer.addView(menu,new ScrollView.LayoutParams(-1,-2));drawer.setClickable(true);
@@ -173,6 +182,18 @@ public final class ForjaEdgeControls extends RelativeLayout {
             try(FileOutputStream out=new FileOutputStream(tmp)){out.write(command.getBytes("US-ASCII"));}
             if(!tmp.renameTo(dest))tmp.delete();
         }catch(IOException e){Toast.makeText(host,"Controle indisponível",Toast.LENGTH_SHORT).show();}
+    }
+    private boolean quickAvailable(){return ready&&!interfaceHidden&&!opened&&keyboard==null&&!controlEditor.editing()&&hasWindowFocus();}
+    private void quickLoad(){
+        if(!quickAvailable())return;
+        JSONArray slots=state.optJSONArray("slots");JSONObject slot=slots==null?null:slots.optJSONObject(6);
+        if(slot==null||!slot.optBoolean("occupied")){send("slots");Toast.makeText(host,"Slot rápido vazio ou ainda não verificado.",Toast.LENGTH_SHORT).show();return;}
+        final String revision=slot.optString("revision","-");
+        if("-".equals(revision))return;
+        releaseInput();
+        new android.app.AlertDialog.Builder(host).setTitle("Carregar slot rápido?")
+            .setMessage("O progresso não salvo poderá ser perdido.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Carregar",(d,i)->{if(ready&&!interfaceHidden&&!opened&&!controlEditor.editing())send("load:7:"+revision);}).show();
     }
     private void closeAndSend(String cmd){closeKeyboard();slotPanelBusy=false;opened=false;mode="";updateVisibility();send(cmd);}
     private void closeKeyboard(){if(keyboard!=null){ForjaCompactKeyboard old=keyboard;keyboard=null;old.dismiss();}}

@@ -33,8 +33,9 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private final Map<String,int[]> bindings=new HashMap<>();
     private boolean registered;
     // Reserved internal values; never dispatch these to SDL, JS or Ren'Py.
-    private static final int OPEN_FORJA=-10001,CAPTURE_SCENE=-10002;
-    private Runnable openForja,captureScene;
+    private static final int OPEN_FORJA=-10001,CAPTURE_SCENE=-10002,QUICK_SAVE=-10003,QUICK_LOAD=-10004;
+    private Runnable openForja,captureScene,quickSave,quickLoad;
+    private android.view.View quickSavePreview,quickLoadPreview;
     private android.view.View forjaPreview,capturePreview;
     private final Map<String,Integer> pendingLaunchers=new HashMap<>();
     void setLauncherActions(android.view.View forja,android.view.View capture){
@@ -42,6 +43,10 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         openForja=forja==null?null:()->forja.performClick();
         captureScene=capture==null?null:()->capture.performClick();
     }
+    void setQuickActions(android.view.View save,android.view.View load){
+        quickSavePreview=save;quickLoadPreview=load;quickSave=save==null?null:()->save.performClick();quickLoad=load==null?null:()->load.performClick();bindings.clear();clear();
+    }
+    private Runnable function(int code){switch(code){case OPEN_FORJA:return openForja;case CAPTURE_SCENE:return captureScene;case QUICK_SAVE:return quickSave;case QUICK_LOAD:return quickLoad;default:return null;}}
     private boolean gold;
     void setGold(boolean gold){this.gold=gold;}
 
@@ -107,6 +112,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(value==null||value.isEmpty())return "";
         if(Integer.toString(OPEN_FORJA).equals(value))return "forja.menu";
         if(Integer.toString(CAPTURE_SCENE).equals(value))return "forja.capture";
+        if(Integer.toString(QUICK_SAVE).equals(value))return "forja.quick_save";
+        if(Integer.toString(QUICK_LOAD).equals(value))return "forja.quick_load";
         for(String token:value.split(",")){
             try{
                 int code=Integer.parseInt(token);
@@ -122,6 +129,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(value.isEmpty())return "";
         if("forja.menu".equals(value))return Integer.toString(OPEN_FORJA);
         if("forja.capture".equals(value))return Integer.toString(CAPTURE_SCENE);
+        if("forja.quick_save".equals(value))return Integer.toString(QUICK_SAVE);
+        if("forja.quick_load".equals(value))return Integer.toString(QUICK_LOAD);
         StringBuilder out=new StringBuilder();
         for(String token:value.split(",")){
             for(int i=0;i<ACTIONS.length;i++)if(ACTIONS[i].equals(token)){
@@ -155,7 +164,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             for(String item:value.split(",")){
                 try{
                     int n=Integer.parseInt(item);
-                    if((n==OPEN_FORJA&&openForja!=null)||(n==CAPTURE_SCENE&&captureScene!=null)){list.clear();list.add(n);break;}
+                    if(function(n)!=null){list.clear();list.add(n);break;}
                     for(int allowed:COMMANDS)if(n==allowed&&!list.contains(n))list.add(n);
                 }catch(NumberFormatException ignored){}
             }
@@ -175,7 +184,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             &&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
         String id=prefix(event.getDeviceId())+"key:"+key;
         int[] mapped=mapping(d,key);
-        boolean launcher=mapped.length==1&&(mapped[0]==OPEN_FORJA||mapped[0]==CAPTURE_SCENE);
+        boolean launcher=mapped.length==1&&function(mapped[0])!=null;
         if(event.getAction()==KeyEvent.ACTION_DOWN){
             if(event.getRepeatCount()==0){
                 if(launcher){if(launchers)pendingLaunchers.put(id,mapped[0]);}
@@ -187,7 +196,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             state.release(id);
             Integer pending=pendingLaunchers.remove(id);
             if(launchers&&pending!=null&&launcher&&pending==mapped[0]){
-                Runnable action=pending==OPEN_FORJA?openForja:captureScene;
+                Runnable action=function(pending);
                 if(action!=null)action.run();
             }
             return true;
@@ -238,10 +247,14 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     }
     private void chooseLauncher(Activity activity){
         if(openForja==null||captureScene==null)return;
-        String[] labels={"Forja • abrir / fechar menu","Captura de tela"};
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>(java.util.Arrays.asList("Forja • abrir / fechar menu","Captura de tela"));
+        java.util.ArrayList<Integer> codes=new java.util.ArrayList<>(java.util.Arrays.asList(OPEN_FORJA,CAPTURE_SCENE));
+        java.util.ArrayList<android.view.View> previews=new java.util.ArrayList<>(java.util.Arrays.asList(forjaPreview,capturePreview));
+        if(quickSave!=null){labels.add("Salvar rápido");codes.add(QUICK_SAVE);previews.add(quickSavePreview);}
+        if(quickLoad!=null){labels.add("Carregar rápido");codes.add(QUICK_LOAD);previews.add(quickLoadPreview);}
         new AlertDialog.Builder(activity).setTitle("Funções da Forja")
-            .setAdapter(ForjaControlPreviews.rows(activity,labels,i->ForjaControlPreviews.view(i==0?forjaPreview:capturePreview)),(d,i)->{
-                captureValue(activity,Integer.toString(i==0?OPEN_FORJA:CAPTURE_SCENE),labels[i]);
+            .setAdapter(ForjaControlPreviews.rows(activity,labels.toArray(new String[0]),i->ForjaControlPreviews.view(previews.get(i))),(d,i)->{
+                captureValue(activity,Integer.toString(codes.get(i)),labels.get(i));
             }).setNegativeButton("Cancelar",null).show();
     }
     private void chooseCommands(Activity activity){

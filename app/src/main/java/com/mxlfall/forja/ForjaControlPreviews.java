@@ -28,7 +28,12 @@ final class ForjaControlPreviews {
         return output;
     }
     static Bitmap view(View v){
-        if(v==null||v.getWidth()<=0||v.getHeight()<=0)return null;
+        if(v==null)return null;
+        if(v.getWidth()<=0||v.getHeight()<=0){
+            // Disabled optional controls still need their actual artwork in mapping lists.
+            if(v instanceof ImageView){android.graphics.drawable.Drawable d=((ImageView)v).getDrawable();if(d!=null){Bitmap b=Bitmap.createBitmap(96,64,Bitmap.Config.ARGB_8888);android.graphics.Rect old=new android.graphics.Rect(d.getBounds());d.setBounds(0,0,96,64);d.draw(new Canvas(b));d.setBounds(old);return b;}}
+            return null;
+        }
         try{
             float scale=Math.min(1f,96f/Math.max(v.getWidth(),v.getHeight()));
             Bitmap image=Bitmap.createBitmap(Math.max(1,Math.round(v.getWidth()*scale)),Math.max(1,Math.round(v.getHeight()*scale)),Bitmap.Config.ARGB_8888);

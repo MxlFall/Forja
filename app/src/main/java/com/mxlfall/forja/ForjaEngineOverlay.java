@@ -116,6 +116,8 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public void clearGamepad(){if(gamepad!=null)gamepad.clear();}
     public void stopGamepad(){if(gamepad!=null)gamepad.stop();}
     public void setLauncherActions(View forja,View capture){if(gamepad!=null)gamepad.setLauncherActions(forja,capture);}
+    public void setQuickActions(View save,View load){if(gamepad!=null)gamepad.setQuickActions(save,load);}
+    public Bitmap buttonImage(String path){return art.load(path);}
     public boolean gamepadKey(android.view.KeyEvent event){return gamepadKey(event,true);}
     public boolean gamepadKey(android.view.KeyEvent event,boolean gameplay){return gamepad!=null&&!editing()&&gamepad.key(event,gameplay,true);}
     public boolean gamepadMotion(android.view.MotionEvent event){return gamepad!=null&&!editing()&&gamepad.motion(event);}
@@ -134,6 +136,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     private String definition(String id){
         String value=inherited.get(BUTTON+id);
+        if(value==null&&("quick_save".equals(id)||"quick_load".equals(id)))value="off";
         return universal?value:prefs.getString(BUTTON+id,value);
     }
     private void warnUnsupportedButtons(){
