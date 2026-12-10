@@ -35,6 +35,8 @@ public final class RpgModernActivity extends Activity {
     private ForjaControlLayout controls;
     private LinearLayout editorToolbar;
     private View menuControl,cameraControl;
+    private final Map<String,View> toolButtons=new LinkedHashMap<>();
+    private boolean quickLoadPending;
     private boolean gameControlsShown;
     private boolean controlsBeforeEdit;
     private ScrollView drawerContainer;
@@ -555,6 +557,7 @@ public final class RpgModernActivity extends Activity {
         View camera=button("Captura","02_funcoes/captura_de_tela.png");cameraControl=camera;registerSkin("capture",camera);
         controls.addLauncher("capture","Captura",camera,62,28,-70,5);controls.setControlEnabled(camera,captureEnabled());camera.setOnClickListener(v->captureScene());
         if(gamepad!=null)gamepad.setLauncherActions(menu,camera);
+        addToolShortcuts();
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
         FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);controls.bringToFront();
@@ -564,6 +567,61 @@ public final class RpgModernActivity extends Activity {
             return insets;
         });
         setContentView(root);
+    }
+    private void addToolShortcuts(){
+        addTool("quick_save","Salvar rápido","03_comandos/salvamento_rapido.png",0);
+        addTool("quick_load","Carregar rápido","03_comandos/carregamento_rapido.png",1);
+        for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++)
+            addTool(ForjaProfileRules.OPTIONAL_TOOLS[i],ForjaProfileRules.OPTIONAL_TOOL_LABELS[i],ForjaProfileRules.OPTIONAL_TOOL_ART[i],i+2);
+        if(gamepad!=null){
+            gamepad.setQuickActions(toolButtons.get("quick_save"),toolButtons.get("quick_load"));
+            for(String id:ForjaProfileRules.OPTIONAL_TOOLS)gamepad.setToolAction(id,toolButtons.get(id));
+        }
+    }
+    private void addTool(String id,String label,String path,int index){
+        View view=button(label,path);toolButtons.put(id,view);registerSkin(id,view);
+        if("controls_show".equals(id)||"controls_hide".equals(id))
+            controls.addLauncher(id,label,view,46,24,"controls_show".equals(id)?-120:120,5);
+        else controls.add(id,label,view,46,24,true,75+(index%3)*48,12+(index/3)*28);
+        controls.setControlEnabled(view,toolEnabled(id));
+        view.setOnClickListener(v->runTool(id));
+    }
+    private boolean toolEnabled(String id){
+        String value=inheritedButtons.get(BUTTON_PREFIX+id);
+        if(!universalControls&&controlPrefs!=null)value=controlPrefs.getString(BUTTON_PREFIX+id,value);
+        return "default".equals(value);
+    }
+    private void runTool(String id){
+        if(!gamepadInGame()||!hasWindowFocus()||slotsBusy)return;
+        releaseKeys();
+        switch(id){
+            case "quick_save":requestSlots("quick_save",7,"-","");break;
+            case "quick_load":
+                quickLoadPending=true;slotsOpen=true;slotsMode="load";
+                drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();
+                requestSlots("list",0,"-","");break;
+            case "settings":drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();renderSettingsMenu();break;
+            case "controls_show":setGameControls(true);break;
+            case "controls_hide":setGameControls(false);break;
+            case "slots":slotsOpen=true;slotsMode="save";drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();requestSlots("list",0,"-","");break;
+            case "keyboard":showKeyboard();break;
+            case "quit":quit();refreshControlVisibility();break;
+        }
+    }
+    private void chooseToolButtons(){
+        if(!canEditGameControls()||controlPrefs==null)return;
+        List<String> ids=new ArrayList<>(toolButtons.keySet());
+        String[] labels=new String[ids.size()];boolean[] selected=new boolean[ids.size()];
+        for(int i=0;i<ids.size();i++){String id=ids.get(i);labels[i]=String.valueOf(toolButtons.get(id).getContentDescription());selected[i]=toolEnabled(id);}
+        new AlertDialog.Builder(this).setTitle("Funções da Forja")
+            .setView(ForjaControlPreviews.choices(this,labels,selected,i->ForjaControlPreviews.view(toolButtons.get(ids.get(i)))))
+            .setPositiveButton("Salvar",(d,x)->{
+                if(!canEditGameControls())return;
+                android.content.SharedPreferences.Editor edit=controlPrefs.edit();
+                for(int i=0;i<ids.size();i++)edit.putString(BUTTON_PREFIX+ids.get(i),selected[i]?"default":"off");
+                edit.apply();
+                for(String id:ids)controls.setControlEnabled(toolButtons.get(id),toolEnabled(id));
+            }).setNegativeButton("Cancelar",null).show();
     }
     private View button(String text,String entry){
         try{
@@ -708,6 +766,7 @@ public final class RpgModernActivity extends Activity {
         releaseKeys();
         inheritedButtons=new LinkedHashMap<>(values);
         if(cameraControl!=null)controls.setControlEnabled(cameraControl,captureEnabled());
+        for(String id:toolButtons.keySet())controls.setControlEnabled(toolButtons.get(id),toolEnabled(id));
         Map<String,String> effective=new LinkedHashMap<>();
         for(Map.Entry<String,String> e:values.entrySet())if(e.getKey().startsWith(BUTTON_PREFIX))
             effective.put(e.getKey().substring(BUTTON_PREFIX.length()),e.getValue());
@@ -742,11 +801,11 @@ public final class RpgModernActivity extends Activity {
     private void manageTouchButtons(){
         if(!canEditGameControls())return;
         List<String> ids=new ArrayList<>(keyViews.keySet());
-        List<String> labels=new ArrayList<>();labels.add("Adicionar botão");labels.add("Captura de tela • "+(captureEnabled()?"visível":"oculta"));
+        List<String> labels=new ArrayList<>();labels.add("Adicionar comando do jogo");labels.add("Captura de tela • "+(captureEnabled()?"visível":"oculta"));labels.add("Funções da Forja");
         for(String id:ids)labels.add(String.valueOf(keyViews.get(id).getContentDescription())+" • "+commandLabel(buttonDefinition(id)));
         new AlertDialog.Builder(this).setTitle("Gerenciar botões")
-            .setAdapter(ForjaControlPreviews.rows(this,labels.toArray(new String[0]),i->i==0?null:ForjaControlPreviews.view(i==1?cameraControl:keyViews.get(ids.get(i-2)))),(d,i)->{
-                if(i==0)chooseTouchCommands(null);else if(i==1)chooseCaptureVisibility();else touchButtonOptions(ids.get(i-2));
+            .setAdapter(ForjaControlPreviews.rows(this,labels.toArray(new String[0]),i->i==0||i==2?null:ForjaControlPreviews.view(i==1?cameraControl:keyViews.get(ids.get(i-3)))),(d,i)->{
+                if(i==0)chooseTouchCommands(null);else if(i==1)chooseCaptureVisibility();else if(i==2)chooseToolButtons();else touchButtonOptions(ids.get(i-3));
             }).setNegativeButton("Fechar",null).show();
     }
     private boolean captureEnabled(){
@@ -946,6 +1005,7 @@ public final class RpgModernActivity extends Activity {
         values.put(ForjaProfileRules.KEYBOARD_MODE,keyboardMode());
         values.put("keyboard.size",keyboardMedium()?"medium":"small");
         values.put(BUTTON_PREFIX+"capture",captureEnabled()?"default":"off");
+        for(String id:toolButtons.keySet())values.put(BUTTON_PREFIX+id,toolEnabled(id)?"default":"off");
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
@@ -1073,7 +1133,7 @@ public final class RpgModernActivity extends Activity {
         if(icon!=0){android.graphics.drawable.Drawable d=getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));button.setCompoundDrawables(d,null,null,null);button.setCompoundDrawablePadding(dp(7));}}
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
     }
-    private void closeDrawer(){slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
+    private void closeDrawer(){quickLoadPending=false;slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
     private void options(){
         releaseKeys();
         if(slotsBusy)return;
@@ -1136,6 +1196,8 @@ public final class RpgModernActivity extends Activity {
                 org.json.JSONObject data=new org.json.JSONObject(value);
                 if(!data.optBoolean("ok")){slotError(data.optString("error","Operação indisponível."));return;}
                 nativeSlots=data.getJSONArray("slots");
+                if(quickLoadPending){quickLoadPending=false;org.json.JSONObject quick=null;for(int i=0;i<nativeSlots.length();i++){org.json.JSONObject candidate=nativeSlots.optJSONObject(i);if(candidate!=null&&candidate.optInt("id")==7){quick=candidate;break;}}if(quick!=null&&quick.optBoolean("occupied"))confirmNativeSlot("load",quick);else slotError("Slot rápido vazio.");return;}
+                if(action.equals("quick_save")&&!slotsOpen){Toast.makeText(this,"Slot rápido salvo.",Toast.LENGTH_SHORT).show();return;}
                 if(action.equals("load")){closeDrawer();return;}
                 if(slotsOpen)renderNativeSlots();
             }catch(Exception e){slotError("Resposta inválida do motor.");}
@@ -1143,6 +1205,8 @@ public final class RpgModernActivity extends Activity {
     }
     private void slotError(String message){
         if(closing)return;
+        quickLoadPending=false;
+        if(drawerContainer.getVisibility()!=View.VISIBLE){Toast.makeText(this,message,Toast.LENGTH_LONG).show();return;}
         drawer.removeAllViews();drawerItem(message,()->{});
         drawerItem("Voltar",()->requestSlots("list",0,"-",""));
         drawerItem("Fechar",()->closeDrawer());
