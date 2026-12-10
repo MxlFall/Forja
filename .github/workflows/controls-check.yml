@@ -9,6 +9,7 @@ on:
       - 'runtime/android/**'
       - 'runtime/rpgm/**'
       - 'tools/rpgm_integrated_lab.py'
+      - 'tools/renpy_build.py'
       - '.github/workflows/controls-check.yml'
       - '**/*.gradle'
   workflow_dispatch:
@@ -31,7 +32,9 @@ jobs:
           import zipfile, json, re, hashlib, struct
           from pathlib import Path
           p = Path("app/src/main/assets/forja-art/Forja_Botoes.zip")
-          print("SHA256:", hashlib.sha256(p.read_bytes()).hexdigest())
+          digest = hashlib.sha256(p.read_bytes()).hexdigest()
+          print("SHA256:", digest)
+          assert digest == "cf2ecfb423e3b22bb47fe25f5f6919ef591d1d3730bbaf779770ff5e99709180"
           with zipfile.ZipFile(p) as z:
               entries = z.infolist()
               assert len(entries) <= 1024
@@ -103,6 +106,6 @@ jobs:
               public static void onNativeKeyUp(int code){}
           }
           JAVA
-          python3 -m py_compile tools/rpgm_integrated_lab.py
+          python3 -m py_compile tools/rpgm_integrated_lab.py tools/renpy_build.py
       - name: Validar compilação Java Android
         run: gradle :app:compileDebugJavaWithJavac --no-daemon

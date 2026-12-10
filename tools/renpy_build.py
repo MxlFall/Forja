@@ -44,6 +44,15 @@ def inject(project):
     label=app/"java/com/mxlfall/forja/MainActivity.java"
     replace_once(label, 'private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}', 'private String versionLabel(){return "v'+APP_VERSION+'";}')
     shutil.copytree(source/"res",app/"res",dirs_exist_ok=True)
+    # Keep the new control artwork alongside the legacy fallback bundles.
+    buttons=source/"assets/forja-art/Forja_Botoes.zip"
+    if buttons.is_file():
+        import hashlib
+        if hashlib.sha256(buttons.read_bytes()).hexdigest()!="cf2ecfb423e3b22bb47fe25f5f6919ef591d1d3730bbaf779770ff5e99709180":
+            raise RuntimeError("Forja_Botoes.zip does not match the verified control pack")
+        art=app/"assets"/"forja-art"
+        art.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(buttons,art/buttons.name)
     # Optional original asset pack uploaded as a single file to the repo.
     pack=ROOT/"Forja-recursos.zip"
     if pack.is_file():
@@ -556,6 +565,11 @@ exec "$HERE/gradlew-original" "$@"
         for splash in ("android-presplash","android-downloading"):
             if "assets/"+splash+".png" not in names or "assets/"+splash+".jpg" in names:
                 raise RuntimeError("Custom Forja splash missing or duplicated")
+        buttons=ROOT/"app/src/main/assets/forja-art/Forja_Botoes.zip"
+        if buttons.is_file():
+            name="assets/forja-art/Forja_Botoes.zip"
+            if name not in names or z.read(name)!=buttons.read_bytes():
+                raise RuntimeError("New Forja control pack missing or altered in APK")
         if (ROOT/"Forja-recursos.zip").is_file():
             for name in ("console-art.zip","virtual-buttons.zip"):
                 if "assets/forja-art/"+name not in names:
