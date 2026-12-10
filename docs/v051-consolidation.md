@@ -11,6 +11,12 @@ Requisitos do titular (10/12/2026). Não considerar a lista abaixo integralmente
 - Captura e demais controles opcionais: editar, remover/restaurar e mapear onde suportado, preservando funções e perfis existentes. Não esconder Forja por perfil; ocultar interface temporariamente é uma operação distinta.
 - Revisar controles duplicados, sobreposições, combinações e estados presos; testes reais em Ren'Py 7/8 e RPG Maker XP/VX/Ace/MV/MZ.
 
+## Identificação visual dos controles
+- Exibir miniatura real do botão ou joystick ao lado do nome nas listas de modelos, aparência, visibilidade, adicionar/remover/duplicar, seleção do editor, mapeamento físico e virtual e combinações.
+- Mostrar a aparência efetiva (modelo e cor branca/dourada escolhidos); usar as mesmas imagens do pacote atual, sem duplicar PNGs. Para combinações, mostrar os ícones dos comandos envolvidos e seus nomes; para controle físico, identificar também a tecla/eixo associado, sem inventar símbolos específicos de hardware desconhecido.
+- Listas compactas, miniaturas proporcionais sem deformação, decodificação limitada e cache para evitar consumo excessivo de RAM. Texto acessível e fallback quando a imagem não estiver disponível; não substituir rótulos por ícones isolados.
+- Aplicar a todos os motores integrados e aos futuros consoles, mantendo os controles funcionais e as preferências existentes.
+
 ## Cor dos controles — escolha do titular
 - Somente Branco (padrão, preserva a aparência atual) e Dourado (opcional).
 - Reutilizar todos os modelos e desenhos do pacote atual. Aplicar recoloração por código preservando máscara alfa, transparência, proporções e detalhes; sem fundo preto e sem duplicação de PNGs. Não criar modelos geométricos novos em substituição aos originais.
