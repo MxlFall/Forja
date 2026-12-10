@@ -67,7 +67,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
             @Override public Map<String,String> capture(){
                 Map<String,String> values=layout.snapshot();
                 values.put(ForjaControlPreviews.COLOR_KEY,goldColor()?"gold":"white");
-                if(commandEngine==ForjaProfileRules.CommandEngine.RENPY)values.put(ForjaProfileRules.KEYBOARD_MODE,keyboardMode());
+                if(commandEngine==ForjaProfileRules.CommandEngine.RENPY){values.put(ForjaProfileRules.KEYBOARD_MODE,keyboardMode());values.put("keyboard.size",keyboardMedium()?"medium":"small");}
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
                 if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
                 for(String key:buttons.keySet())values.put(BUTTON+key,ForjaProfileRules.nativeTouchDefinition(key,definition(key)));
@@ -202,8 +202,24 @@ public final class ForjaEngineOverlay extends FrameLayout {
         if(!universal)setting=prefs.getString(ForjaProfileRules.KEYBOARD_MODE,setting);
         return ForjaProfileRules.keyboardMode(setting);
     }
+    public boolean keyboardMedium(){
+        String setting=inherited.get("keyboard.size");
+        if(!universal)setting=prefs.getString("keyboard.size",setting);
+        return "medium".equals(setting);
+    }
+    public String keyboardScope(){return gameId;}
     public void showKeyboardSettings(){
         if(!editable()||commandEngine!=ForjaProfileRules.CommandEngine.RENPY)return;
+        new AlertDialog.Builder(activity).setTitle("Teclado do jogo").setItems(new String[]{
+            "Modo • "+ForjaProfileRules.keyboardLabels()[ForjaProfileRules.keyboardIndex(keyboardMode())],
+            "Tamanho • "+(keyboardMedium()?"Médio":"Pequeno")
+        },(d,i)->{if(i==0)chooseKeyboardMode();else new AlertDialog.Builder(activity).setTitle("Tamanho do teclado")
+            .setSingleChoiceItems(new String[]{"Pequeno","Médio"},keyboardMedium()?1:0,(dialog,n)->{
+                dialog.dismiss();if(!editable())return;prefs.edit().putString("keyboard.size",n==1?"medium":"small").apply();notifyChanged();
+            }).setNegativeButton("Cancelar",null).show();}).setNegativeButton("Fechar",null).show();
+    }
+    private void chooseKeyboardMode(){
+        if(!editable())return;
         new AlertDialog.Builder(activity).setTitle("Teclado do jogo")
             .setSingleChoiceItems(ForjaProfileRules.keyboardLabels(),ForjaProfileRules.keyboardIndex(keyboardMode()),(d,i)->{
                 d.dismiss();if(!editable())return;

@@ -823,6 +823,21 @@ public final class RpgModernActivity extends Activity {
         if(!"auto".equals(keyboardMode())){if(automaticKeyboard&&keyboard!=null)keyboard.dismiss();autoInputSeen="";return;}
         if(!activityPaused&&!closing&&web!=null)autoKeyboardHandler.post(autoKeyboardTick);
     }
+    private boolean keyboardMedium(){
+        String setting=inheritedSkins.get("keyboard.size");
+        return "medium".equals(!universalControls&&controlPrefs!=null?controlPrefs.getString("keyboard.size",setting):setting);
+    }
+    private String keyboardScope(){return currentGame==null?"modern":RenPyGames.digest(currentGame.uri);}
+    private void showKeyboardSettings(){
+        if(!canEditGameControls()||controlPrefs==null)return;
+        new AlertDialog.Builder(this).setTitle("Teclado do jogo").setItems(new String[]{
+            "Modo • "+ForjaProfileRules.keyboardLabels()[ForjaProfileRules.keyboardIndex(keyboardMode())],
+            "Tamanho • "+(keyboardMedium()?"Médio":"Pequeno")
+        },(d,i)->{if(i==0)chooseKeyboardMode();else new AlertDialog.Builder(this).setTitle("Tamanho do teclado")
+            .setSingleChoiceItems(new String[]{"Pequeno","Médio"},keyboardMedium()?1:0,(dialog,n)->{
+                dialog.dismiss();if(!canEditGameControls())return;controlPrefs.edit().putString("keyboard.size",n==1?"medium":"small").apply();
+            }).setNegativeButton("Cancelar",null).show();}).setNegativeButton("Fechar",null).show();
+    }
     private void chooseKeyboardMode(){
         if(!canEditGameControls()||controlPrefs==null)return;
         new AlertDialog.Builder(this).setTitle("Teclado do jogo")
@@ -902,6 +917,7 @@ public final class RpgModernActivity extends Activity {
         Map<String,String> values=controls==null?new LinkedHashMap<>():controls.snapshot();
         values.put(ForjaControlPreviews.COLOR_KEY,goldColor()?"gold":"white");
         values.put(ForjaProfileRules.KEYBOARD_MODE,keyboardMode());
+        values.put("keyboard.size",keyboardMedium()?"medium":"small");
         values.put(BUTTON_PREFIX+"capture",captureEnabled()?"default":"off");
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
@@ -1052,7 +1068,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Mapeamento de controle",android.R.drawable.ic_menu_manage,()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
         drawerItem("Gerenciar botões",android.R.drawable.ic_menu_view,()->{closeDrawer();manageTouchButtons();});
         drawerItem("Aparência dos botões",android.R.drawable.ic_menu_gallery,()->{closeDrawer();chooseButtonSkin();});
-        drawerItem("Teclado do jogo",android.R.drawable.ic_menu_edit,()->{closeDrawer();chooseKeyboardMode();});
+        drawerItem("Teclado do jogo",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboardSettings();});
         drawerItem("Modelo do joystick",android.R.drawable.ic_menu_directions,()->{closeDrawer();chooseStickModel();});
         drawerItem(usingVirtualStick()?"Usar direcional digital":"Usar joystick virtual",android.R.drawable.ic_menu_directions,()->{
             if(!canEditGameControls())return;
@@ -1164,7 +1180,7 @@ public final class RpgModernActivity extends Activity {
             if(key.equals("\n")){save.run();return;}
             if(key.equals("\b")){if(name.length()>0)name.deleteCharAt(name.length()-1);}
             else if(name.length()<48)name.append(key);label.setText(name.toString());
-        },()->keyboard=null);
+        },()->keyboard=null,keyboardMedium(),keyboardScope());
     }
     private void hideAndroidKeyboard(){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);if(imm!=null&&web!=null)imm.hideSoftInputFromWindow(web.getWindowToken(),0);}
     private void restoreInputMode(){if(web!=null)web.evaluateJavascript("(function(){var f=window.__forjaSuppressedInput;if(!f)return;if(f.old===null)f.field.removeAttribute('inputmode');else f.field.setAttribute('inputmode',f.old);delete window.__forjaSuppressedInput;})()",null);}
@@ -1178,7 +1194,7 @@ public final class RpgModernActivity extends Activity {
             String value=org.json.JSONObject.quote(text);
             web.evaluateJavascript("(function(t){var e=document.activeElement;if(e&&(e.tagName==='INPUT'||e.tagName==='TEXTAREA')&&!e.readOnly&&!e.disabled){if(t==='\\n'){e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return;}var a=e.selectionStart,b=e.selectionEnd;if(a===null||b===null)return;if(t==='\\b'){if(a===b)a=Math.max(0,a-1);t='';}e.setRangeText(t,a,b,'end');e.dispatchEvent(new Event('input',{bubbles:true}));}else if(t==='\\n'){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true}));}})("+value+");",null);
             if(automatic&&"\n".equals(text)&&keyboard!=null)keyboard.dismiss();
-        },()->{keyboard=null;if(automaticKeyboard)restoreInputMode();automaticKeyboard=false;});
+        },()->{keyboard=null;if(automaticKeyboard)restoreInputMode();automaticKeyboard=false;},keyboardMedium(),keyboardScope());
     }
     private void captureScene(){
         closeDrawer();if(web==null||web.getWidth()<1||web.getHeight()<1)return;

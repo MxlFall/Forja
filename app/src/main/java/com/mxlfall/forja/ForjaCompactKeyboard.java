@@ -13,11 +13,18 @@ public final class ForjaCompactKeyboard extends LinearLayout {
     private final Sink sink;
     private final Runnable closed;
     private LinearLayout keys;
+    private final android.content.SharedPreferences position;
+    private final boolean medium;
+    private View.OnLayoutChangeListener parentResize;
     private boolean caps=false,symbols=false,accents=false;
     private float downX,downY,startX,startY;
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     public ForjaCompactKeyboard(Activity activity,ViewGroup overlay,Sink target,Runnable onClose){
-        super(activity);host=activity;parent=overlay;sink=target;closed=onClose;
+        this(activity,overlay,target,onClose,false,"shared");
+    }
+    public ForjaCompactKeyboard(Activity activity,ViewGroup overlay,Sink target,Runnable onClose,boolean medium,String scope){
+        super(activity);host=activity;parent=overlay;sink=target;closed=onClose;this.medium=medium;
+        position=activity.getSharedPreferences("forja-keyboard-position-"+scope,android.content.Context.MODE_PRIVATE);
         setOrientation(VERTICAL);setPadding(dp(3),dp(3),dp(3),dp(3));setBackgroundColor(0xf5222222);setElevation(dp(24));setClickable(true);setFocusable(false);
         LinearLayout header=row();
         TextView drag=new TextView(host);drag.setText("⋮⋮  Teclado Forja");drag.setTextSize(12);drag.setTextColor(0xffd7b66d);drag.setGravity(Gravity.CENTER_VERTICAL);
@@ -27,23 +34,41 @@ public final class ForjaCompactKeyboard extends LinearLayout {
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:downX=e.getRawX();downY=e.getRawY();startX=getX();startY=getY();return true;
                 case MotionEvent.ACTION_MOVE:place(startX+e.getRawX()-downX,startY+e.getRawY()-downY);return true;
-                case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:return true;
+                case MotionEvent.ACTION_UP:savePosition();return true;
+                case MotionEvent.ACTION_CANCEL:return true;
                 default:return true;
             }
         });
         addView(header,new LinearLayout.LayoutParams(-1,-2));
         keys=new LinearLayout(host);keys.setOrientation(VERTICAL);addView(keys,new LinearLayout.LayoutParams(-1,-2));rebuild();
         int available=overlay.getWidth()>0?overlay.getWidth():getResources().getDisplayMetrics().widthPixels;
-        int width=Math.max(1,Math.min(dp(300),available-dp(10)));
+        int width=Math.max(1,Math.min(dp(medium?420:300),available-dp(10)));
         if(parent instanceof FrameLayout)parent.addView(this,new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.LEFT));
         else if(parent instanceof RelativeLayout){RelativeLayout.LayoutParams p=new RelativeLayout.LayoutParams(width,-2);p.addRule(RelativeLayout.ALIGN_PARENT_TOP);p.addRule(RelativeLayout.ALIGN_PARENT_LEFT);parent.addView(this,p);}
         else parent.addView(this,new ViewGroup.LayoutParams(width,-2));
         bringToFront();
         addOnLayoutChangeListener(new OnLayoutChangeListener(){public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
             if(getWidth()<=0||getHeight()<=0||parent.getWidth()<=0)return;
-            removeOnLayoutChangeListener(this);place(parent.getWidth()-getWidth()-dp(5),parent.getHeight()-getHeight()-dp(5));bringToFront();
+            removeOnLayoutChangeListener(this);restorePosition();bringToFront();
         }});
+        parentResize=(view,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l!=or-ol||b-t!=ob-ot)post(()->{if(getParent()==parent)restorePosition();});
+        };
+        parent.addOnLayoutChangeListener(parentResize);
         requestLayout();invalidate();
+    }
+    private void restorePosition(){
+        float x=position.getFloat("x",1f),y=position.getFloat("y",1f);
+        if(Float.isNaN(x)||Float.isInfinite(x))x=1f;
+        if(Float.isNaN(y)||Float.isInfinite(y))y=1f;
+        place(x*Math.max(0,parent.getWidth()-getWidth()-dp(5)),y*Math.max(0,parent.getHeight()-getHeight()-dp(5)));
+    }
+    private void savePosition(){
+        float w=parent.getWidth()-getWidth()-dp(5),h=parent.getHeight()-getHeight()-dp(5);
+        android.content.SharedPreferences.Editor edit=position.edit();
+        if(w>0)edit.putFloat("x",Math.max(0f,Math.min(1f,getX()/w)));
+        if(h>0)edit.putFloat("y",Math.max(0f,Math.min(1f,getY()/h)));
+        edit.apply();
     }
     private void place(float x,float y){
         setX(Math.max(0,Math.min(x,Math.max(0,parent.getWidth()-getWidth()))));
@@ -51,12 +76,12 @@ public final class ForjaCompactKeyboard extends LinearLayout {
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(host);r.setGravity(Gravity.CENTER);return r;}
     private Button button(String text){
-        Button b=new Button(host);b.setText(text);b.setTextSize(12);b.setTextColor(0xffe8dfcd);b.setAllCaps(false);
+        Button b=new Button(host);b.setText(text);b.setTextSize(medium?14:12);b.setTextColor(0xffe8dfcd);b.setAllCaps(false);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);
         b.setBackgroundColor(0xff343434);b.setFocusable(false);return b;
     }
     private void key(LinearLayout line,String label,float weight,Runnable run){
-        Button b=button(label);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(29),weight);p.setMargins(dp(1),dp(1),dp(1),dp(1));line.addView(b,p);b.setOnClickListener(v->run.run());
+        Button b=button(label);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(medium?34:29),weight);p.setMargins(dp(1),dp(1),dp(1),dp(1));line.addView(b,p);b.setOnClickListener(v->run.run());
     }
     private void letters(String text){
         LinearLayout line=row();keys.addView(line,new LinearLayout.LayoutParams(-1,-2));
@@ -78,6 +103,10 @@ public final class ForjaCompactKeyboard extends LinearLayout {
         key(tools,"⌫",1,()->sink.key("\b"));
         key(tools,"OK",1,()->sink.key("\n"));
         post(()->place(getX(),getY()));
+    }
+    @Override protected void onDetachedFromWindow(){
+        if(parentResize!=null){parent.removeOnLayoutChangeListener(parentResize);parentResize=null;}
+        super.onDetachedFromWindow();
     }
     public void dismiss(){if(getParent()!=parent)return;parent.removeView(this);if(closed!=null)closed.run();}
 }

@@ -206,7 +206,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         keyboard=new ForjaCompactKeyboard(host,this,s->{
             hideAndroidKeyboard();send("text:"+encoded(s));
             if(automatic&&"\n".equals(s))closeKeyboard();
-        },()->{keyboard=null;automaticKeyboard=false;updateVisibility();});
+        },()->{keyboard=null;automaticKeyboard=false;updateVisibility();},controlEditor.keyboardMedium(),controlEditor.keyboardScope());
         updateVisibility();keyboard.bringToFront();bringToFront();requestLayout();invalidate();
     }
     // Modal Forja panels and the game keyboard consume blank-area touches so
@@ -271,7 +271,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
             if(key.equals("\b")){if(name.length()>0)name.deleteCharAt(name.length()-1);}
             else if(name.length()<48)name.append(key);
             preview.setText(name.length()==0?"Nome opcional":name.toString());
-        },()->keyboard=null);
+        },()->keyboard=null,controlEditor.keyboardMedium(),controlEditor.keyboardScope());
     }
     private void slotExtras(int n,JSONObject s){
         slotPanelBusy=true;menu.removeAllViews();menu.addView(title("Opções do slot"));
