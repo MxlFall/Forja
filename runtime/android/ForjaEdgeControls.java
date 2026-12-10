@@ -267,6 +267,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
         item("Editar layout dos controles",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.edit();
         });
+        item("Mostrar / remover botões",android.R.drawable.ic_menu_preferences,true,()->{
+            closeKeyboard();opened=false;updateVisibility();controlEditor.showButtonVisibility();
+        });
         item("Direcionais / joystick",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showJoystickOptions();
         });

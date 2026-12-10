@@ -184,6 +184,7 @@ final class ForjaRpgSharedControls {
             releaseAll();controlVisible=!controlVisible;closeDrawer();
         });
         item("Editar layout dos controles",()->{releaseAll();closeDrawer();editor.edit();});
+        item("Mostrar / remover botões",()->{releaseAll();closeDrawer();editor.showButtonVisibility();});
         item("Direcionais / joystick",()->{releaseAll();closeDrawer();editor.showJoystickOptions();});
         item("Aparência dos botões",()->{releaseAll();closeDrawer();editor.showSkins();});
         item("Perfis de controle",()->{releaseAll();closeDrawer();editor.showProfiles();});

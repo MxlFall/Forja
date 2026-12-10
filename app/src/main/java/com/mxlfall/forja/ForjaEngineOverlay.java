@@ -43,6 +43,9 @@ public final class ForjaEngineOverlay extends FrameLayout {
     private ForjaInputState stickInput;
     private View[] directions=new View[0];
     private boolean joystick;
+    private final Map<String,View> buttons=new LinkedHashMap<>();
+    private final Map<String,String> buttonLabels=new LinkedHashMap<>();
+    private static final String BUTTON="button.v1.";
 
     public ForjaEngineOverlay(Activity activity,String system,String identity,Runnable changed){
         super(activity);this.activity=activity;this.changed=changed;
@@ -58,6 +61,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 Map<String,String> values=layout.snapshot();
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
                 if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
+                for(String key:buttons.keySet()){String value=definition(key);if(value!=null)values.put(BUTTON+key,value);}
                 return values;
             }
             @Override public void apply(ForjaProfileStore.Snapshot state){
@@ -70,10 +74,12 @@ public final class ForjaEngineOverlay extends FrameLayout {
         });
     }
     public void addControl(String id,String label,View view,int w,int h,boolean right,int edge,int bottom){
-        layout.add(id,label,view,w,h,right,edge,bottom);
+        addControl(id,label,view,w,h,right,edge,bottom,100,100);
     }
     public void addControl(String id,String label,View view,int w,int h,boolean right,int edge,int bottom,int size,int opacity){
         layout.add(id,label,view,w,h,right,edge,bottom,size,opacity);
+        buttons.put(id,view);buttonLabels.put(id,label);
+        applyButtonVisibility();
     }
     /** Optional digital stick, using the engine's own key codes and shared touch ownership. */
     public void addJoystick(ForjaInputState input,int left,int up,int right,int down,View[] arrows,int size,int opacity){
@@ -85,16 +91,50 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     public void resetJoystick(){if(stick!=null)stick.reset();}
     private void applyJoystick(){
-        if(stick==null)return;
+        if(stick==null){applyButtonVisibility();return;}
         resetJoystick();stickInput.releaseAll();
         boolean enabled="true".equals(inherited.get("joystick"));
         int model=1;
         try{model=Integer.parseInt(inherited.get("joystick.model"));}catch(NumberFormatException ignored){}
         if(!universal){enabled=prefs.getBoolean("joystick",enabled);model=prefs.getInt("joystick.model",model);}
         joystick=enabled;stick.setModel(model);
-        for(View arrow:directions)arrow.setVisibility(enabled?GONE:VISIBLE);
+        applyButtonVisibility();
         stick.setVisibility(enabled?VISIBLE:GONE);
         layout.requestLayout();
+    }
+    private String definition(String id){
+        String value=inherited.get(BUTTON+id);
+        return universal?value:prefs.getString(BUTTON+id,value);
+    }
+    private boolean direction(View view){for(View arrow:directions)if(view==arrow)return true;return false;}
+    private void applyButtonVisibility(){
+        for(Map.Entry<String,View> e:buttons.entrySet()){
+            boolean hidden="off".equals(definition(e.getKey()))||(joystick&&direction(e.getValue()));
+            e.getValue().setVisibility(hidden?GONE:VISIBLE);
+        }
+        layout.requestLayout();
+    }
+    /** Hide or restore an existing button. The independent Forja launcher is never removed. */
+    public void showButtonVisibility(){
+        if(!editable()||buttons.isEmpty())return;
+        List<String> ids=new ArrayList<>(buttons.keySet());
+        String[] labels=new String[ids.size()];boolean[] enabled=new boolean[ids.size()];
+        for(int i=0;i<ids.size();i++){
+            labels[i]=buttonLabels.get(ids.get(i));enabled[i]=!"off".equals(definition(ids.get(i)));
+        }
+        new AlertDialog.Builder(activity).setTitle("Botões disponíveis")
+            .setMultiChoiceItems(labels,enabled,(d,i,checked)->enabled[i]=checked)
+            .setPositiveButton("Salvar",(d,w)->{
+                if(!editable())return;
+                resetJoystick();if(stickInput!=null)stickInput.releaseAll();
+                SharedPreferences.Editor change=prefs.edit();
+                for(int i=0;i<ids.size();i++){
+                    String key=ids.get(i),old=definition(key);
+                    boolean was=!"off".equals(old);
+                    if(was!=enabled[i])change.putString(BUTTON+key,enabled[i]?"default":"off");
+                }
+                change.apply();applyButtonVisibility();
+            }).setNegativeButton("Cancelar",null).show();
     }
     public void showJoystickOptions(){
         if(stick==null||!editable())return;
