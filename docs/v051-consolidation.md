@@ -11,6 +11,14 @@ Requisitos do titular (10/12/2026). Não considerar a lista abaixo integralmente
 - Captura e demais controles opcionais: editar, remover/restaurar e mapear onde suportado, preservando funções e perfis existentes. Não esconder Forja por perfil; ocultar interface temporariamente é uma operação distinta.
 - Revisar controles duplicados, sobreposições, combinações e estados presos; testes reais em Ren'Py 7/8 e RPG Maker XP/VX/Ace/MV/MZ.
 
+## Teclado integrado aos controles
+- Localização: Configurações > Controles > Teclado, também na configuração individual e nos perfis de controle.
+- Modos persistentes: Android (comportamento anterior, padrão para migração), Forja manual e Forja automático. Precedência geral/sistema/perfil/jogo conforme as regras dos controles, sem perder a escolha anterior ao desativar o perfil universal.
+- Automático: abrir o teclado Forja ao detectar uma solicitação real de entrada de texto, impedir a abertura do IME Android nos campos interceptados, enviar caracteres (incluindo acentos), apagar, confirmar e cancelar ao campo correto. Não interferir em teclado físico, menus de seleção ou gestos comuns.
+- Preservar tamanhos pequeno/médio, opção de memorizar posição e fechar ao confirmar. Não criar serviço IME global nem coletar conteúdo digitado.
+- Implementar adaptadores distintos para Ren'Py 7/8, RPG Maker MV/MZ (WebView) e RGSS (XP/VX/VX Ace). Investigar sinais de foco/input de cada motor; jogos com entrada personalizada podem exigir fallback manual ou Android. Nunca bloquear a única forma funcional de digitação.
+- Testar foco, troca de jogo, suspensão/retorno, campos de nome e texto, acentos PT-BR, confirmação, cancelamento, troca de modo e restauração de preferências. Não considerar o modo automático implementado antes dos testes de integração e em aparelho real.
+
 ## Pacote
 - Inventariar ZIP antigo e imagens individuais, referências de paths e aliases em cada motor. Remover apenas duplicatas comprovadamente dispensáveis após migração e validação do novo pacote; conservar logos e recursos de fallback necessários. Não apagar dados importados pelo usuário, nem bibliotecas nativas necessárias.
 - Comparar tamanho APK anterior (180751181 bytes) e novo, por categoria; não atribuir todo tamanho do APK a imagens.
