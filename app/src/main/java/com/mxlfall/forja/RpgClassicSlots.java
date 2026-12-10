@@ -3,12 +3,14 @@ package com.mxlfall.forja;
 import java.io.*;
 import java.util.*;
 
-/** Five named copies of existing native saves, never a live memory snapshot.
+/** Six named copies and one independent quick copy of existing native saves, never a live memory snapshot.
  * Recovery directories are independent play-throughs, not active-save overwrites.
  */
 final class RpgClassicSlots {
     private final File active,copies,recoveries,index;
     private final int version;
+    static final int NORMAL_COUNT=6, QUICK=7;
+    private static String prefix(int n){return n==QUICK?"quick.":n+"."; }
     static final class Slot {
         final int number;final String revision,copy,name;final long time;
         Slot(int n,String r,String c,String name,long t){number=n;revision=r;copy=c;this.name=name;time=t;}
@@ -63,11 +65,11 @@ final class RpgClassicSlots {
         }finally{temp.delete();}
     }
     private Slot get(Properties p,int n)throws IOException{
-        if(n<1||n>5)throw new IOException("Slot inválido.");
-        String prefix=n+".",copy=p.getProperty(prefix+"copy","");
+        if(n<1||n>QUICK)throw new IOException("Slot inválido.");
+        String prefix=prefix(n),copy=p.getProperty(prefix+"copy","");
         if(copy.isEmpty())return new Slot(n,"-","","",0);
         if(!copy.matches("slot-[0-9a-f-]{36}")||!safe(new File(copies,copy)).isDirectory())throw new IOException("Cópia de slot inexistente ou inválida.");
-        String rev=p.getProperty(prefix+"revision",""),name=p.getProperty(prefix+"name","");
+        String rev=p.getProperty(prefix+"revision",""),name=n==QUICK?"":p.getProperty(prefix+"name","");
         if(!rev.matches("[0-9a-f-]{36}")||name.length()>48)throw new IOException("Metadados inválidos.");
         try{return new Slot(n,rev,copy,name,Long.parseLong(p.getProperty(prefix+"time","0")));}
         catch(NumberFormatException e){throw new IOException("Data inválida.",e);}
@@ -76,15 +78,15 @@ final class RpgClassicSlots {
         Slot s=get(p,n);if(!s.revision.equals(rev))throw new IOException("O slot mudou. Selecione novamente.");return s;
     }
     private void set(Properties p,Slot s){
-        String k=s.number+".";p.setProperty(k+"copy",s.copy);p.setProperty(k+"revision",s.revision);p.setProperty(k+"name",s.name);p.setProperty(k+"time",Long.toString(s.time));
+        String k=prefix(s.number);p.setProperty(k+"copy",s.copy);p.setProperty(k+"revision",s.revision);p.setProperty(k+"name",s.name);p.setProperty(k+"time",Long.toString(s.time));
     }
     private String revision(){return UUID.randomUUID().toString();}
     synchronized Slot[] list()throws IOException{
-        Properties p=read();Slot[] result=new Slot[5];for(int i=1;i<=5;i++)result[i-1]=get(p,i);return result;
+        Properties p=read();Slot[] result=new Slot[QUICK];for(int i=1;i<=QUICK;i++)result[i-1]=get(p,i);return result;
     }
     private void discardUnreferenced(Properties p,String copy){
         if(copy.isEmpty())return;
-        for(int n=1;n<=5;n++)if(copy.equals(p.getProperty(n+".copy")))return;
+        for(int n=1;n<=QUICK;n++)if(copy.equals(p.getProperty(prefix(n)+"copy")))return;
         // If verification/cleanup fails, retain the old bytes; never risk active saves.
         try{RpgSaveCopies.discard(copies,copy,version);}catch(IOException ignored){}
     }
@@ -96,7 +98,9 @@ final class RpgClassicSlots {
         try{write(p);}catch(IOException e){discardUnreferenced(read(),snapshot.getName());throw e;}
         discardUnreferenced(p,old.copy);return next;
     }
+    synchronized Slot saveQuick()throws IOException{return save(QUICK,get(read(),QUICK).revision);}
     synchronized void rename(int n,String revision,String name)throws IOException{
+        if(n==QUICK)throw new IOException("O slot rápido não pode ser renomeado.");
         Properties p=read();Slot s=check(p,n,revision);
         if(!s.occupied()||name==null||name.length()>48||name.indexOf('\0')>=0)throw new IOException("Nome inválido.");
         set(p,new Slot(n,revision(),s.copy,name.trim(),s.time));write(p);
@@ -104,7 +108,7 @@ final class RpgClassicSlots {
     synchronized void delete(int n,String revision)throws IOException{
         Properties p=read();Slot old=check(p,n,revision);
         if(!old.occupied())throw new IOException("Slot vazio.");
-        for(String k:new String[]{"copy","revision","name","time"})p.remove(n+"."+k);
+        for(String k:new String[]{"copy","revision","name","time"})p.remove(prefix(n)+k);
         write(p);discardUnreferenced(p,old.copy);
     }
     synchronized File recover(int n,String revision)throws IOException{

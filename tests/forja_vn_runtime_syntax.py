@@ -105,3 +105,11 @@ assert java_values==[(15,64,0),(20,64,2),(30,128,8),(0,0,-1),(60,256,32)]
 for fps,cache,predict in java_values:
     assert fps in (0,15,20,30,60) and cache in (0,64,128,160,256) and predict in (-1,0,2,8,16,32)
 print("RenPy performance presets are consistent across Java and runtime.")
+
+# The quick slot must have its own save identifier, not reuse any numbered save.
+name_node=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=="_forja_slot_name")
+name_source=ast.Module(body=[name_node],type_ignores=[])
+namespace={}
+exec(compile(name_source,"slot-name","exec"),namespace)
+assert [namespace["_forja_slot_name"](i) for i in range(1,8)]==["forja-1","forja-2","forja-3","forja-4","forja-5","forja-6","forja-quick"]
+print("RenPy normal and independent quick slot identifiers verified.")

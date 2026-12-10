@@ -11,6 +11,7 @@ on:
       - 'runtime/android/**'
       - 'runtime/forja_controls.rpy'
       - 'tests/forja_vn_runtime_syntax.py'
+      - 'tests/RpgClassicSlotsTest.java'
       - 'runtime/rpgm/**'
       - 'tools/rpgm_integrated_lab.py'
       - 'tools/renpy_build.py'
@@ -79,6 +80,10 @@ jobs:
           java -cp /tmp/forja-input ForjaProfileRulesTest
           javac -cp /tmp/forja-input -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaPlayerInput.java tools/ForjaPlayerInputTest.java
           java -cp /tmp/forja-input ForjaPlayerInputTest
+      - name: Testar slots RGSS e preservação dos saves
+        run: |
+          javac -encoding UTF-8 -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java app/src/main/java/com/mxlfall/forja/RpgClassicSlots.java tests/RpgClassicSlotsTest.java
+          java -cp /tmp/forja-input com.mxlfall.forja.RpgClassicSlotsTest
       - name: Validar desempenho e regressões MV/MZ
         run: |
           node tests/rpgm_modern_performance_test.js

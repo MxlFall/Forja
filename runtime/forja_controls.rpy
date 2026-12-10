@@ -340,6 +340,8 @@ init 999 python:
         # Thumbnails come from the actual save ZIP, not the Android overlay.
         import base64 as _forja_b64
         import zipfile as _forja_zip
+        def _forja_slot_name(number):
+            return "forja-quick" if str(number) == "7" else "forja-%s" % number
         def _forja_slot_path(name):
             return _forja_os.path.join(_forja_os.environ.get("FORJA_SLOT_DIR") or _forja_os.environ["FORJA_SAVE_DIR"], name + renpy.savegame_suffix)
         def _forja_slot_revision(name):
@@ -406,12 +408,12 @@ init 999 python:
             try:
                 slots = []
                 labels = _forja_slot_labels()
-                for slot in range(1, 6):
-                    name = "forja-%d" % slot
+                for slot in range(1, 8):
+                    name = _forja_slot_name(slot)
                     occupied = _forja_slot_occupied(name)
-                    label = labels.get(name, u"") if occupied else u""
+                    label = labels.get(name, u"") if occupied and slot != 7 else u""
                     thumb = occupied and thumbnails and _forja_slot_thumb(name, slot)
-                    slots.append({"occupied":occupied, "name":label[:48], "revision":_forja_slot_revision(name),
+                    slots.append({"id":slot, "quick":slot == 7, "occupied":occupied, "name":label[:48], "revision":_forja_slot_revision(name),
                         "thumb":bool(thumb), "time":_forja_slot_time(name) if occupied else ""})
                 path = _forja_os.path.join(_forja_bridge, "state.json")
                 gamepath = _forja_os.environ.get("FORJA_GAME_CONFIG_PATH", "")
@@ -495,12 +497,19 @@ init 999 python:
                         pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key, unicode=text, mod=0, repeat=False, scancode=0))
                     else:
                         pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text=text))
+                elif command == "quick_save":
+                    _forja_refresh_slots[0] = 4
+                    FileSave(_forja_slot_name(7), slot=True, confirm=False)()
+                    _forja_write_state(True)
+                    return
                 elif command.startswith(("save:", "load:", "delete:", "rename:")):
                     parts = command.split(":", 3)
-                    if len(parts) < 3 or parts[1] not in ("1","2","3","4","5"):
+                    if len(parts) < 3 or parts[1] not in ("1","2","3","4","5","6","7"):
                         return
                     action, number, revision = parts[:3]
-                    name = "forja-" + number
+                    name = _forja_slot_name(number)
+                    if number == "7" and action == "rename":
+                        return
                     if revision != _forja_slot_revision(name):
                         _forja_write_state(True)
                         renpy.notify("O slot mudou. Abra o menu e confirme novamente.")
@@ -620,16 +629,17 @@ screen forja_runtime_controls():
                             textbutton "Fechar" text_size unit action [SetScreenVariable("slots_mode", ""), SetScreenVariable("expanded", False)]
                         if slots_mode:
                             text ("Salvar slot" if slots_mode == "save" else "Carregar slot") color "#D7B66D" size unit
-                            for slot in range(1, 6):
-                                $ slot_name = "forja-%d" % slot
+                            for slot in range(1, 8):
+                                $ slot_name = _forja_slot_name(slot)
+                                $ slot_title = "Slot rápido" if slot == 7 else "Slot %02d" % slot
                                 $ occupied = FileLoadable(slot_name, slot=True)
                                 $ stamp = FileTime(slot_name, format="%d/%m/%Y %H:%M", empty="Vazio", slot=True)
                                 vbox:
                                     spacing 2
                                     if slots_mode == "save":
-                                        textbutton ("Slot %02d — %s" % (slot, "Ocupado" if occupied else "Vazio")) text_size unit action FileSave(slot_name, slot=True, confirm=True)
+                                        textbutton ("%s — %s" % (slot_title, "Ocupado" if occupied else "Vazio")) text_size unit action FileSave(slot_name, slot=True, confirm=(slot != 7))
                                     else:
-                                        textbutton ("Slot %02d — %s" % (slot, "Ocupado" if occupied else "Vazio")) text_size unit sensitive occupied action FileLoad(slot_name, slot=True, confirm=True)
+                                        textbutton ("%s — %s" % (slot_title, "Ocupado" if occupied else "Vazio")) text_size unit sensitive occupied action FileLoad(slot_name, slot=True, confirm=True)
                                     if occupied:
                                         text stamp size int(unit*0.8) color "#C6C0B5"
                             textbutton "Voltar" text_size unit action SetScreenVariable("slots_mode", "")

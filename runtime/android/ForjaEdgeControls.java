@@ -243,7 +243,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         }
         row.addView(thumb,new LinearLayout.LayoutParams(dp(56),dp(35)));
         LinearLayout labels=column();labels.setGravity(Gravity.LEFT);labels.setPadding(dp(5),0,0,0);
-        TextView name=title("Slot "+String.format(Locale.ROOT,"%02d",n)+(filled&&!s.optString("name","").isEmpty()?" • "+s.optString("name"):""));
+        TextView name=title((n==7?"Slot rápido":"Slot "+String.format(Locale.ROOT,"%02d",n))+(n!=7&&filled&&!s.optString("name","").isEmpty()?" • "+s.optString("name"):""));
         name.setTextSize(12);name.setPadding(0,0,0,0);name.setMaxLines(2);labels.addView(name);
         TextView date=new TextView(host);date.setTextSize(11);date.setTextColor(0xffb9b4a9);date.setText(filled?s.optString("time","Salvo"):"Vazio");labels.addView(date);
         row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.setBackgroundColor(0xff292929);
@@ -276,7 +276,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private void slotExtras(int n,JSONObject s){
         slotPanelBusy=true;menu.removeAllViews();menu.addView(title("Opções do slot"));
         menu.addView(slotCard(n,s,true,()->{}));
-        item("Renomear",true,()->editSlot(n,s));
+        if(n!=7)item("Renomear",true,()->editSlot(n,s));
         item("Excluir",true,()->confirmSlot("delete",n,s));
         item("Voltar",true,()->{slotPanelBusy=false;renderMenu();});
     }
@@ -291,12 +291,13 @@ public final class ForjaEdgeControls extends RelativeLayout {
             }
             menu.addView(tabs);
             JSONArray slots=state.optJSONArray("slots");
-            for(int i=1;i<=5;i++){
+            for(int i=1;i<=7;i++){
                 final int n=i;final JSONObject s=slots==null?null:slots.optJSONObject(i-1);
                 boolean filled=s!=null&&s.optBoolean("occupied");
                 LinearLayout item=slotCard(n,s,s!=null&&(mode.equals("save")||filled),()->{
                     if(s==null)return;
-                    if(s.optBoolean("occupied"))confirmSlot(mode,n,s);
+                    if(n==7&&mode.equals("save"))sendSlot("quick_save");
+                    else if(s.optBoolean("occupied"))confirmSlot(mode,n,s);
                     else if(mode.equals("save"))sendSlot("save:"+n+":"+s.optString("revision","-"));
                 });
                 if(filled){Button more=new Button(host);more.setText("⋮");more.setTextColor(0xffd7b66d);more.setTextSize(16);more.setPadding(0,0,0,0);more.setMinWidth(0);more.setMinimumWidth(0);more.setBackgroundColor(0xff292929);item.addView(more,new LinearLayout.LayoutParams(dp(28),dp(36)));more.setOnClickListener(v->slotExtras(n,s));item.setOnLongClickListener(v->{slotExtras(n,s);return true;});}

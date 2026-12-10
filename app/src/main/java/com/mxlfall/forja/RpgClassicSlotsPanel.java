@@ -47,7 +47,7 @@ public final class RpgClassicSlotsPanel {
     }
     private void refresh(){task(()->null);}
     private String label(RpgClassicSlots.Slot s){
-        return String.format(Locale.ROOT,"Slot %02d",s.number)+(s.name.isEmpty()?"":" • "+s.name)+"\n"+
+        return (s.number==RpgClassicSlots.QUICK?"Slot rápido":String.format(Locale.ROOT,"Slot %02d",s.number))+(s.name.isEmpty()?"":" • "+s.name)+"\n"+
             (s.occupied()?new java.text.SimpleDateFormat("dd/MM/yy HH:mm",Locale.ROOT).format(new Date(s.time)):"Vazio");
     }
     private void render(){
@@ -62,10 +62,11 @@ public final class RpgClassicSlotsPanel {
         if(slots!=null)for(RpgClassicSlots.Slot s:slots){
             LinearLayout line=new LinearLayout(host);
             Button b=button(label(s),()->{
-                if(mode.equals("save")&&!s.occupied())task(()->{model.save(s.number,s.revision);return "Cópia verificada criada.";});
+                if(mode.equals("save")&&s.number==RpgClassicSlots.QUICK)task(()->{model.saveQuick();return "Cópia rápida verificada.";});
+                else if(mode.equals("save")&&!s.occupied())task(()->{model.save(s.number,s.revision);return "Cópia verificada criada.";});
                 else if(s.occupied())confirm(mode,s);
             });
-            b.setContentDescription("Slot "+String.format(Locale.ROOT,"%02d",s.number));
+            b.setContentDescription(s.number==RpgClassicSlots.QUICK?"Slot rápido":"Slot "+String.format(Locale.ROOT,"%02d",s.number));
             b.setEnabled(mode.equals("save")||s.occupied());line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
             if(s.occupied()){Button more=button("⋮",()->extras(s));more.setContentDescription("Opções do slot "+s.number);line.addView(more,new LinearLayout.LayoutParams(dp(32),-2));b.setOnLongClickListener(v->{extras(s);return true;});}
             drawer.addView(line);
@@ -83,7 +84,7 @@ public final class RpgClassicSlotsPanel {
         item("Cancelar",()->render());
     }
     private void extras(RpgClassicSlots.Slot s){
-        drawer.removeAllViews();note(label(s));item("Renomear",()->rename(s));item("Excluir",()->confirm("delete",s));item("Voltar",()->render());
+        drawer.removeAllViews();note(label(s));if(s.number!=RpgClassicSlots.QUICK)item("Renomear",()->rename(s));item("Excluir",()->confirm("delete",s));item("Voltar",()->render());
     }
     private void rename(RpgClassicSlots.Slot s){
         drawer.removeAllViews();StringBuilder name=new StringBuilder(s.name);

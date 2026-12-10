@@ -15,7 +15,7 @@ public final class RpgClassicSlotsTest {
                 String ext=new String[]{"","rxdata","rvdata","rvdata2"}[v];
                 File save=new File(active,"Save01."+ext);
                 RpgClassicSlots slots=new RpgClassicSlots(active,root,v);
-                ok(!slots.list()[0].occupied(),"empty");
+                ok(slots.list().length==7&&!slots.list()[0].occupied()&&!slots.list()[5].occupied()&&!slots.list()[6].occupied(),"seven initially empty");
                 reject(()->slots.save(1,"-"));
                 Files.write(save.toPath(),new byte[]{1,2,3});
                 RpgClassicSlots.Slot first=slots.save(1,"-");
@@ -40,6 +40,18 @@ public final class RpgClassicSlotsTest {
                 ok(!slots.list()[0].occupied()&&slots.list()[1].occupied(),"delete one slot");
                 ok(recovered.isDirectory()&&RpgClassicSlots.recoveries(root,v).length==1,"recovery retained");
                 ok(Arrays.equals(Files.readAllBytes(save.toPath()),new byte[]{4,5,6}),"active untouched");
+                RpgClassicSlots.Slot sixth=slots.save(6,"-");
+                RpgClassicSlots.Slot quick=slots.saveQuick();
+                reject(()->slots.rename(7,quick.revision,"Não permitido"));
+                Files.write(save.toPath(),new byte[]{7,8,9});
+                RpgClassicSlots.Slot nextQuick=slots.saveQuick();
+                reject(()->slots.delete(7,quick.revision));
+                ok(slots.list()[5].revision.equals(sixth.revision)&&slots.list()[6].revision.equals(nextQuick.revision),"separate sixth and quick");
+                File q=slots.recover(7,nextQuick.revision);
+                ok(Arrays.equals(Files.readAllBytes(new File(q,save.getName()).toPath()),new byte[]{7,8,9}),"quick overwrite");
+                slots.delete(7,nextQuick.revision);
+                ok(slots.list()[5].occupied()&&!slots.list()[6].occupied()&&slots.list()[1].occupied(),"quick delete preserves normal slots");
+                ok(Arrays.equals(Files.readAllBytes(save.toPath()),new byte[]{7,8,9}),"active untouched by quick");
                 System.out.println("FORJA_CLASSIC_SLOTS OK RGSS"+v);
             }
         }finally{try(java.util.stream.Stream<Path> paths=Files.walk(temp.toPath())){for(Path p:(Iterable<Path>)paths.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(p);}}
