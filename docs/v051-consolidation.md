@@ -11,6 +11,12 @@ Requisitos do titular (10/12/2026). Não considerar a lista abaixo integralmente
 - Captura e demais controles opcionais: editar, remover/restaurar e mapear onde suportado, preservando funções e perfis existentes. Não esconder Forja por perfil; ocultar interface temporariamente é uma operação distinta.
 - Revisar controles duplicados, sobreposições, combinações e estados presos; testes reais em Ren'Py 7/8 e RPG Maker XP/VX/Ace/MV/MZ.
 
+## Cor dos controles — escolha do titular
+- Somente Branco (padrão, preserva a aparência atual) e Dourado (opcional).
+- Reutilizar todos os modelos e desenhos do pacote atual. Aplicar recoloração por código preservando máscara alfa, transparência, proporções e detalhes; sem fundo preto e sem duplicação de PNGs. Não criar modelos geométricos novos em substituição aos originais.
+- Cor em Configurações > Controles > Aparência dos botões, persistida por perfil/jogo conforme regras existentes. Preservar tamanho, opacidade, posição, mapeamento e escolha de modelo.
+- Sem outras cores, seletor personalizado ou alterações obrigatórias na aparência atual nesta etapa. Validar todos os tipos de controles nos motores integrados.
+
 ## Teclado integrado aos controles
 - Localização: Configurações > Controles > Teclado, também na configuração individual e nos perfis de controle.
 - Modos persistentes: Android (comportamento anterior, padrão para migração), Forja manual e Forja automático. Precedência geral/sistema/perfil/jogo conforme as regras dos controles, sem perder a escolha anterior ao desativar o perfil universal.
