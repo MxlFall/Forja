@@ -9,7 +9,7 @@ env:
   FORJA_RGSS_LAB_ABIS: arm64-v8a,armeabi-v7a,x86_64
 jobs:
   universal:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[universal-ci]')
+    if: ${{ github.event.repository.private == true && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[universal-ci]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:

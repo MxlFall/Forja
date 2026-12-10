@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   modern:
-    if: inputs.run_for_candidate == true || github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[integration-ci]') && !contains(github.event.head_commit.message || '', '[candidate-prep]') && !contains(github.event.head_commit.message || '', '[modern-candidate]'))
+    if: ${{ github.event.repository.private == true && (inputs.run_for_candidate == true || github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[integration-ci]') && !contains(github.event.head_commit.message || '', '[candidate-prep]') && !contains(github.event.head_commit.message || '', '[modern-candidate]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

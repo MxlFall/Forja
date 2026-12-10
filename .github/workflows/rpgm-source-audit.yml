@@ -13,6 +13,7 @@ permissions:
   contents: read
 jobs:
   inventory:
+    if: ${{ github.event.repository.private == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

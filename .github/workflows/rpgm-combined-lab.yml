@@ -14,7 +14,7 @@ env:
   FORJA_RGSS_LAB_ABIS: ${{ (inputs.all_abis || contains(github.event.head_commit.message || '', '[all-abis]')) && 'arm64-v8a,armeabi-v7a,x86_64' || 'x86_64' }}
 jobs:
   native:
-    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[audit-only]') && !contains(github.event.head_commit.message || '', '[local-ci]') && !contains(github.event.head_commit.message || '', '[universal-ci]') && !contains(github.event.head_commit.message || '', '[private-candidate]'))
+    if: ${{ github.event.repository.private == true && (github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message || '', '[audit-only]') && !contains(github.event.head_commit.message || '', '[local-ci]') && !contains(github.event.head_commit.message || '', '[universal-ci]') && !contains(github.event.head_commit.message || '', '[private-candidate]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -96,6 +96,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   combined:
+    if: ${{ github.event.repository.private == true }}
     needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -155,6 +156,7 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   smoke:
+    if: ${{ github.event.repository.private == true }}
     needs: combined
     runs-on: ubuntu-24.04
     timeout-minutes: 35

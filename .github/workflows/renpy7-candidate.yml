@@ -11,6 +11,7 @@ permissions:
   contents: read
 jobs:
   candidate:
+    if: ${{ github.event.repository.private == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

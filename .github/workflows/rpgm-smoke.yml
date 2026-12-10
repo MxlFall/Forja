@@ -17,6 +17,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: ${{ github.event.repository.private == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -95,6 +96,7 @@ jobs:
             rpgm-paths-x86_64.json
           if-no-files-found: warn
   smoke:
+    if: ${{ github.event.repository.private == true }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 35

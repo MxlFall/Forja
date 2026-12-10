@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: ${{ github.event.repository.private == true }}
     runs-on: ubuntu-latest
     steps:
       - name: Validar presença dos secrets

@@ -15,7 +15,7 @@ jobs:
     # Do not spend native compilation minutes if the Android/translation
     # checks fail first. Manual integrated-only runs still work.
     needs: [modern-check]
-    if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[integration-ci]')) && (needs.modern-check.result == 'success' || (needs.modern-check.result == 'skipped' && !contains(github.event.head_commit.message || '', '[direct-candidate]')))
+    if: ${{ github.event.repository.private == true && (always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[integration-ci]')) && (needs.modern-check.result == 'success' || (needs.modern-check.result == 'skipped' && !contains(github.event.head_commit.message || '', '[direct-candidate]')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -232,14 +232,14 @@ jobs:
           fi
 
   modern-check:
-    if: contains(github.event.head_commit.message || '', '[direct-candidate]')
+    if: ${{ github.event.repository.private == true && (contains(github.event.head_commit.message || '', '[direct-candidate]')) }}
     uses: ./.github/workflows/rpgm-modern-ci.yml
     with:
       run_for_candidate: true
     permissions:
       contents: read
   signed-candidate:
-    if: contains(github.event.head_commit.message || '', '[direct-candidate]')
+    if: ${{ github.event.repository.private == true && (contains(github.event.head_commit.message || '', '[direct-candidate]')) }}
     needs: [test, modern-check]
     uses: ./.github/workflows/forja-v040-private.yml
     with:

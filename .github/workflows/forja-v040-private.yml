@@ -21,7 +21,7 @@ env:
   FORJA_RGSS_PRIVATE_CANDIDATE: '1'
 jobs:
   universal:
-    if: inputs.validated_in_run == true || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[modern-candidate]')
+    if: ${{ github.event.repository.private == true && (inputs.validated_in_run == true || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message || '', '[modern-candidate]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
