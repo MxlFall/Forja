@@ -36,7 +36,7 @@ public final class RpgModernActivity extends Activity {
     private LinearLayout editorToolbar;
     private View menuControl,cameraControl;
     private final Map<String,View> toolButtons=new LinkedHashMap<>();
-    private boolean quickLoadPending;
+    private boolean quickLoadPending,warnedIncompatibleButtons;
     private boolean gameControlsShown;
     private boolean controlsBeforeEdit;
     private ScrollView drawerContainer;
@@ -732,9 +732,8 @@ public final class RpgModernActivity extends Activity {
     private static String normalizeCommands(String value){
         if("off".equals(value))return value;
         if(value==null)return null;
-        Set<String> list=new LinkedHashSet<>();
-        for(String action:value.split(","))if(actionIndex(action)>=0)list.add(action);
-        return list.isEmpty()?null:android.text.TextUtils.join(",",list);
+        String normalized=ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RPG_MODERN,value);
+        return normalized==null||normalized.isEmpty()?null:normalized;
     }
     private static String defaultAction(int key){
         for(int i=0;i<TOUCH_KEYS.length;i++)if(TOUCH_KEYS[i]==key)return TOUCH_ACTIONS[i];
@@ -778,11 +777,17 @@ public final class RpgModernActivity extends Activity {
             baseCommands.remove(id);skinButtons.remove(id);defaultSkins.remove(id);currentSkins.remove(id);
         }
         currentButtons.clear();
+        boolean incompatible=false;
         for(Map.Entry<String,String> e:effective.entrySet()){
             String id=e.getKey(),value=normalizeCommands(e.getValue());
             if("default".equals(e.getValue())&&baseCommands.containsKey(id))value=defaultAction(baseCommands.get(id));
-            if(value!=null&&(baseCommands.containsKey(id)||extraId(id)))currentButtons.put(id,value);
+            if(baseCommands.containsKey(id)||extraId(id)){
+                if(value!=null)currentButtons.put(id,value);
+                else{currentButtons.put(id,"off");incompatible=true;}
+            }
         }
+        if(incompatible&&!warnedIncompatibleButtons)Toast.makeText(this,"Combinações incompatíveis foram desativadas neste motor. O perfil original foi preservado.",Toast.LENGTH_LONG).show();
+        warnedIncompatibleButtons=incompatible;
         int count=0;
         for(Map.Entry<String,String> e:currentButtons.entrySet()){
             String id=e.getKey(),value=e.getValue();

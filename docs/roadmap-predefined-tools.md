@@ -25,3 +25,6 @@ Implementação inicial: registro de funções opcionais no mapeamento físico c
 
 ## Integração RGSS
 Os atalhos comuns usam o painel e o teclado existentes. Copiar saves para slot rápido executa a cópia verificada dos arquivos já gravados, sem confirmação de sobrescrita; recuperar cópia rápida exige confirmação e cria recuperação separada. Não altera saves ativos nem afirma carregar o estado da VM em execução. O usuário deverá continuar a recuperação pela biblioteca. Artes ausentes não são registradas. Validação automatizada e teste real ainda necessários.
+
+## Compatibilidade entre motores
+Combinações de jogo são aplicadas integralmente ou ficam temporariamente desativadas. Não executar apenas a parte reconhecida de uma combinação. Funções internas mapeadas fisicamente devem existir no motor atual e ser acionadas isoladamente. O perfil salvo não é regravado ao alternar o motor; a ausência de mapeamento usa o padrão, enquanto um mapeamento incompatível explícito não aciona nenhum comando. Ren'Py e RGSS ainda não executam combos de toque arbitrários importados do MV/MZ; esses botões ficam desativados até existir implementação compatível ou o usuário redefinir a função.

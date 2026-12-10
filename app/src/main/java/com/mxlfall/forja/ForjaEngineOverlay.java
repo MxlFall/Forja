@@ -151,14 +151,15 @@ public final class ForjaEngineOverlay extends FrameLayout {
         Collections.sort(unsupported);
         String signature=unsupported.toString();
         if(!unsupported.isEmpty()&&!signature.equals(lastCompatibilityWarning)){
-            Toast.makeText(activity,"Alguns comandos de toque do perfil não são suportados por este motor. Os padrões seguros foram mantidos.",Toast.LENGTH_LONG).show();
+            Toast.makeText(activity,"Alguns comandos de toque do perfil não são suportados por este motor. Os comandos incompatíveis foram desativados; o perfil original foi preservado.",Toast.LENGTH_LONG).show();
         }
         lastCompatibilityWarning=signature;
     }
     private boolean direction(View view){for(View arrow:directions)if(view==arrow)return true;return false;}
     private void applyButtonVisibility(){
         for(Map.Entry<String,View> e:buttons.entrySet()){
-            boolean hidden="off".equals(definition(e.getKey()))||(joystick&&direction(e.getValue()));
+            String requested=definition(e.getKey());
+            boolean hidden="off".equals(requested)||!ForjaProfileRules.nativeTouchCompatible(e.getKey(),requested)||(joystick&&direction(e.getValue()));
             layout.setControlEnabled(e.getValue(),!hidden);
         }
         layout.requestLayout();
@@ -169,7 +170,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         List<String> ids=new ArrayList<>(buttons.keySet());
         String[] labels=new String[ids.size()];boolean[] enabled=new boolean[ids.size()];
         for(int i=0;i<ids.size();i++){
-            labels[i]=buttonLabels.get(ids.get(i));enabled[i]=!"off".equals(definition(ids.get(i)));
+            String id=ids.get(i),requested=definition(id);labels[i]=buttonLabels.get(id);enabled[i]=!"off".equals(requested)&&ForjaProfileRules.nativeTouchCompatible(id,requested);
         }
         new AlertDialog.Builder(activity).setTitle("Botões disponíveis")
             .setView(ForjaControlPreviews.choices(activity,labels,enabled,i->ForjaControlPreviews.view(buttons.get(ids.get(i)))))
@@ -179,7 +180,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 SharedPreferences.Editor change=prefs.edit();
                 for(int i=0;i<ids.size();i++){
                     String key=ids.get(i),old=definition(key);
-                    boolean was=!"off".equals(old);
+                    boolean was=!"off".equals(old)&&ForjaProfileRules.nativeTouchCompatible(key,old);
                     if(was!=enabled[i])change.putString(BUTTON+key,ForjaProfileRules.nativeTouchDefinition(key,enabled[i]?null:"off"));
                 }
                 change.apply();applyButtonVisibility();

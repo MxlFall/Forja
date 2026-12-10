@@ -112,6 +112,42 @@ public final class ForjaProfileRules {
     public static final String[] OPTIONAL_TOOL_ART={"14_forja/configuracoes.png","14_forja/ativar_controle.png","14_forja/desativar_controle.png","13_vn_rpgm/salvar_slot.png","13_vn_rpgm/teclado.png","14_forja/sair.png"};
     public static int toolIndex(String id){for(int i=0;i<OPTIONAL_TOOLS.length;i++)if(OPTIONAL_TOOLS[i].equals(id))return i;return -1;}
     public static boolean optionalTool(String id){return "quick_save".equals(id)||"quick_load".equals(id)||toolIndex(id)>=0;}
+    /** All-or-nothing compatibility for a gameplay combination. An invalid
+     * component must not silently turn a combo into a different action.
+     * Null means unsupported/absent; empty is reserved for explicit unbinding.
+     */
+    public static String normalizeGameCommands(CommandEngine engine,String value){
+        if(value==null||value.isEmpty())return value;
+        java.util.Set<String> allowed=new java.util.HashSet<>(java.util.Arrays.asList(commandIds(engine)));
+        java.util.LinkedHashSet<String> result=new java.util.LinkedHashSet<>();
+        for(String token:value.split(",",-1)){
+            if(!allowed.contains(token))return null;
+            result.add(token);
+        }
+        return String.join(",",result);
+    }
+    /** Resolve persisted numeric pad codes without partial combos or accidental
+     * fallback to another command. Internal tools must be single, available
+     * actions and never mixed with engine keycodes.
+     */
+    public static int[] resolvePadCodes(String value,int[] commands,java.util.function.IntPredicate availableTool){
+        if(value==null)return null;
+        if(value.isEmpty())return new int[0];
+        java.util.LinkedHashSet<Integer> result=new java.util.LinkedHashSet<>();
+        String[] tokens=value.split(",",-1);
+        for(String token:tokens){
+            final int code;
+            try{code=Integer.parseInt(token);}catch(NumberFormatException ex){return new int[0];}
+            if(availableTool.test(code))return tokens.length==1?new int[]{code}:new int[0];
+            boolean valid=false;
+            for(int command:commands)if(command==code){valid=true;break;}
+            if(!valid)return new int[0];
+            result.add(code);
+        }
+        int[] out=new int[result.size()];int i=0;
+        for(int code:result)out[i++]=code;
+        return out;
+    }
     /** Stable semantic defaults for the shared virtual control IDs. */
     public static String defaultTouchAction(String id){
         if(id==null)return null;

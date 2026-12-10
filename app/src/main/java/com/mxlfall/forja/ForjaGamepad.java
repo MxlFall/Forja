@@ -42,6 +42,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         forjaPreview=forja;capturePreview=capture;
         openForja=forja==null?null:()->forja.performClick();
         captureScene=capture==null?null:()->capture.performClick();
+        bindings.clear();clear();
     }
     void setQuickActions(android.view.View save,android.view.View load){
         quickSavePreview=save;quickLoadPreview=load;quickSave=save==null?null:()->save.performClick();quickLoad=load==null?null:()->load.performClick();bindings.clear();clear();
@@ -141,14 +142,17 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if("forja.quick_save".equals(value))return Integer.toString(QUICK_SAVE);
         if("forja.quick_load".equals(value))return Integer.toString(QUICK_LOAD);
         for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++)if(("forja."+ForjaProfileRules.OPTIONAL_TOOLS[i]).equals(value))return Integer.toString(-10100-i);
+        String normalized=ForjaProfileRules.normalizeGameCommands(engine,value);
+        // Explicit incompatible mappings are temporarily unbound, not partially
+        // applied or replaced with a possibly destructive default key.
+        if(normalized==null)return "";
         StringBuilder out=new StringBuilder();
-        for(String token:value.split(",")){
+        for(String token:normalized.split(",")){
             for(int i=0;i<ACTIONS.length;i++)if(ACTIONS[i].equals(token)){
                 if(out.length()>0)out.append(',');out.append(COMMANDS[i]);break;
             }
         }
-        // A mapping containing only unsupported commands should use the engine default.
-        return out.length()==0?null:out.toString();
+        return out.toString();
     }
     void useProfile(Map<String,String> settings,boolean exclusive){
         clear();bindings.clear();this.exclusive=exclusive;
@@ -168,19 +172,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(cached!=null)return cached;
         String value=digital(inherited.get(PAD_PREFIX+id));
         if(!exclusive)value=profile.getString(id,value);
-        int[] result=defaults(key);
-        if(value!=null){
-            ArrayList<Integer> list=new ArrayList<>();
-            for(String item:value.split(",")){
-                try{
-                    int n=Integer.parseInt(item);
-                    if(function(n)!=null){list.clear();list.add(n);break;}
-                    for(int allowed:COMMANDS)if(n==allowed&&!list.contains(n))list.add(n);
-                }catch(NumberFormatException ignored){}
-            }
-            result=new int[list.size()];
-            for(int i=0;i<result.length;i++)result[i]=list.get(i);
-        }
+        int[] result=ForjaProfileRules.resolvePadCodes(value,COMMANDS,code->function(code)!=null);
+        if(result==null)result=defaults(key);
         bindings.put(id,result);
         return result;
     }

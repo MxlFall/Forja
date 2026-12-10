@@ -75,6 +75,20 @@ public final class ForjaProfileRulesTest {
         if(ForjaProfileRules.commandLabels(ForjaProfileRules.CommandEngine.RENPY)[2].equals(ForjaProfileRules.commandLabels(ForjaProfileRules.CommandEngine.RPG_MODERN)[2]))throw new AssertionError("Distinct advance behavior");
         eq("android",ForjaProfileRules.keyboardMode(null));eq("android",ForjaProfileRules.keyboardMode("invalid"));eq("auto",ForjaProfileRules.keyboardMode("auto"));eq("manual",ForjaProfileRules.keyboardMode("manual"));
         eq(0,ForjaProfileRules.keyboardIndex("android"));eq(1,ForjaProfileRules.keyboardIndex("auto"));eq(2,ForjaProfileRules.keyboardIndex("manual"));
+        eq("confirm,left",ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RENPY,"confirm,left,confirm"));
+        eq(null,ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RENPY,"confirm,dash"));
+        eq(null,ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RPG_MODERN,"confirm,unknown"));
+        eq(null,ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RPG_MODERN,"confirm,"));
+        eq("dash,pageup",ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RGSS,"dash,pageup"));
+        int[] keys={13,27,90};java.util.function.IntPredicate tool=code->code==-10003;
+        eq(null,ForjaProfileRules.resolvePadCodes(null,keys,tool));
+        eq(0,ForjaProfileRules.resolvePadCodes("",keys,tool).length);
+        eq("[13, 27]",Arrays.toString(ForjaProfileRules.resolvePadCodes("13,27,13",keys,tool)));
+        eq(0,ForjaProfileRules.resolvePadCodes("13,99",keys,tool).length);
+        eq(0,ForjaProfileRules.resolvePadCodes("13,-10003",keys,tool).length);
+        eq(0,ForjaProfileRules.resolvePadCodes("-10004",keys,tool).length);
+        eq(0,ForjaProfileRules.resolvePadCodes("13,",keys,tool).length);
+        eq("[-10003]",Arrays.toString(ForjaProfileRules.resolvePadCodes("-10003",keys,tool)));
         System.out.println("ForjaProfileRules: OK");
     }
 }
