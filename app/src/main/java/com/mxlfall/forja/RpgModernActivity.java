@@ -24,7 +24,7 @@ public final class RpgModernActivity extends Activity {
     private WebView web;
     private RpgWebFiles files;
     private RpgWebSaves saves;
-    private byte[] savePatch,mediaPatch,desktopPatch;
+    private byte[] savePatch,mediaPatch,desktopPatch,performancePatch=new byte[0];
     private RpgDesktopFiles desktop;
     private RpgPluginData pluginData;
     private RpgModernConfig modernConfig;
@@ -137,6 +137,11 @@ public final class RpgModernActivity extends Activity {
             }catch(Exception e){android.util.Log.w("ForjaModern","Translation unavailable; using original data",e);}
             try(InputStream in=getAssets().open("forja-modern-save.js")){savePatch=readBounded(in,65536);}
             try(InputStream in=getAssets().open("forja-modern-media.js")){mediaPatch=readBounded(in,65536); }
+            int renderLimit=RpgModernPerformance.limit(this,home);
+            if(renderLimit>0)try(InputStream in=getAssets().open("forja-modern-performance.js")){
+                byte[] code=readBounded(in,65536);
+                ByteArrayOutputStream out=new ByteArrayOutputStream();out.write(("\nwindow.__forjaRenderLimit="+renderLimit+";\n").getBytes(StandardCharsets.UTF_8));out.write(code);performancePatch=out.toByteArray();
+            }
             if(modernConfig.desktop)try(InputStream in=getAssets().open("forja-desktop.js")){desktopPatch=readBounded(in,65536); }else desktopPatch=new byte[0];
             if(Build.VERSION.SDK_INT>=28&&!webDirectoryReady){
                 WebView.setDataDirectorySuffix("forja-modern");webDirectoryReady=true;
@@ -282,9 +287,9 @@ public final class RpgModernActivity extends Activity {
             if(requested.equals(new File(files.root,"js/"+(files.engine.equals("MZ")?"rmmz_core.js":"rpg_core.js")))){
                 byte[] code;
                 try(InputStream in=new FileInputStream(f)){code=readBounded(in,16*1024*1024);}
-                headers.put("Content-Length",Long.toString((long)desktopPatch.length+code.length+1));
+                headers.put("Content-Length",Long.toString((long)desktopPatch.length+code.length+1+performancePatch.length));
                 InputStream body="HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):
-                    new SequenceInputStream(new ByteArrayInputStream(code),new SequenceInputStream(new ByteArrayInputStream(new byte[]{10}),new ByteArrayInputStream(desktopPatch)));
+                    new SequenceInputStream(new ByteArrayInputStream(code),new SequenceInputStream(new ByteArrayInputStream(new byte[]{10}),new SequenceInputStream(new ByteArrayInputStream(desktopPatch),new ByteArrayInputStream(performancePatch))));
                 return new WebResourceResponse(mime,encoding,200,"OK",headers,body);
             }
             if(files.managers(requested)){
@@ -1058,6 +1063,7 @@ public final class RpgModernActivity extends Activity {
     private void renderSettingsMenu(){
         drawer.removeAllViews();
         drawerItem("Controles  ›",android.R.drawable.ic_menu_manage,()->renderControlsMenu());
+        drawerItem("Desempenho",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernPerformance.editGame(this,currentGame);});
         drawerItem("Compatibilidade MV/MZ",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
         drawerItem("Diagnóstico RPG Maker",android.R.drawable.ic_menu_info_details,()->{closeDrawer();showDiagnostic();});
         drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderHomeMenu());

@@ -5,6 +5,8 @@ on:
     paths:
       - 'app/src/main/java/**'
       - 'app/src/main/assets/forja-art/**'
+      - 'app/src/main/assets/forja-modern-performance.js'
+      - 'tests/rpgm_modern_performance_test.js'
       - 'tools/Forja*Test.java'
       - 'runtime/android/**'
       - 'runtime/forja_controls.rpy'
@@ -77,6 +79,12 @@ jobs:
           java -cp /tmp/forja-input ForjaProfileRulesTest
           javac -cp /tmp/forja-input -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaPlayerInput.java tools/ForjaPlayerInputTest.java
           java -cp /tmp/forja-input ForjaPlayerInputTest
+      - name: Validar desempenho e regressões MV/MZ
+        run: |
+          node tests/rpgm_modern_performance_test.js
+          node tests/rpgm_modern_media_test.js
+          node tests/rpgm_modern_save_test.js
+          node tests/rpgm_modern_slots_test.js
       - name: Usar Android SDK preinstalado no runner
         run: |
           test -d "$ANDROID_HOME"
