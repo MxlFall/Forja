@@ -282,5 +282,6 @@ public final class ForjaEngineOverlay extends FrameLayout {
         layout.setVisibility(visible?VISIBLE:GONE);
         notifyChanged();
     }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(gamepad!=null)gamepad.start();}
     @Override protected void onDetachedFromWindow(){stopGamepad();finish(false);super.onDetachedFromWindow();}
 }

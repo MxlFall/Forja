@@ -30,6 +30,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private String renderedSlots="";
     private ForjaCompactKeyboard keyboard;
     private boolean slotPanelBusy=false;
+    private boolean gamepadBlocked=true;
     private final Runnable tick=new Runnable(){
         @Override public void run(){
             if(!isAttachedToWindow())return;
@@ -78,6 +79,10 @@ public final class ForjaEdgeControls extends RelativeLayout {
         ForjaInputState navigation=new ForjaInputState((code,down)->{
             if(!down)return;
             switch(code){
+                case KeyEvent.KEYCODE_ENTER: send("ok");break;
+                case KeyEvent.KEYCODE_ESCAPE: send("back");break;
+                case KeyEvent.KEYCODE_Z: send("advance");break;
+                case KeyEvent.KEYCODE_X: send("menu");break;
                 case KeyEvent.KEYCODE_DPAD_LEFT: send("left");break;
                 case KeyEvent.KEYCODE_DPAD_UP: send("up");break;
                 case KeyEvent.KEYCODE_DPAD_RIGHT: send("right");break;
@@ -86,6 +91,8 @@ public final class ForjaEdgeControls extends RelativeLayout {
         });
         controlEditor.addJoystick(navigation,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN,arrows.toArray(new View[0]),100,100);
+        controlEditor.addGamepad(navigation,new int[]{KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_ESCAPE,KeyEvent.KEYCODE_Z,KeyEvent.KEYCODE_X,
+            KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN});
         ok=new IconButton("OK","03_acao/ok.png",false,"ok");
         controlEditor.addControl("ok","OK",ok,29,29,false,101,38);
         functions.add(new IconButton("Avançar","02_funcoes/avancar.png",true,"advance"));
@@ -120,10 +127,13 @@ public final class ForjaEdgeControls extends RelativeLayout {
         updateVisibility();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();controlEditor.refreshProfiles();post(tick);}
-    @Override protected void onDetachedFromWindow(){removeCallbacks(tick);controlEditor.resetJoystick();super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(tick);releaseInput();super.onDetachedFromWindow();}
     @Override public void onWindowFocusChanged(boolean focused){
-        super.onWindowFocusChanged(focused);if(!focused)controlEditor.resetJoystick();
+        super.onWindowFocusChanged(focused);if(!focused)releaseInput();
     }
+    public void releaseInput(){if(controlEditor!=null){controlEditor.resetJoystick();controlEditor.clearGamepad();}}
+    public boolean gamepadKey(KeyEvent event){return !gamepadBlocked&&hasWindowFocus()&&controlEditor.gamepadKey(event);}
+    public boolean gamepadMotion(MotionEvent event){return !gamepadBlocked&&hasWindowFocus()&&controlEditor.gamepadMotion(event);}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);updateSize(w,h);}
     private void dimensions(View view,int w,int h){
         view.setLayoutParams(new LinearLayout.LayoutParams(w,h));
@@ -144,6 +154,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private void updateVisibility(){
         if(interfaceHidden&&controlEditor.editing())controlEditor.finish(false);
         boolean editing=controlEditor.editing();
+        boolean blocked=!ready||interfaceHidden||opened||keyboard!=null||editing;
+        if(blocked&&!gamepadBlocked)releaseInput();
+        gamepadBlocked=blocked;
         top.setVisibility(ready&&!interfaceHidden&&!editing?VISIBLE:GONE);
         controlEditor.setControlsVisible(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null);
         drawer.setVisibility(ready&&!interfaceHidden&&opened&&!editing?VISIBLE:GONE);
@@ -275,6 +288,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
         });
         item("Aparência dos botões",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showSkins();
+        });
+        item("Mapear controle físico",android.R.drawable.ic_menu_preferences,true,()->{
+            closeKeyboard();opened=false;updateVisibility();releaseInput();controlEditor.showGamepadMapping();
         });
         item("Perfis de controle",android.R.drawable.ic_menu_preferences,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showProfiles();

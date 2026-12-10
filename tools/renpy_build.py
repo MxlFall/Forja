@@ -299,6 +299,14 @@ def inject(project):
     ui=r'''
     private File forjaUiDir;
     private ForjaEdgeControls forjaEdge;
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (forjaEdge != null && hasWindowFocus() && forjaEdge.gamepadKey(event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        if (forjaEdge != null && hasWindowFocus() && forjaEdge.gamepadMotion(event)) return true;
+        return super.dispatchGenericMotionEvent(event);
+    }
     private void showForjaEdge() {
         if (forjaEdge != null || forjaUiDir == null || mLayout == null) return;
         boolean show=false;
@@ -364,6 +372,10 @@ def inject(project):
     }
 '''
     src=java[0].read_text()
+    # Do not silently overwrite a future upstream activity dispatcher.
+    for method in ("dispatchKeyEvent", "dispatchGenericMotionEvent"):
+        if re.search(r"\bboolean\s+"+method+r"\s*\(",src):
+            raise RuntimeError("Review upstream RenPy dispatcher before patching: "+method)
     insert=src.rfind("}")
     java[0].write_text(src[:insert]+ui+src[insert:])
     replace_once(java[0],"mLayout.addView(mPresplash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.FILL_PARENT, ViewGroup.LayoutParams.FILL_PARENT));","mLayout.addView(mPresplash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.FILL_PARENT, ViewGroup.LayoutParams.FILL_PARENT));\n            showForjaLoading();")
