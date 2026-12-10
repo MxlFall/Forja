@@ -137,7 +137,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     private String definition(String id){
         String value=inherited.get(BUTTON+id);
-        if(value==null&&ForjaProfileRules.optionalTool(id))value="off";
+        if(value==null&&(ForjaProfileRules.optionalTool(id)||ForjaProfileRules.optionalGameCommand(id)))value="off";
         return universal?value:prefs.getString(BUTTON+id,value);
     }
     private void warnUnsupportedButtons(){

@@ -59,7 +59,11 @@ public final class ForjaProfileRulesTest {
         String[] vn=ForjaProfileRules.commandIds(ForjaProfileRules.CommandEngine.RENPY);
         String[] rgss=ForjaProfileRules.commandIds(ForjaProfileRules.CommandEngine.RGSS);
         String[] modern=ForjaProfileRules.commandIds(ForjaProfileRules.CommandEngine.RPG_MODERN);
-        eq(8,vn.length);eq(Arrays.asList(vn),Arrays.asList(rgss));
+        eq(8,vn.length);eq(Arrays.asList(modern),Arrays.asList(rgss));
+        eq(11,ForjaProfileRules.classicRpgKeys().length);
+        eq(59,ForjaProfileRules.classicRpgKeys()[8]);eq(45,ForjaProfileRules.classicRpgKeys()[9]);eq(51,ForjaProfileRules.classicRpgKeys()[10]);
+        eq(true,ForjaProfileRules.optionalGameCommand("dash"));eq(false,ForjaProfileRules.optionalGameCommand("ok"));
+        eq("dash",ForjaProfileRules.nativeTouchDefinition("dash",null));
         eq(Arrays.asList(vn),Arrays.asList(Arrays.copyOf(modern,8)));
         eq(Arrays.asList("dash","pageup","pagedown"),Arrays.asList(Arrays.copyOfRange(modern,8,11)));
         eq(11,ForjaProfileRules.modernRpgKeys().length);

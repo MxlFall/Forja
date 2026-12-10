@@ -51,14 +51,17 @@ final class ForjaControlPreviews {
         return result;
     }
     static final String[] COMMAND_ART={"03_comandos/ok.png","03_comandos/voltar.png","03_comandos/avancar.png","03_comandos/menu.png","02_cursores/modelo_1/esquerda.png","02_cursores/modelo_1/cima.png","02_cursores/modelo_1/direita.png","02_cursores/modelo_1/baixo.png","03_comandos/acelerar.png","03_comandos/retroceder.png","03_comandos/avancar.png"};
-    static Bitmap command(Context c,ForjaButtonArt art,int i){
+    static Bitmap command(Context c,ForjaButtonArt art,int i){return command(c,art,i,ForjaProfileRules.CommandEngine.RPG_MODERN);}
+    static Bitmap command(Context c,ForjaButtonArt art,int i,ForjaProfileRules.CommandEngine engine){
         if(i<0||i>=COMMAND_ART.length)return null;
-        Bitmap b=art.load(COMMAND_ART[i]);
+        String path=COMMAND_ART[i];
+        if(engine==ForjaProfileRules.CommandEngine.RGSS){if(i==2)path="12_pc/letra_z.png";else if(i==8)path="12_pc/shift.png";else if(i==9)path="12_pc/letra_q.png";else if(i==10)path="12_pc/letra_w.png";}
+        Bitmap b=art.load(path);
         if(b!=null)return b;
         try{
             java.io.File root=ForjaButtonFiles.current(c);
             if(root!=null){
-                java.io.File file=new java.io.File(root,COMMAND_ART[i]);
+                java.io.File file=new java.io.File(root,path);
                 if(file.isFile()&&file.getCanonicalPath().startsWith(root.getCanonicalPath()+java.io.File.separator)){
                     android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();
                     o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),o);

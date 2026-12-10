@@ -106,9 +106,9 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             case KeyEvent.KEYCODE_DPAD_UP:return new int[]{COMMANDS[5]};
             case KeyEvent.KEYCODE_DPAD_RIGHT:return new int[]{COMMANDS[6]};
             case KeyEvent.KEYCODE_DPAD_DOWN:return new int[]{COMMANDS[7]};
-            case KeyEvent.KEYCODE_BUTTON_L1:return engine==ForjaProfileRules.CommandEngine.RPG_MODERN?new int[]{COMMANDS[9]}:new int[0];
-            case KeyEvent.KEYCODE_BUTTON_R1:return engine==ForjaProfileRules.CommandEngine.RPG_MODERN?new int[]{COMMANDS[10]}:new int[0];
-            case KeyEvent.KEYCODE_BUTTON_L2:case KeyEvent.KEYCODE_BUTTON_R2:return engine==ForjaProfileRules.CommandEngine.RPG_MODERN?new int[]{COMMANDS[8]}:new int[0];
+            case KeyEvent.KEYCODE_BUTTON_L1:return COMMANDS.length>8?new int[]{COMMANDS[9]}:new int[0];
+            case KeyEvent.KEYCODE_BUTTON_R1:return COMMANDS.length>8?new int[]{COMMANDS[10]}:new int[0];
+            case KeyEvent.KEYCODE_BUTTON_L2:case KeyEvent.KEYCODE_BUTTON_R2:return COMMANDS.length>8?new int[]{COMMANDS[8]}:new int[0];
             default:return new int[0];
         }
     }
@@ -272,7 +272,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         final boolean[] selected=new boolean[COMMANDS.length];
         ForjaButtonArt previewArt=new ForjaButtonArt(activity);
         new AlertDialog.Builder(activity).setTitle("Comandos do jogo")
-            .setView(ForjaControlPreviews.choices(activity,LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,previewArt,i),gold)))
+            .setView(ForjaControlPreviews.choices(activity,LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,previewArt,i,engine),gold)))
             .setPositiveButton("Capturar botão",(d,w)->capture(activity,selected))
             .setNegativeButton("Cancelar",null).show();
     }

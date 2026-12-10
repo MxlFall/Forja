@@ -88,7 +88,7 @@ public final class ForjaProfileRules {
      */
     public enum CommandEngine { RENPY, RGSS, RPG_MODERN }
     public static String[] commandIds(CommandEngine engine){
-        if(engine==CommandEngine.RPG_MODERN)
+        if(engine!=CommandEngine.RENPY)
             return new String[]{"confirm","cancel","advance","menu","left","up","right","down","dash","pageup","pagedown"};
         return new String[]{"confirm","cancel","advance","menu","left","up","right","down"};
     }
@@ -97,9 +97,12 @@ public final class ForjaProfileRules {
             return new String[]{"OK • confirmar / continuar","Voltar • diálogo anterior","Avançar • avanço rápido","Menu do jogo","Esquerda","Cima","Direita","Baixo"};
         if(engine==CommandEngine.RPG_MODERN)
             return new String[]{"OK • confirmar (Enter)","Voltar • cancelar (Esc)","Avançar • tecla Z (confirmação padrão)","Menu • tecla X (cancelar/menu padrão)","Esquerda","Cima","Direita","Baixo","Corrida • Shift","Página anterior • Page Up","Próxima página • Page Down"};
-        return new String[]{"OK • Enter","Voltar • Esc","Avançar • tecla Z","Menu • tecla X","Esquerda","Cima","Direita","Baixo"};
+        return new String[]{"OK • confirmar (Enter)","Voltar • cancelar (Esc)","Tecla Z • ação conforme o jogo","Menu • tecla X (cancelar/menu)","Esquerda","Cima","Direita","Baixo","Ação Shift","Anterior • Q (L)","Próximo • W (R)"};
     }
     public static int[] modernRpgKeys(){return new int[]{13,27,90,88,37,38,39,40,16,33,34};}
+    // Android KeyEvent values verified against pinned mkxp-z SDL keybindings: Shift=A, Q=L, W=R.
+    public static int[] classicRpgKeys(){return new int[]{66,111,54,52,21,19,22,20,59,45,51};}
+    public static boolean optionalGameCommand(String id){return "dash".equals(id)||"pageup".equals(id)||"pagedown".equals(id);}
 
     /** Independent Forja tools; stable IDs, never passed to a game as keycodes.
      * Registration by the engine is required before a function can be offered.
@@ -115,7 +118,7 @@ public final class ForjaProfileRules {
         switch(id){
             case "ok": return "confirm";
             case "back": return "cancel";
-            case "advance": case "menu": case "left": case "up": case "right": case "down": return id;
+            case "advance": case "menu": case "left": case "up": case "right": case "down": case "dash": case "pageup": case "pagedown": return id;
             default: return null;
         }
     }

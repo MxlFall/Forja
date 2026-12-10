@@ -106,6 +106,9 @@ final class ForjaRpgSharedControls {
     private void releaseAll(){editor.resetJoystick();editor.clearGamepad();input.releaseAll();}
     private ImageButton key(String label,String image,int code){
         ImageButton b=icon(label,image);
+        bindKey(b,image,code);return b;
+    }
+    private void bindKey(ImageButton b,String image,int code){
         final String source="rgss-touch:"+image;
         final int[] pointer={-1};
         b.setOnTouchListener((v,e)->{
@@ -123,7 +126,11 @@ final class ForjaRpgSharedControls {
             public void onViewAttachedToWindow(View v){}
             public void onViewDetachedFromWindow(View v){input.release(source);pointer[0]=-1;}
         });
-        return b;
+    }
+    private void addExtraCommand(String id,String label,String path,int code,int edge){
+        Bitmap art=editor.buttonImage(path);if(art==null)return;
+        ImageButton b=new ImageButton(activity);b.setContentDescription(label);b.setBackgroundColor(Color.TRANSPARENT);b.setPadding(0,0,0,0);b.setScaleType(ImageView.ScaleType.FIT_CENTER);b.setImageBitmap(art);
+        bindKey(b,id,code);addControl(id,label,b,36,30,true,edge,9);
     }
     private void add(LinearLayout l,View v,int w,int h){l.addView(v,new LinearLayout.LayoutParams(dp(w),dp(h)));}
     private void item(String label,Runnable click){item(label,0,click);}
@@ -188,9 +195,12 @@ final class ForjaRpgSharedControls {
             addControl("down","Baixo",key("Baixo","down.png",KeyEvent.KEYCODE_DPAD_DOWN),29,29,false,38,9)
         };
         editor.addJoystick(input,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN,arrows,controlSize,controlOpacity);
-        editor.addGamepad(input,new int[]{KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_ESCAPE,KeyEvent.KEYCODE_Z,KeyEvent.KEYCODE_X,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_DOWN});
+        editor.addGamepad(input,com.mxlfall.forja.ForjaProfileRules.classicRpgKeys());
         addControl("ok","OK",key("OK","ok.png",KeyEvent.KEYCODE_ENTER),29,29,false,101,38);
-        addControl("advance","Avançar",key("Avançar","advance.png",KeyEvent.KEYCODE_Z),54,24,true,9,81);
+        addControl("advance","Tecla Z",key("Tecla Z","advance.png",KeyEvent.KEYCODE_Z),54,24,true,9,81);
+        addExtraCommand("dash","Ação Shift","12_pc/shift.png",KeyEvent.KEYCODE_SHIFT_LEFT,75);
+        addExtraCommand("pageup","Anterior • Q","12_pc/letra_q.png",KeyEvent.KEYCODE_Q,120);
+        addExtraCommand("pagedown","Próximo • W","12_pc/letra_w.png",KeyEvent.KEYCODE_W,165);
         addControl("back","Voltar",key("Voltar","back.png",KeyEvent.KEYCODE_ESCAPE),54,24,true,9,57);
         addControl("menu","Menu",key("Menu","menu.png",KeyEvent.KEYCODE_X),54,24,true,9,33);
         ImageButton hide=icon("Ocultar","hide.png");
