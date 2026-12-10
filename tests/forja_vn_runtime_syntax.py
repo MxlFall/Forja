@@ -91,3 +91,17 @@ with tempfile.TemporaryDirectory() as tmp:
         os.environ.clear();os.environ.update(previous)
         sys.modules.pop("renpy.ast",None);sys.modules.pop("renpy",None)
 print("VN translation application, late init filter, UI strings, diagnostic and extraction-only checks passed.")
+
+# Ensure native and in-game Ren'Py settings expose the same supported preset values.
+import re
+java=Path("app/src/main/java/com/mxlfall/forja/RenPyConfig.java").read_text(encoding="utf-8")
+java_table=java.split("int[][] PERFORMANCE = {",1)[1].split("};",1)[0]
+java_values=[tuple(map(int,row.split(","))) for row in re.findall(r"\{([0-9, -]+)\}",java_table)]
+py_node=next(n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(a,ast.Name) and a.id=="_forja_performance" for a in n.targets))
+py_presets=ast.literal_eval(py_node.value)
+assert [name for name,values in py_presets]==["Lite","Baixo","Médio","Padrão","Avançado"]
+assert [values for name,values in py_presets]==java_values
+assert java_values==[(15,64,0),(20,64,2),(30,128,8),(0,0,-1),(60,256,32)]
+for fps,cache,predict in java_values:
+    assert fps in (0,15,20,30,60) and cache in (0,64,128,160,256) and predict in (-1,0,2,8,16,32)
+print("RenPy performance presets are consistent across Java and runtime.")

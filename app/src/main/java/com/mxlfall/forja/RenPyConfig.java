@@ -14,6 +14,23 @@ final class RenPyConfig {
         c.lowMemory=mode!=0;c.reduceTransitions=mode!=0;c.gamepad=false;
         return c;
     }
+    // Keep legacy preset(int) unchanged for migration of old preferences.
+    // The three values are actual supported runtime settings, not device benchmarks.
+    private static final int[][] PERFORMANCE = {
+        {15,64,0}, {20,64,2}, {30,128,8}, {0,0,-1}, {60,256,32}
+    };
+    static String[] performanceLabels(){return new String[]{
+        "Lite • 15 FPS / 64 MiB / sem pré-carregamento",
+        "Baixo • 20 FPS / 64 MiB",
+        "Médio • 30 FPS / 128 MiB",
+        "Padrão • valores originais do motor/jogo",
+        "Avançado • 60 FPS / 256 MiB",
+        "Personalizado • editar valores manualmente"
+    };}
+    static int[] performanceValues(int index){
+        if(index<0||index>=PERFORMANCE.length)throw new IllegalArgumentException("Perfil de desempenho");
+        return PERFORMANCE[index].clone();
+    }
     static RenPyConfig read(String value,RenPyConfig fallback){
         try{
             JSONObject j=new JSONObject(value);

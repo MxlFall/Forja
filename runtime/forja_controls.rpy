@@ -86,6 +86,15 @@ init 999 python:
             except Exception:
                 renpy.notify("Falha ao salvar a captura.")
 
+        # Same supported values as RenPyConfig.PERFORMANCE.
+        _forja_performance = [
+            ("Lite", (15,64,0)),
+            ("Baixo", (20,64,2)),
+            ("Médio", (30,128,8)),
+            ("Padrão", (0,0,-1)),
+            ("Avançado", (60,256,32)),
+        ]
+
         def _forja_read_config(scope):
             env = "FORJA_GENERAL_PATH" if scope == "general" else "FORJA_GAME_CONFIG_PATH"
             path = _forja_os.environ.get(env, "")
@@ -642,6 +651,8 @@ screen forja_runtime_settings(scope):
     modal True
     zorder 110
     default draft = _forja_read_config(scope)
+    default custom_performance = (draft.get("fps", 0), draft.get("cache", 0), draft.get("predict", -1))
+    default using_preset = False
     $ unit = max(17, int(config.screen_height * 0.035))
     $ margin = max(7, int(unit * 0.45))
     frame:
@@ -660,6 +671,16 @@ screen forja_runtime_settings(scope):
                 mousewheel True
                 vbox:
                     spacing margin
+                    text "Predefinições de desempenho" color "#D7B66D" size unit
+                    for label, values in _forja_performance:
+                        textbutton (label + (" • motor original" if values[0] == 0 else " • %s FPS / %s MiB" % (values[0], values[1]))):
+                            text_size unit
+                            selected (draft.get("fps", 0), draft.get("cache", 0), draft.get("predict", -1)) == values
+                            action ([SetScreenVariable("custom_performance", (draft.get("fps", 0), draft.get("cache", 0), draft.get("predict", -1)))] if not using_preset else []) + [SetDict(draft, "fps", values[0]), SetDict(draft, "cache", values[1]), SetDict(draft, "predict", values[2]), SetScreenVariable("using_preset", True)]
+                    textbutton "Personalizado • restaurar valores anteriores":
+                        text_size unit
+                        action [SetDict(draft, "fps", custom_performance[0]), SetDict(draft, "cache", custom_performance[1]), SetDict(draft, "predict", custom_performance[2]), SetScreenVariable("using_preset", False)]
+                    text "Os ajustes abaixo podem ser alterados manualmente." color "#E8E3D8" size unit
                     for title, key, values in [("Limite de FPS", "fps", [0,15,20,30,60]), ("Cache de imagens (MiB)", "cache", [0,64,128,160,256]), ("Pré-carregamento", "predict", [-1,0,2,8,16,32])]:
                         text title size unit color "#D7B66D"
                         hbox:

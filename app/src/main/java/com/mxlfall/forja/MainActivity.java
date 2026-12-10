@@ -961,19 +961,27 @@ public class MainActivity extends Activity {
         form.addView(text(game==null?"Padrão para jogos sem configuração própria.":"Cópia independente das opções gerais. Alterações não afetam outros jogos.",13,fg));
         ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mem);
         long ram=mem.totalMem/1048576;
-        form.addView(text("RAM detectada: "+ram+" MiB. "+(ram<=3072?"Para aparelhos com pouca memória, experimente Máxima estabilidade (64 MiB, 20 FPS).":"Comece com Otimizado se houver travamentos."),12,gold));
+        form.addView(text("RAM detectada: "+ram+" MiB. "+(ram<=3072?"Experimente Baixo ou Lite se houver falta de memória.":"Padrão preserva os valores do jogo."),12,gold));
+        form.addView(text("Perfis de desempenho",14,gold));
         final int[] fps={0,15,20,30,60},cache={0,64,128,160,256},predict={-1,0,2,8,16,32};
         Spinner f=configSpinner(form,"Limite de FPS",new String[]{"Padrão do motor","15 FPS","20 FPS","30 FPS","60 FPS"},fps,c.fps);
         Spinner k=configSpinner(form,"Cache de imagens",new String[]{"Padrão do jogo","64 MiB","128 MiB","160 MiB","256 MiB"},cache,c.cache);
         Spinner p=configSpinner(form,"Pré-carregamento de scripts/imagens",new String[]{"Padrão do jogo","Desativado","2 etapas","8 etapas","16 etapas","32 etapas"},predict,c.predict);
         CheckBox low=configCheck(form,"Economizar memória",c.lowMemory),reduce=configCheck(form,"Reduzir transições",c.reduceTransitions),pad=configCheck(form,"Mostrar gamepad ao iniciar",c.gamepad);
-        form.addView(action("Aplicar perfil predefinido",()->new AlertDialog.Builder(this).setTitle("Perfil de animações").setItems(new String[]{"Normal — motor original","Otimizado — 128 MiB, 30 FPS","Máxima estabilidade — 64 MiB, 20 FPS"},(d,w)->{
-            RenPyConfig v=RenPyConfig.preset(w);
-            for(int i=0;i<fps.length;i++)if(fps[i]==v.fps)f.setSelection(i);
-            for(int i=0;i<cache.length;i++)if(cache[i]==v.cache)k.setSelection(i);
-            for(int i=0;i<predict.length;i++)if(predict[i]==v.predict)p.setSelection(i);
-            low.setChecked(v.lowMemory);reduce.setChecked(v.reduceTransitions);
+        final int[] custom={c.fps,c.cache,c.predict};
+        final boolean[] presetChosen={false};
+        form.addView(action("Escolher predefinição",()->new AlertDialog.Builder(this).setTitle("Desempenho • Ren’Py").setItems(RenPyConfig.performanceLabels(),(d,w)->{
+            int[] v;
+            if(w==5){v=custom.clone();presetChosen[0]=false;}
+            else{
+                if(!presetChosen[0]){custom[0]=fps[f.getSelectedItemPosition()];custom[1]=cache[k.getSelectedItemPosition()];custom[2]=predict[p.getSelectedItemPosition()];}
+                v=RenPyConfig.performanceValues(w);presetChosen[0]=true;
+            }
+            for(int i=0;i<fps.length;i++)if(fps[i]==v[0])f.setSelection(i);
+            for(int i=0;i<cache.length;i++)if(cache[i]==v[1])k.setSelection(i);
+            for(int i=0;i<predict.length;i++)if(predict[i]==v[2])p.setSelection(i);
         }).show()));
+        form.addView(text("As predefinições alteram FPS, cache e pré-carregamento. Os demais controles continuam independentes. Alterações valem ao reabrir o jogo.",12,fg));
         new AlertDialog.Builder(this).setTitle(game==null?"Desempenho e animações":game.name+" • Configuração").setView(sc)
             .setPositiveButton("Salvar",(d,w)->{
                 RenPyConfig v=new RenPyConfig();

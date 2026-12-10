@@ -7,6 +7,8 @@ on:
       - 'app/src/main/assets/forja-art/**'
       - 'tools/Forja*Test.java'
       - 'runtime/android/**'
+      - 'runtime/forja_controls.rpy'
+      - 'tests/forja_vn_runtime_syntax.py'
       - 'runtime/rpgm/**'
       - 'tools/rpgm_integrated_lab.py'
       - 'tools/renpy_build.py'
@@ -113,6 +115,7 @@ jobs:
           JAVA
           python3 -m py_compile tools/rpgm_integrated_lab.py tools/renpy_build.py
           python3 tests/rpgm_private_install_test.py
+          python3 tests/forja_vn_runtime_syntax.py
       - name: Testar separação real do módulo RenPy
         run: |
           set -euo pipefail
