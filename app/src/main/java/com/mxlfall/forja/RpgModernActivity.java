@@ -809,7 +809,7 @@ public final class RpgModernActivity extends Activity {
         List<String> labels=new ArrayList<>();labels.add("Adicionar comando do jogo");labels.add("Captura de tela • "+(captureEnabled()?"visível":"oculta"));labels.add("Funções da Forja");
         for(String id:ids)labels.add(String.valueOf(keyViews.get(id).getContentDescription())+" • "+commandLabel(buttonDefinition(id)));
         new AlertDialog.Builder(this).setTitle("Gerenciar botões")
-            .setAdapter(ForjaControlPreviews.rows(this,labels.toArray(new String[0]),i->i==0||i==2?null:ForjaControlPreviews.view(i==1?cameraControl:keyViews.get(ids.get(i-3)))),(d,i)->{
+            .setAdapter(ForjaControlPreviews.mappingRows(this,labels.toArray(new String[0]),i->i==0||i==2?null:ForjaControlPreviews.view(i==1?cameraControl:keyViews.get(ids.get(i-3))),i->{if(i<3)return null;String id=ids.get(i-3);View target=keyViews.get(id);return ForjaControlPreviews.comboLine(this,buttonArt,ForjaProfileRules.CommandEngine.RPG_MODERN,buttonDefinition(id),ForjaControlPreviews.view(target),String.valueOf(target.getContentDescription()),goldColor());}),(d,i)->{
                 if(i==0)chooseTouchCommands(null);else if(i==1)chooseCaptureVisibility();else if(i==2)chooseToolButtons();else touchButtonOptions(ids.get(i-3));
             }).setNegativeButton("Fechar",null).show();
     }
@@ -852,7 +852,7 @@ public final class RpgModernActivity extends Activity {
         String current=id==null?"confirm":buttonDefinition(id);
         for(String a:current.split(",")){int i=actionIndex(a);if(i>=0)selected[i]=true;}
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Comandos do botão")
-            .setView(ForjaControlPreviews.choices(this,TOUCH_LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(this,buttonArt,i),goldColor())))
+            .setView(ForjaControlPreviews.comboChoices(this,TOUCH_LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(this,buttonArt,i),goldColor()),buttonArt,ForjaProfileRules.CommandEngine.RPG_MODERN,id==null?null:ForjaControlPreviews.view(keyViews.get(id)),id==null?"Novo botão":String.valueOf(keyViews.get(id).getContentDescription()),goldColor()))
             .setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             List<String> list=new ArrayList<>();

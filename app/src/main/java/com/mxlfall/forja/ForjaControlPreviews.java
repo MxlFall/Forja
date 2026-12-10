@@ -73,7 +73,49 @@ final class ForjaControlPreviews {
         }catch(Exception ignored){}
         return null;
     }
-    static View choices(Context c,String[] labels,boolean[] checked,IntFunction<Bitmap> images){
+    /** Show every component of a binding, not just the first button art.
+     * Horizontal scrolling keeps long combinations readable on small displays.
+     */
+    static View comboLine(Context c,ForjaButtonArt art,ForjaProfileRules.CommandEngine engine,String value,Bitmap target,String targetLabel,boolean gold){
+        HorizontalScrollView scroll=new HorizontalScrollView(c);scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout line=new LinearLayout(c);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));
+        String[] ids=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
+        String normalized=ForjaProfileRules.normalizeGameCommands(engine,value);
+        if(normalized==null||normalized.isEmpty()){
+            token(c,line,null,"off".equals(value)||"".equals(value)?"Desativado":value!=null&&value.startsWith("forja.")?value.substring(6):"Incompatível",gold);
+        }else{
+            String[] actions=normalized.split(",");
+            for(int i=0;i<actions.length;i++){
+                if(i>0)token(c,line,null,"+",gold);
+                int n=java.util.Arrays.asList(ids).indexOf(actions[i]);
+                token(c,line,tinted(command(c,art,n,engine),gold),labels[n],gold);
+            }
+        }
+        token(c,line,null,"=",gold);token(c,line,target,targetLabel,gold);
+        scroll.addView(line,new FrameLayout.LayoutParams(-2,-2));return scroll;
+    }
+    private static int dp(Context c,float n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
+    private static void token(Context c,LinearLayout line,Bitmap image,String label,boolean gold){
+        if(image!=null){
+            ImageView v=new ImageView(c);v.setImageBitmap(image);v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setContentDescription(label);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(c,32),dp(c,32));params.setMargins(dp(c,3),0,dp(c,3),0);line.addView(v,params);
+        }else{
+            TextView v=new TextView(c);v.setText(label);v.setTextSize(12);v.setTextColor(gold?GOLD:0xffeeeeee);v.setPadding(dp(c,4),0,dp(c,4),0);line.addView(v,new LinearLayout.LayoutParams(-2,-2));
+        }
+    }
+    static View comboChoices(Context c,String[] labels,boolean[] checked,IntFunction<Bitmap> images,ForjaButtonArt art,ForjaProfileRules.CommandEngine engine,Bitmap target,String targetLabel,boolean gold){
+        LinearLayout body=new LinearLayout(c);body.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout preview=new FrameLayout(c);body.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        Runnable refresh=()->{
+            java.util.List<String> selected=new java.util.ArrayList<>();String[] ids=ForjaProfileRules.commandIds(engine);
+            for(int i=0;i<checked.length&&i<ids.length;i++)if(checked[i])selected.add(ids[i]);
+            preview.removeAllViews();preview.addView(comboLine(c,art,engine,android.text.TextUtils.join(",",selected),target,targetLabel,gold));
+        };
+        body.addView(choices(c,labels,checked,images,refresh),new LinearLayout.LayoutParams(-1,0,1));refresh.run();
+        return body;
+    }
+    static View choices(Context c,String[] labels,boolean[] checked,IntFunction<Bitmap> images){return choices(c,labels,checked,images,null);}
+    private static View choices(Context c,String[] labels,boolean[] checked,IntFunction<Bitmap> images,Runnable changed){
         ScrollView scroll=new ScrollView(c);LinearLayout list=new LinearLayout(c);list.setOrientation(LinearLayout.VERTICAL);
         android.widget.ListAdapter adapter=rows(c,labels,images);
         for(int i=0;i<labels.length;i++){
@@ -81,10 +123,27 @@ final class ForjaControlPreviews {
             LinearLayout row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);
             View preview=adapter.getView(i,null,list);row.addView(preview,new LinearLayout.LayoutParams(0,-2,1));
             CheckBox box=new CheckBox(c);box.setContentDescription(labels[i]);box.setChecked(checked[i]);
-            box.setOnCheckedChangeListener((v,value)->checked[index]=value);row.addView(box);
+            box.setOnCheckedChangeListener((v,value)->{checked[index]=value;if(changed!=null)changed.run();});row.addView(box);
             preview.setOnClickListener(v->box.setChecked(!box.isChecked()));list.addView(row,new LinearLayout.LayoutParams(-1,-2));
         }
         scroll.addView(list);return scroll;
+    }
+    static android.widget.ListAdapter mappingRows(Context c,String[] labels,IntFunction<Bitmap> images,IntFunction<View> detail){
+        final android.widget.ListAdapter base=rows(c,labels,images);
+        return new BaseAdapter(){
+            public int getCount(){return labels.length;}
+            public Object getItem(int i){return labels[i];}
+            public long getItemId(int i){return i;}
+            public View getView(int position,View recycled,ViewGroup parent){
+                LinearLayout row=new LinearLayout(c);row.setOrientation(LinearLayout.VERTICAL);
+                row.addView(base.getView(position,null,row),new LinearLayout.LayoutParams(-1,-2));
+                View summary=detail.apply(position);
+                if(summary!=null)row.addView(summary,new LinearLayout.LayoutParams(-1,-2));
+                // The whole row, including the icon strip, remains selectable.
+                row.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                return row;
+            }
+        };
     }
     static android.widget.ListAdapter rows(Context c,String[] labels,IntFunction<Bitmap> images){
         return new BaseAdapter(){

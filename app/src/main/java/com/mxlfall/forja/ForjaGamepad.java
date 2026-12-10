@@ -239,14 +239,32 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         clear();
         if(exclusive){android.widget.Toast.makeText(activity,"Desative o perfil universal para alterar o jogo.",android.widget.Toast.LENGTH_SHORT).show();return;}
         new AlertDialog.Builder(activity).setTitle("Mapeamento • este jogo")
-            .setItems(new String[]{"Mapear botão ou combinação","Mapear função Forja","Restaurar mapeamento padrão"},(dialog,which)->{
+            .setItems(new String[]{"Mapear botão ou combinação","Mapear função Forja","Ver mapeamentos salvos","Restaurar mapeamento padrão"},(dialog,which)->{
                 if(which==0)chooseCommands(activity);
                 else if(which==1)chooseLauncher(activity);
+                else if(which==2)showSavedMappings(activity);
                 else new AlertDialog.Builder(activity).setMessage("Remover os mapeamentos personalizados deste jogo?")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
                         clear();profile.edit().clear().apply();bindings.clear();
                     }).show();
             }).setNegativeButton("Fechar",null).show();
+    }
+    private String physicalLabel(String setting){
+        int marker=setting.lastIndexOf(":key:");
+        if(marker<0)return setting;
+        try{return KeyEvent.keyCodeToString(Integer.parseInt(setting.substring(marker+5))).replace("KEYCODE_BUTTON_","Botão ").replace("KEYCODE_DPAD_","Direcional ").replace("KEYCODE_","");}
+        catch(NumberFormatException ex){return setting;}
+    }
+    private void showSavedMappings(Activity activity){
+        Map<String,String> saved=new java.util.TreeMap<>(snapshot());
+        if(saved.isEmpty()){new AlertDialog.Builder(activity).setTitle("Mapeamentos salvos").setMessage("Nenhum mapeamento personalizado. Os comandos padrão estão ativos.").setPositiveButton("Fechar",null).show();return;}
+        java.util.List<String> keys=new java.util.ArrayList<>(saved.keySet());
+        String[] labels=new String[keys.size()];
+        for(int i=0;i<keys.size();i++)labels[i]=physicalLabel(keys.get(i))+" • "+saved.get(keys.get(i));
+        ForjaButtonArt art=new ForjaButtonArt(activity);
+        new AlertDialog.Builder(activity).setTitle("Mapeamentos salvos")
+            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->null,i->ForjaControlPreviews.comboLine(activity,art,engine,saved.get(keys.get(i)),null,physicalLabel(keys.get(i)),gold)),(dialog,i)->{})
+            .setNegativeButton("Fechar",null).show();
     }
     private void chooseLauncher(Activity activity){
         if(openForja==null||captureScene==null)return;
@@ -265,7 +283,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         final boolean[] selected=new boolean[COMMANDS.length];
         ForjaButtonArt previewArt=new ForjaButtonArt(activity);
         new AlertDialog.Builder(activity).setTitle("Comandos do jogo")
-            .setView(ForjaControlPreviews.choices(activity,LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,previewArt,i,engine),gold)))
+            .setView(ForjaControlPreviews.comboChoices(activity,LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,previewArt,i,engine),gold),previewArt,engine,null,"Botão físico a escolher",gold))
             .setPositiveButton("Capturar botão",(d,w)->capture(activity,selected))
             .setNegativeButton("Cancelar",null).show();
     }
@@ -277,8 +295,13 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         captureValue(activity,value.toString(),value.length()==0?"Nenhum comando selecionado: o botão ficará desativado.":"O botão executará os comandos selecionados juntos.");
     }
     private void captureValue(Activity activity,String value,String description){
+        final String mapping=semantic(value);
+        final ForjaButtonArt previewArt=new ForjaButtonArt(activity);
+        final android.widget.LinearLayout content=new android.widget.LinearLayout(activity);content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        final android.widget.TextView message=new android.widget.TextView(activity);message.setText(description);message.setPadding(20,12,20,8);content.addView(message);
+        final android.widget.FrameLayout summary=new android.widget.FrameLayout(activity);content.addView(summary);summary.addView(ForjaControlPreviews.comboLine(activity,previewArt,engine,mapping,null,"Botão físico a escolher",gold));
         AlertDialog capture=new AlertDialog.Builder(activity).setTitle("Pressione um botão do controle")
-            .setMessage(description)
+            .setView(content)
             .setNegativeButton("Cancelar",null).create();
         final String[] captured={null};
         final int[] deviceId={-1},keyCode={-1};
@@ -288,7 +311,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
                 key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
             if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0&&captured[0]==null){
                 captured[0]=setting(event.getDevice(),key);deviceId[0]=event.getDeviceId();keyCode[0]=key;
-                capture.setMessage(KeyEvent.keyCodeToString(key)+" • solte o botão para salvar.");
+                message.setText(KeyEvent.keyCodeToString(key)+" • solte o botão para salvar.");
+                summary.removeAllViews();summary.addView(ForjaControlPreviews.comboLine(activity,previewArt,engine,mapping,null,physicalLabel(captured[0]),gold));
             }else if(event.getAction()==KeyEvent.ACTION_UP&&captured[0]!=null&&
                 deviceId[0]==event.getDeviceId()&&keyCode[0]==key){
                 profile.edit().putString(captured[0],value).apply();bindings.clear();clear();capture.dismiss();

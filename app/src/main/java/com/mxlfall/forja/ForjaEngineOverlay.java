@@ -230,7 +230,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         String[] labels=new String[ids.size()+1];labels[0]="Adicionar botão personalizado";
         for(int i=0;i<ids.size();i++){String id=ids.get(i);labels[i+1]=buttonLabels.get(id)+" • "+comboLabel(snapshotDefinition(id));}
         new AlertDialog.Builder(activity).setTitle("Mapear botões virtuais")
-            .setAdapter(ForjaControlPreviews.rows(activity,labels,i->i==0?null:ForjaControlPreviews.view(buttons.get(ids.get(i-1)))),(dialog,i)->{
+            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->i==0?null:ForjaControlPreviews.view(buttons.get(ids.get(i-1))),i->{if(i==0)return null;String id=ids.get(i-1);return ForjaControlPreviews.comboLine(activity,art,commandEngine,snapshotDefinition(id),ForjaControlPreviews.view(buttons.get(id)),buttonLabels.get(id),goldColor());}),(dialog,i)->{
                 if(i==0){if(ForjaProfileRules.extraTouchCommands(commandEngine,extraDefinitions()).size()>=ForjaProfileRules.MAX_EXTRA_BUTTONS){Toast.makeText(activity,"Limite de 12 botões extras.",Toast.LENGTH_SHORT).show();return;}chooseTouchCombo(null);}
                 else chooseTouchCombo(ids.get(i-1));
             })
@@ -249,7 +249,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         java.util.Set<String> current=new java.util.HashSet<>(java.util.Arrays.asList((id==null?"confirm":snapshotDefinition(id)).split(",")));
         boolean[] checked=new boolean[ids.length];for(int i=0;i<ids.length;i++)checked[i]=current.contains(ids[i]);
         AlertDialog.Builder dialogBuilder=new AlertDialog.Builder(activity).setTitle(id==null?"Novo botão":"Comandos • "+buttonLabels.get(id))
-            .setView(ForjaControlPreviews.choices(activity,labels,checked,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,art,i,commandEngine),goldColor())))
+            .setView(ForjaControlPreviews.comboChoices(activity,labels,checked,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,art,i,commandEngine),goldColor()),art,commandEngine,id==null?null:ForjaControlPreviews.view(buttons.get(id)),id==null?"Novo botão":buttonLabels.get(id),goldColor()))
             .setPositiveButton("Salvar",(dialog,w)->{
                 List<String> selected=new ArrayList<>();for(int i=0;i<ids.length;i++)if(checked[i])selected.add(ids[i]);
                 if(!editable())return;
