@@ -37,3 +37,20 @@ Estado: **privado — publicação ainda não liberada**. Este documento registr
 - Sete commits foram sinalizados pelo assunto por menções a assinatura, chaves ou credenciais. Seus diffs textuais disponíveis foram verificados por padrões de credenciais usuais (PEM, tokens GitHub, chaves Google/AWS e atribuições longas de senha/chave/token). Nenhuma correspondência nesses sete diffs. A análise não cobre todos os demais diffs, arquivos binários, segredos de formatos diferentes, conteúdo omitido ou logs; não autoriza publicar o histórico.
 - Alteração de proteção registrada em 2323470cc974fe510f78cc4f47dc56da9a55bee5 na branch controls-v050. Não houve execução CI disparada pelo commit, devido ao filtro de caminhos da validação de controles. Compilação anterior 48217596020 permanece falha; causa de cobrança não confirmada.
 - Repositório ainda privado. Não houve exclusão de arquivos, publicação de releases, alteração de secrets ou modificação das branches estáveis. A inspeção de licenças externas e as configurações administrativas não estão concluídas.
+
+## Verificação de licenças na origem — 10/12/2026
+Consulta realizada diretamente nos arquivos GitHub das revisões identificadas; não é certificação de conformidade nem substitui inventário do APK final.
+
+| Componente | Evidência | Resultado |
+|---|---|---|
+| Port mkxp-z Android | [LICENSE](https://github.com/BookerRues9/mkxp-z-android-reworked/blob/88d16d3fbce67e74a0d219e2ab9e81588184b1a2/LICENSE) | GPLv3 confirmada (blob f288702d2fa16d3cdf0035b15a9fcbc552cd88e7). |
+| Núcleo mkxp-z | [COPYING](https://github.com/BookerRues9/mkxp-z-android-reworked/blob/88d16d3fbce67e74a0d219e2ab9e81588184b1a2/app/jni/mkxp-z/COPYING) | Texto GPLv2; cabeçalhos de src/main.cpp e src/display/graphics.cpp permitem GPLv2 ou posterior. Verificar demais arquivos antes de concluir compatibilidade. |
+| TheoraPlay | [LICENSE.txt](https://github.com/BookerRues9/mkxp-z-android-reworked/blob/88d16d3fbce67e74a0d219e2ab9e81588184b1a2/app/jni/mkxp-z/src/theoraplay/LICENSE.txt) | Licença permissiva estilo zlib; preservar aviso, origem e identificação das alterações. |
+| Ren'Py 7.8.7 | [license.rst](https://github.com/renpy/renpy/blob/7.8.7.25031702/sphinx/source/license.rst) | MIT para a maior parte do motor, LGPL para partes e outras licenças para dependências. Documento inclui LGPL 2.1; não assumir que todos os componentes usam uma só licença. Blob 21cf7701adf7370f7177979d9626b191a6be3c07. |
+| Ren'Py 8.5.0 | SDK oficial identificado em tools/renpy_build.py | Tag correspondente e avisos do SDK/RAPT ainda não confirmados nesta revisão. |
+
+Recomendação técnica preliminar: considerar GPLv3 para o código próprio que integre a obra combinada, apenas após confirmar compatibilidade de todas as dependências e aprovação expressa da licença final pelo titular. Não aplicar proibição comercial às partes GPL; preservar licenças, avisos e créditos originais. A distribuição oficial pode permanecer sem cobrança. Não adicionar LICENSE geral ainda.
+
+Pacotes gráficos anexados ao projeto: Forja consoles.zip possui 16 imagens e dois diretórios, sem documentação de licença; Forja_Botoes.zip possui 505 entradas incluindo diretórios e LEIA-ME.txt. Nenhum dos dois contém arquivos com extensões APK, EXE, JKS, KEY, PEM ou KEYSTORE. Isso não prova a origem de cada imagem. Logos de Nintendo, Sony PlayStation, Atari, Sega, Xbox e desenhos de controles precisam de revisão separada. Não confundir aprovação do titular com autorização dos titulares de marcas. A análise não verificou o conteúdo do ZIP antigo Forja-recursos.zip no GitHub byte a byte.
+
+A branch controls-v050 permanece sem nova execução CI; as proteções ainda não foram testadas no runner. As demais licenças, dependências, histórico completo e artefatos continuam pendentes. Não há autorização técnica final para tornar público.
