@@ -148,6 +148,21 @@ public final class ForjaProfileRules {
         for(int code:result)out[i++]=code;
         return out;
     }
+    /** Translate a whole compatible combination; never emit a partial mapping. */
+    public static int[] gameCommandCodes(CommandEngine engine,String value,int[] codes){
+        String[] ids=commandIds(engine);
+        if(codes==null||codes.length!=ids.length)throw new IllegalArgumentException("Engine commands");
+        String normalized=normalizeGameCommands(engine,value);
+        if(normalized==null||normalized.isEmpty())return new int[0];
+        String[] actions=normalized.split(",");
+        int[] result=new int[actions.length];
+        for(int i=0;i<actions.length;i++){
+            int index=java.util.Arrays.asList(ids).indexOf(actions[i]);
+            if(index<0)return new int[0];
+            result[i]=codes[index];
+        }
+        return result;
+    }
     /** Stable semantic defaults for the shared virtual control IDs. */
     public static String defaultTouchAction(String id){
         if(id==null)return null;

@@ -28,3 +28,6 @@ Os atalhos comuns usam o painel e o teclado existentes. Copiar saves para slot r
 
 ## Compatibilidade entre motores
 Combinações de jogo são aplicadas integralmente ou ficam temporariamente desativadas. Não executar apenas a parte reconhecida de uma combinação. Funções internas mapeadas fisicamente devem existir no motor atual e ser acionadas isoladamente. O perfil salvo não é regravado ao alternar o motor; a ausência de mapeamento usa o padrão, enquanto um mapeamento incompatível explícito não aciona nenhum comando. Ren'Py e RGSS ainda não executam combos de toque arbitrários importados do MV/MZ; esses botões ficam desativados até existir implementação compatível ou o usuário redefinir a função.
+
+## Combinações virtuais RGSS
+O editor passa a oferecer mapeamento dos botões virtuais existentes para uma ou mais teclas reais simultaneamente, com liberação por fonte, preservando comandos de ferramentas separadamente. Ren'Py ainda usa eventos discretos e não deve anunciar combinações simultâneas até que a ponte suporte essa semântica. Botões extras personalizados importados ainda exigem integração específica. Validar em jogo real antes do lançamento.

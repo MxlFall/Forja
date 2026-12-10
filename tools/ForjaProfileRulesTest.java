@@ -89,6 +89,11 @@ public final class ForjaProfileRulesTest {
         eq(0,ForjaProfileRules.resolvePadCodes("-10004",keys,tool).length);
         eq(0,ForjaProfileRules.resolvePadCodes("13,",keys,tool).length);
         eq("[-10003]",Arrays.toString(ForjaProfileRules.resolvePadCodes("-10003",keys,tool)));
+        int[] rgssKeys=ForjaProfileRules.classicRpgKeys();
+        eq("[59, 22]",Arrays.toString(ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,"dash,right",rgssKeys)));
+        eq("[66, 59]",Arrays.toString(ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,"confirm,dash,confirm",rgssKeys)));
+        eq(0,ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,"confirm,unknown",rgssKeys).length);
+        eq(0,ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RGSS,"off",rgssKeys).length);
         System.out.println("ForjaProfileRules: OK");
     }
 }

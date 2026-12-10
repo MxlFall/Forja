@@ -219,6 +219,7 @@ final class ForjaRpgSharedControls {
         camera.setOnClickListener(v->{closeDrawer();capture();});
         editor.setLauncherActions(menu,camera);
         addToolShortcuts();
+        editor.enableHeldCombos(input,com.mxlfall.forja.ForjaProfileRules.classicRpgKeys());
         editor.bringToFront();
         overlay.setOnApplyWindowInsetsListener((v,insets)->{
             editor.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
@@ -290,6 +291,7 @@ final class ForjaRpgSharedControls {
         });
         item("Editar layout dos controles",android.R.drawable.ic_menu_crop,()->{releaseAll();closeDrawer();editor.edit();});
         item("Mostrar / remover botões",android.R.drawable.ic_menu_view,()->{releaseAll();closeDrawer();editor.showButtonVisibility();});
+        item("Mapear botões virtuais",android.R.drawable.ic_menu_manage,()->{releaseAll();closeDrawer();editor.showTouchCombos();});
         item("Direcionais / joystick",android.R.drawable.ic_menu_directions,()->{releaseAll();closeDrawer();editor.showJoystickOptions();});
         item("Aparência dos botões",android.R.drawable.ic_menu_gallery,()->{releaseAll();closeDrawer();editor.showSkins();});
         item("Mapear controle físico",android.R.drawable.ic_menu_manage,()->{releaseAll();closeDrawer();editor.showGamepadMapping();});
