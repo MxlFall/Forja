@@ -250,11 +250,19 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(next==0){directions.remove(source);state.release(source);}
         else{directions.put(source,next);state.replace(source,next<0?negative:positive);}
     }
-    boolean motion(MotionEvent event){
+    boolean motion(MotionEvent event){return motion(event,true);}
+    boolean motion(MotionEvent event,boolean gameplay){
         if(event.getActionMasked()!=MotionEvent.ACTION_MOVE||
             !controller(event.getDevice(),event.getSource())||
             !has(event.getSource(),InputDevice.SOURCE_JOYSTICK))return false;
         String p=prefix(event.getDeviceId());
+        if(!gameplay){
+            direction(p+"stick-x",0,COMMANDS[4],COMMANDS[6]);
+            direction(p+"stick-y",0,COMMANDS[5],COMMANDS[7]);
+            direction(p+"hat-x",0,COMMANDS[4],COMMANDS[6]);
+            direction(p+"hat-y",0,COMMANDS[5],COMMANDS[7]);
+            return true;
+        }
         float[] stick=ForjaInputState.stick(axis(event,MotionEvent.AXIS_X),axis(event,MotionEvent.AXIS_Y),0.18f);
         direction(p+"stick-x",stick[0],COMMANDS[4],COMMANDS[6]);direction(p+"stick-y",stick[1],COMMANDS[5],COMMANDS[7]);
         direction(p+"hat-x",axis(event,MotionEvent.AXIS_HAT_X),COMMANDS[4],COMMANDS[6]);
