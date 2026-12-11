@@ -89,7 +89,7 @@ final class ForjaRpgSharedControls {
         }
     }
     private void showKeyboard(boolean automatic){
-        if(keyboard!=null||suspended)return;
+        if(keyboard!=null||suspended||hiddenControlsCover!=null)return;
         releaseAll();automaticKeyboard=automatic;
         android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
         if(imm!=null&&activity.getCurrentFocus()!=null)imm.hideSoftInputFromWindow(activity.getCurrentFocus().getWindowToken(),0);
@@ -237,7 +237,7 @@ final class ForjaRpgSharedControls {
         overlay.addView(drawerScroll,position(dp(220),-1,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_TOP));
         drawerScroll.setVisibility(View.GONE);
         renderHome();
-        menu.setOnClickListener(v->{dismissKeyboard();releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();}});
+        menu.setOnClickListener(v->{restoreHiddenControls();dismissKeyboard();releaseAll();if(drawerScroll.getVisibility()==View.VISIBLE)closeDrawer();else{renderHome();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();}});
         camera.setOnClickListener(v->{closeDrawer();capture();});
         editor.setLauncherActions(menu,camera);
         addToolShortcuts();
@@ -275,6 +275,10 @@ final class ForjaRpgSharedControls {
     }
     private void runTool(String id){
         if(suspended||keyboard!=null||editor.editing()||!activity.hasWindowFocus()||drawerScroll.getVisibility()==View.VISIBLE)return;
+        if(hiddenControlsCover!=null){
+            if("controls_show".equals(id))restoreHiddenControls();
+            return;
+        }
         releaseAll();
         switch(id){
             case "quick_save":case "quick_load":openSlotPanel(id);break;
