@@ -26,3 +26,35 @@ ForjaRgssDialogueMask.render([a,d]){d.disposed=true}
 raise "disposed window restored" if d.visible
 raise "other window not restored" unless a.visible
 puts "RGSS dialogue mask experiment: OK"
+
+# Stock-shaped scene fixtures: unrelated windows, and unknown/custom
+# objects without an identified message window, must not be touched.
+class StockWindow < WindowFixture; end
+class StockMessage < StockWindow; end
+scene = Object.new
+message = StockMessage.new(true,false)
+choice = StockWindow.new(true,false)
+gold = StockWindow.new(false,false)
+menu = StockWindow.new(true,false)
+unknown = StockWindow.new(true,false)
+scene.instance_variable_set(:@message_window,message)
+scene.instance_variable_set(:@menu_window,menu)
+message.instance_variable_set(:@choice_window,choice)
+message.instance_variable_set(:@gold_window,gold)
+message.instance_variable_set(:@other_window,unknown)
+message.instance_variable_set(:@name_window,Object.new)
+raise "wrong selection" unless ForjaRgssDialogueMask.windows_for(scene,StockMessage,StockWindow)==[message,choice,gold]
+ForjaRgssDialogueMask.render_scene(scene,true,StockMessage,StockWindow) do
+  raise "dialogue still visible" if message.visible || choice.visible || gold.visible
+  raise "unrelated window hidden" unless menu.visible && unknown.visible
+end
+raise "stock visibility not restored" unless message.visible && choice.visible && !gold.visible
+ForjaRgssDialogueMask.render_scene(scene,false,StockMessage,StockWindow) do
+  raise "mask active while disabled" unless message.visible && choice.visible
+end
+scene.instance_variable_set(:@message_window,menu)
+ForjaRgssDialogueMask.render_scene(scene,true,StockMessage,StockWindow) do
+  raise "unknown message class hidden" unless menu.visible
+end
+raise "missing scene accepted" unless ForjaRgssDialogueMask.windows_for(nil,StockMessage,StockWindow).empty?
+puts "RGSS dialogue scene selection: OK"
