@@ -55,9 +55,9 @@ public final class ForjaCompactKeyboard extends LinearLayout {
             if(r-l!=or-ol||b-t!=ob-ot)post(()->{
                 if(getParent()!=parent)return;
                 ViewGroup.LayoutParams params=getLayoutParams();
-                int width=keyboardWidth(parent.getWidth());
-                if(parent.getWidth()>0&&params.width!=width){
-                    params.width=width;
+                int resizedWidth=keyboardWidth(parent.getWidth());
+                if(parent.getWidth()>0&&params.width!=resizedWidth){
+                    params.width=resizedWidth;
                     addOnLayoutChangeListener(new OnLayoutChangeListener(){
                         public void onLayoutChange(View v,int l2,int t2,int r2,int b2,int ol2,int ot2,int or2,int ob2){
                             removeOnLayoutChangeListener(this);
