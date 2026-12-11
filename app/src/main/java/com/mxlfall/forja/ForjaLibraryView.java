@@ -1,0 +1,32 @@
+package com.mxlfall.forja;
+
+import android.content.SharedPreferences;
+import java.util.*;
+
+/** Display preferences, independent of the filesystem and engine. */
+final class ForjaLibraryView {
+    static final String[] MODES={"Lista pequena","Lista média","Lista grande","Grade pequena","Grade média","Grade grande"};
+    static final String[] SORTS={"Nome","Console","Data de adição","Última execução"};
+    private final SharedPreferences prefs;
+    ForjaLibraryView(SharedPreferences prefs){this.prefs=prefs;}
+    int mode(String section){return Math.max(0,Math.min(5,prefs.getInt("view."+section,4)));}
+    void mode(String section,int v){if(v>=0&&v<6)prefs.edit().putInt("view."+section,v).apply();}
+    int sort(String section,boolean history){return Math.max(0,Math.min(3,prefs.getInt("sort."+section,history?3:0)));}
+    boolean descending(String section,boolean history){return prefs.getBoolean("desc."+section,history);}
+    void sort(String section,int value,boolean desc){if(value>=0&&value<4)prefs.edit().putInt("sort."+section,value).putBoolean("desc."+section,desc).apply();}
+    Set<String> hidden(){return new HashSet<>(prefs.getStringSet("hidden.systems",Collections.emptySet()));}
+    void hidden(Set<String> value){prefs.edit().putStringSet("hidden.systems",new HashSet<>(value)).apply();}
+    int columns(String section,int widthDp){int mode=mode(section);if(mode<3)return 1;int size=mode==3?82:mode==4?114:164;return Math.max(1,Math.min(8,widthDp/size));}
+    int artHeight(String section){return new int[]{38,52,70,54,76,106}[mode(section)];}
+    static Comparator<Game> order(int sort,boolean desc){
+        Comparator<Game> c;
+        switch(sort){
+            case 1:c=Comparator.comparing((Game g)->g.system,String.CASE_INSENSITIVE_ORDER);break;
+            case 2:c=Comparator.comparingLong(g->g.addedAt);break;
+            case 3:c=Comparator.comparingLong(g->g.lastLaunch);break;
+            default:c=Comparator.comparing((Game g)->g.name,String.CASE_INSENSITIVE_ORDER);
+        }
+        if(desc)c=c.reversed();
+        return c.thenComparing(g->g.name,String.CASE_INSENSITIVE_ORDER).thenComparing(g->g.uri);
+    }
+}
