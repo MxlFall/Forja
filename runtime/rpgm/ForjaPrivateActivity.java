@@ -80,6 +80,7 @@ public final class MainActivity extends SDLActivity {
     @Override public void onWindowFocusChanged(boolean focused){
         if(!focused&&forjaControls!=null)forjaControls.releaseInput();
         super.onWindowFocusChanged(focused);
+        if(focused&&forjaControls!=null)forjaControls.onFocusRegained();
     }
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
         if(forjaControls!=null&&hasWindowFocus()&&forjaControls.gamepadKey(event))return true;
