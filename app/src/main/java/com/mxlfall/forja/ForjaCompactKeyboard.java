@@ -42,7 +42,7 @@ public final class ForjaCompactKeyboard extends LinearLayout {
         addView(header,new LinearLayout.LayoutParams(-1,-2));
         keys=new LinearLayout(host);keys.setOrientation(VERTICAL);addView(keys,new LinearLayout.LayoutParams(-1,-2));rebuild();
         int available=overlay.getWidth()>0?overlay.getWidth():getResources().getDisplayMetrics().widthPixels;
-        int width=Math.max(1,Math.min(dp(medium?420:300),available-dp(10)));
+        int width=keyboardWidth(available);
         if(parent instanceof FrameLayout)parent.addView(this,new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.LEFT));
         else if(parent instanceof RelativeLayout){RelativeLayout.LayoutParams p=new RelativeLayout.LayoutParams(width,-2);p.addRule(RelativeLayout.ALIGN_PARENT_TOP);p.addRule(RelativeLayout.ALIGN_PARENT_LEFT);parent.addView(this,p);}
         else parent.addView(this,new ViewGroup.LayoutParams(width,-2));
@@ -52,11 +52,26 @@ public final class ForjaCompactKeyboard extends LinearLayout {
             removeOnLayoutChangeListener(this);restorePosition();bringToFront();
         }});
         parentResize=(view,l,t,r,b,ol,ot,or,ob)->{
-            if(r-l!=or-ol||b-t!=ob-ot)post(()->{if(getParent()==parent)restorePosition();});
+            if(r-l!=or-ol||b-t!=ob-ot)post(()->{
+                if(getParent()!=parent)return;
+                ViewGroup.LayoutParams params=getLayoutParams();
+                int width=keyboardWidth(parent.getWidth());
+                if(parent.getWidth()>0&&params.width!=width){
+                    params.width=width;
+                    addOnLayoutChangeListener(new OnLayoutChangeListener(){
+                        public void onLayoutChange(View v,int l2,int t2,int r2,int b2,int ol2,int ot2,int or2,int ob2){
+                            removeOnLayoutChangeListener(this);
+                            if(getParent()==parent)restorePosition();
+                        }
+                    });
+                    setLayoutParams(params);
+                }else restorePosition();
+            });
         };
         parent.addOnLayoutChangeListener(parentResize);
         requestLayout();invalidate();
     }
+    private int keyboardWidth(int available){return Math.max(1,Math.min(dp(medium?420:300),available-dp(10)));}
     private void restorePosition(){
         float x=position.getFloat("x",1f),y=position.getFloat("y",1f);
         if(Float.isNaN(x)||Float.isInfinite(x))x=1f;
