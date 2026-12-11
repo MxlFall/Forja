@@ -131,6 +131,12 @@ public final class ForjaEdgeControls extends RelativeLayout {
         quickLoad.setOnClickListener(x->quickLoad());
         controlEditor.setQuickActions(quickSave,quickLoad);
         addToolShortcuts();
+        controlEditor.enableDiscreteBindings(command->{
+            if(!quickAvailable()||!visible)return;
+            if("confirm".equals(command))send("ok");
+            else if("cancel".equals(command))send("back");
+            else send(command);
+        });
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
         drawer=new ScrollView(host);drawer.setFillViewport(false);drawer.setBackgroundColor(0xf5222222);
         drawer.addView(menu,new ScrollView.LayoutParams(-1,-2));drawer.setClickable(true);
@@ -370,6 +376,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         item("Aparência dos botões",android.R.drawable.ic_menu_gallery,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showSkins();
         });
+        item("Mapear botões virtuais",android.R.drawable.ic_menu_manage,true,()->{closeKeyboard();opened=false;updateVisibility();releaseInput();controlEditor.showTouchCombos();});
         item("Mapear controle físico",android.R.drawable.ic_menu_manage,true,()->{
             closeKeyboard();opened=false;updateVisibility();releaseInput();controlEditor.showGamepadMapping();
         });

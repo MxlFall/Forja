@@ -63,3 +63,6 @@ Editor compartilhado para RGSS/MV/MZ, botões virtuais e mapeamento físico. Esc
 
 ### Edição e identificação de combos salvos
 Mapeamentos físicos existentes podem ser alterados sem capturar novamente o botão, inclusive sequências, desativação e restauração da herança. Nomes opcionais (até 64 caracteres) separados da função e guardados no perfil; opções de nome e aparência acessíveis no menu dos botões virtuais RGSS/MV/MZ. Combinações numéricas antigas inválidas são preservadas como incompatíveis, sem exportar uma parte como se fosse funcional. Teste de desenvolvimento e verificação visual em dispositivo necessários.
+
+### Visual Novel: mapeamento discreto real
+Ren'Py 7/8 processa o arquivo .cmd mais antigo a cada timer de 0,20 s, com QueueEvent/Skip; não oferece garantia de teclas mantidas simultâneas. A configuração passa a permitir um comando real por botão virtual (inclusive extras) ou físico, com nomes, aparência e perfis. Combos de outros motores ficam incompatíveis e não são executados parcialmente nem convertidos em ações padrão. Preservar a semântica de clique original e o botão independente de ocultar interface. Não disponibilizar sequências temporizadas Ren'Py sem um protocolo próprio e teste real. A estrutura dos slots foi conferida: state.json mantém IDs 1..7 em ordem; o rápido é id 7, índice 6. Teste de compilação e em aparelho necessários.

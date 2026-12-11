@@ -230,7 +230,8 @@ public final class ForjaProfileRules {
     }
     public static String normalizeTouchBinding(CommandEngine engine,String value){
         if(timedComboValue(value))return engine!=CommandEngine.RENPY&&parseTimedCombo(engine,value)!=null?value:null;
-        return normalizeGameCommands(engine,value);
+        String normalized=normalizeGameCommands(engine,value);
+        return engine==CommandEngine.RENPY&&normalized!=null&&normalized.indexOf(',')>=0?null:normalized;
     }
     public static String firstBindingCommand(CommandEngine engine,String value){
         if(timedComboValue(value)){

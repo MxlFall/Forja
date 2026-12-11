@@ -80,7 +80,7 @@ final class ForjaControlPreviews {
         HorizontalScrollView scroll=new HorizontalScrollView(c);scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout line=new LinearLayout(c);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));
         String[] ids=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
-        String normalized=ForjaProfileRules.normalizeGameCommands(engine,value);
+        String normalized=ForjaProfileRules.normalizeTouchBinding(engine,value);
         java.util.List<ForjaProfileRules.ComboStep> steps=engine==ForjaProfileRules.CommandEngine.RENPY?null:ForjaProfileRules.parseTimedCombo(engine,value);
         if(steps!=null){
             for(int i=0;i<steps.size();i++){

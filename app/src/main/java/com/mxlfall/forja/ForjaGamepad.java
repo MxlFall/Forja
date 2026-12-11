@@ -153,7 +153,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if("forja.quick_save".equals(value))return Integer.toString(QUICK_SAVE);
         if("forja.quick_load".equals(value))return Integer.toString(QUICK_LOAD);
         for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++)if(("forja."+ForjaProfileRules.OPTIONAL_TOOLS[i]).equals(value))return Integer.toString(-10100-i);
-        String normalized=ForjaProfileRules.normalizeGameCommands(engine,value);
+        String normalized=ForjaProfileRules.normalizeTouchBinding(engine,value);
         // Explicit incompatible mappings are temporarily unbound, not partially
         // applied or replaced with a possibly destructive default key.
         if(normalized==null)return "";
@@ -188,6 +188,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         String value=effectiveValue(id);
         int[] result=ForjaProfileRules.resolvePadCodes(value,COMMANDS,code->function(code)!=null);
         if(result==null)result=defaults(key);
+        if(engine==ForjaProfileRules.CommandEngine.RENPY&&result.length>1)result=new int[0];
         bindings.put(id,result);
         return result;
     }
@@ -295,7 +296,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private void editSavedMapping(Activity activity,String id,String value){
         if(exclusive||activity.isFinishing()||activity.isDestroyed())return;
         java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
-        labels.add("Editar comandos simultâneos");actions.add(()->editSavedHeld(activity,id,value));
+        labels.add(engine==ForjaProfileRules.CommandEngine.RENPY?"Editar comando individual":"Editar comandos simultâneos");actions.add(()->editSavedHeld(activity,id,value));
         if(engine!=ForjaProfileRules.CommandEngine.RENPY){labels.add("Editar sequência / combo misto");actions.add(()->ForjaControlPreviews.editTimedCombo(activity,new ForjaButtonArt(activity),engine,value,null,physicalLabel(id),gold,result->storeSavedMapping(id,result)));}
         labels.add("Renomear");actions.add(()->{
             String current=profile.getString(NAME_PREFIX+id,inherited.get(NAME_PREFIX+id));
@@ -312,6 +313,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     }
     private void editSavedHeld(Activity activity,String id,String value){
         if(exclusive)return;
+        if(engine==ForjaProfileRules.CommandEngine.RENPY){chooseDiscrete(activity,id);return;}
         final boolean[] checked=new boolean[ACTIONS.length];
         java.util.List<String> current=java.util.Arrays.asList(value.split(","));
         for(int i=0;i<ACTIONS.length;i++)checked[i]=current.contains(ACTIONS[i]);
@@ -342,10 +344,18 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             }).setNegativeButton("Cancelar",null).show();
     }
     private void chooseCommands(Activity activity){
-        if(engine==ForjaProfileRules.CommandEngine.RENPY){chooseHeldCommands(activity);return;}
+        if(engine==ForjaProfileRules.CommandEngine.RENPY){chooseDiscrete(activity,null);return;}
         new AlertDialog.Builder(activity).setTitle("Tipo de combinação").setItems(new String[]{"Simultânea • pressionar junto","Sequencial / mista • por etapas"},(d,i)->{
             if(i==0)chooseHeldCommands(activity);else ForjaControlPreviews.editTimedCombo(activity,new ForjaButtonArt(activity),engine,"",null,"Botão físico a escolher",gold,value->captureValue(activity,value,"O botão executará esta sequência."));
         }).setNegativeButton("Cancelar",null).show();
+    }
+    private void chooseDiscrete(Activity activity,String id){
+        ForjaButtonArt art=new ForjaButtonArt(activity);
+        new AlertDialog.Builder(activity).setTitle("Comando individual • Visual Novel")
+            .setAdapter(ForjaControlPreviews.rows(activity,LABELS,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,art,i,engine),gold)),(dialog,i)->{
+                String value=Integer.toString(COMMANDS[i]);
+                if(id==null)captureValue(activity,value,LABELS[i]);else storeSavedMapping(id,value);
+            }).setNegativeButton("Cancelar",null).show();
     }
     private void chooseHeldCommands(Activity activity){
         final boolean[] selected=new boolean[COMMANDS.length];

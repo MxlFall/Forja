@@ -145,6 +145,12 @@ public final class ForjaProfileRulesTest {
         eq("",ForjaProfileRules.controlName("bad\nname"));
         eq("",ForjaProfileRules.controlName(null));
         eq("",ForjaProfileRules.controlName(new String(new char[65]).replace('\0','a')));
+        eq("confirm",ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RENPY,"confirm"));
+        eq(null,ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RENPY,"confirm,menu"));
+        eq(null,ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RENPY,sequence));
+        eq("confirm,menu",ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RGSS,"confirm,menu"));
+        eq(0,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,map(first,"confirm,menu")).size());
+        eq("confirm",ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,map(first,"confirm")).get(first));
         System.out.println("ForjaProfileRules: OK");
     }
 }
