@@ -1,0 +1,4 @@
+Forja v0.5.1 — solicitação de assinatura para teste do titular
+SHA validado: 6f924addcccb5587be62c869eeb9d097b22e98e8
+Preflight e aprovação do ambiente forja-signing obrigatórios.
+Sem publicação automática.

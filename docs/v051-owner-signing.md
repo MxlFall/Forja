@@ -6,7 +6,7 @@
 - Cinco workflows antigos de assinatura consultados em 11/12: disabled_manually. A proteção efetiva do ambiente forja-signing ainda precisa passar pelo preflight.
 - O ZIP de botões antigo foi omitido (1792631 bytes antes da compressão); o tamanho final assinado ainda não foi medido. Não confundir o tamanho de um componente isolado com o tamanho total.
 ## Assinatura
-Novo fluxo forja-v051-owner-sign.yml, exclusivamente manual, exige confirmação v0.5.1, duas validações verdes do SHA fixado e ambiente protegido. Não executado por este commit. Mantém identidade de pacote e comparação do certificado original. Registra tamanho assinado e cria apenas um rascunho exclusivo, sem sobrescrever releases. O fluxo da v0.5.0 e seus rascunhos permanecem intactos.
+Novo fluxo forja-v051-owner-sign.yml, acionável por confirmação manual v0.5.1 ou solicitação explícita do titular registrada em commit dedicado, duas validações verdes do SHA fixado e ambiente protegido. A pedido do titular, foi registrada a solicitação de início do preflight; a aprovação do ambiente continua obrigatória. O fluxo manual isolado na branch não estava registrado no GitHub. Mantém identidade de pacote e comparação do certificado original. Registra tamanho assinado e cria apenas um rascunho exclusivo, sem sobrescrever releases. O fluxo da v0.5.0 e seus rascunhos permanecem intactos.
 ## Vistoria no aparelho antes de distribuição
 - Instalação sobre versão anterior (backup de saves e configurações); biblioteca persistida, busca manual e identificação dos jogos.
 - VN Ren'Py 7/8 e RPG Maker XP/VX/Ace/MV/MZ: abertura, vídeo quando aplicável, traduções, saves, slots, captura, saída.

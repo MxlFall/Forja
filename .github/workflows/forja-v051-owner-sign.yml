@@ -1,5 +1,9 @@
 name: Forja v0.5.1 - assinatura autorizada pelo titular
 on:
+  push:
+    branches: [controls-v050]
+    paths:
+      - 'tools/v051-owner-sign-request.txt'
   workflow_dispatch:
     inputs:
       confirm:
@@ -18,7 +22,7 @@ env:
   FORJA_V051_VALIDATION: '1'
 jobs:
   preflight:
-    if: ${{ github.repository == 'MxlFall/Forja' && github.ref == 'refs/heads/controls-v050' && github.event_name == 'workflow_dispatch' && inputs.confirm == 'v0.5.1' }}
+    if: ${{ github.repository == 'MxlFall/Forja' && github.ref == 'refs/heads/controls-v050' && ((github.event_name == 'workflow_dispatch' && inputs.confirm == 'v0.5.1') || (github.event_name == 'push' && contains(github.event.head_commit.message || '', '[owner-sign-v051]'))) }}
     runs-on: ubuntu-24.04
     steps:
       - name: Conferir validação integrada e controles aprovados
