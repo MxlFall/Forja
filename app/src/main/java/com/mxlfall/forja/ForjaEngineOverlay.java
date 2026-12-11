@@ -223,7 +223,8 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public void setToolAction(String id,View view){if(gamepad!=null)gamepad.setToolAction(id,view);}
     public boolean gamepadKey(android.view.KeyEvent event){return gamepadKey(event,true);}
     public boolean gamepadKey(android.view.KeyEvent event,boolean gameplay){return gamepad!=null&&!editing()&&gamepad.key(event,gameplay,true);}
-    public boolean gamepadMotion(android.view.MotionEvent event){return gamepad!=null&&!editing()&&gamepad.motion(event);}
+    public boolean gamepadMotion(android.view.MotionEvent event){return gamepadMotion(event,true);}
+    public boolean gamepadMotion(android.view.MotionEvent event,boolean gameplay){return gamepad!=null&&!editing()&&gamepad.motion(event,gameplay);}
     public void showGamepadMapping(){
         if(gamepad==null||editing()||activity.isFinishing()||activity.isDestroyed())return;
         if(profiles.busy()){Toast.makeText(activity,"Carregando perfis.",Toast.LENGTH_SHORT).show();return;}
