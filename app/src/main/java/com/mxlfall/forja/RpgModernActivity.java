@@ -1288,16 +1288,26 @@ public final class RpgModernActivity extends Activity {
             tabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));b.setOnClickListener(v->{slotsMode=mode;renderNativeSlots();});
         }
         drawer.addView(tabs,new LinearLayout.LayoutParams(-1,-2));
-        for(int i=0;i<nativeSlots.length();i++){
-            org.json.JSONObject slot=nativeSlots.optJSONObject(i);if(slot==null)continue;
+        LinearLayout pair=null;
+        for(int number:new int[]{7,1,2,3,4,5,6}){
+            org.json.JSONObject slot=null;for(int i=0;i<nativeSlots.length();i++){org.json.JSONObject candidate=nativeSlots.optJSONObject(i);if(candidate!=null&&candidate.optInt("id")==number){slot=candidate;break;}}
+            if(slot==null)continue;
+            final org.json.JSONObject selectedSlot=slot;
             int id=slot.optInt("id");boolean filled=slot.optBoolean("occupied");
             LinearLayout card=slotCard(slot);
-            card.setOnClickListener(v->{if(id==7&&slotsMode.equals("save"))requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(slotsMode,slot);else if(slotsMode.equals("save"))requestSlots("save",id,"-","");});
+            card.setOnClickListener(v->{if(id==7&&slotsMode.equals("save"))requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(slotsMode,selectedSlot);else if(slotsMode.equals("save"))requestSlots("save",id,"-","");});
             if(filled){
                 Button more=new Button(this);more.setText("⋮");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setBackgroundColor(0xff292929);
-                card.addView(more,new LinearLayout.LayoutParams(dp(28),dp(35)));more.setOnClickListener(v->nativeSlotExtras(slot));
+                card.addView(more,new LinearLayout.LayoutParams(dp(28),dp(35)));more.setOnClickListener(v->nativeSlotExtras(selectedSlot));
             }else if(slotsMode.equals("load"))card.setAlpha(.45f);
-            drawer.addView(card,new LinearLayout.LayoutParams(-1,-2));
+            if(id==7)drawer.addView(card,new LinearLayout.LayoutParams(-1,-2));
+            else{
+                card.setOrientation(LinearLayout.VERTICAL);card.setGravity(Gravity.CENTER_HORIZONTAL);
+                card.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
+                card.getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+                if(pair==null||id%2==1){pair=row();drawer.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
+                LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);cell.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(card,cell);
+            }
         }
         drawerItem("Voltar",()->{closeDrawer();options();});
     }

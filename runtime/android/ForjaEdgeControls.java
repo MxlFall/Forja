@@ -347,6 +347,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
             }
             menu.addView(tabs);
             JSONArray slots=state.optJSONArray("slots");
+            LinearLayout pair=null;
             for(int i:new int[]{7,1,2,3,4,5,6}){
                 final int n=i;final JSONObject s=slots==null?null:slots.optJSONObject(i-1);
                 boolean filled=s!=null&&s.optBoolean("occupied");
@@ -357,7 +358,14 @@ public final class ForjaEdgeControls extends RelativeLayout {
                     else if(mode.equals("save"))sendSlot("save:"+n+":"+s.optString("revision","-"));
                 });
                 if(filled){Button more=new Button(host);more.setText("⋮");more.setTextColor(0xffd7b66d);more.setTextSize(16);more.setPadding(0,0,0,0);more.setMinWidth(0);more.setMinimumWidth(0);more.setBackgroundColor(0xff292929);item.addView(more,new LinearLayout.LayoutParams(dp(28),dp(36)));more.setOnClickListener(v->slotExtras(n,s));item.setOnLongClickListener(v->{slotExtras(n,s);return true;});}
-                menu.addView(item,new LinearLayout.LayoutParams(-1,-2));
+                if(n==7)menu.addView(item,new LinearLayout.LayoutParams(-1,-2));
+                else{
+                    item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER_HORIZONTAL);
+                    item.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
+                    item.getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+                    if(n%2==1){pair=row();menu.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
+                    LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);cell.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(item,cell);
+                }
             }
             item("Voltar",true,()->{mode="";renderMenu();});return;
         }

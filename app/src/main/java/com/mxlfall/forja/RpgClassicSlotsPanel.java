@@ -74,6 +74,7 @@ public final class RpgClassicSlotsPanel {
             if(m.equals(mode))b.setBackgroundColor(0xff55452f);tabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));
         }
         drawer.addView(tabs);
+        LinearLayout pair=null;
         if(slots!=null)for(int n:new int[]{7,1,2,3,4,5,6}){
             RpgClassicSlots.Slot s=slots[n-1];
             LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
@@ -87,7 +88,14 @@ public final class RpgClassicSlotsPanel {
             b.setContentDescription(s.number==RpgClassicSlots.QUICK?"Slot rápido":"Slot "+String.format(Locale.ROOT,"%02d",s.number));
             b.setEnabled(mode.equals("save")||s.occupied());line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
             if(s.occupied()){Button more=button("⋮",()->extras(s));more.setContentDescription("Opções do slot "+s.number);line.addView(more,new LinearLayout.LayoutParams(dp(32),-2));b.setOnLongClickListener(v->{extras(s);return true;});}
-            drawer.addView(line);
+            if(n==7)drawer.addView(line);
+            else{
+                line.setOrientation(LinearLayout.VERTICAL);line.setGravity(Gravity.CENTER_HORIZONTAL);
+                preview.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
+                b.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+                if(n%2==1){pair=new LinearLayout(host);drawer.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
+                LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);cell.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(line,cell);
+            }
         }
         item("Voltar ao Forja",back);
     }
