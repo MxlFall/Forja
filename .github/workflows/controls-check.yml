@@ -101,7 +101,7 @@ jobs:
       - name: Testar reconhecimento de ROM e ZIP
         if: github.ref_name == 'forja-rebuild'
         run: |
-          javac -encoding UTF-8 -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/Systems.java app/src/main/java/com/mxlfall/forja/ForjaRomMetadata.java app/src/main/java/com/mxlfall/forja/ForjaZipImport.java tests/ForjaImportTest.java
+          javac -encoding UTF-8 -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/Systems.java app/src/main/java/com/mxlfall/forja/ForjaRomMetadata.java app/src/main/java/com/mxlfall/forja/ForjaZipImport.java app/src/main/java/com/mxlfall/forja/ForjaFolderCopy.java tests/ForjaImportTest.java
           java -cp /tmp/forja-input com.mxlfall.forja.ForjaImportTest
       - name: Testar protótipo isolado de ocultação RGSS
         run: |

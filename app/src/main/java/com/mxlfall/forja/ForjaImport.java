@@ -78,6 +78,17 @@ final class ForjaImport {
         try{File installed=suffix.isEmpty()?dest:new File(dest,suffix);if(ForjaFolders.multi(candidate.system)&&installed.isFile())installed=installed.getParentFile();return candidate.game(ForjaFolders.uri(installed,ForjaFolders.root()));}
         catch(IOException e){if(!dest.renameTo(folder))throw new IOException("Extração gravada em "+dest+"; atualize a biblioteca.",e);throw e;}
     }
+    static Game copyPc(Context c,Candidate candidate,ForjaZipImport.Progress progress)throws IOException{
+        if(candidate.local==null||!PcGameValidator.pc(candidate.system))throw new IOException("Pasta de jogo inválida.");
+        File stage=stage(c);
+        try{
+            ForjaFolderCopy.copy(candidate.local,stage,progress);
+            Candidate checked=pc(stage);
+            if(checked==null||!checked.system.equals(candidate.system))throw new IOException("A cópia não contém os arquivos-base do jogo.");
+            if(!checked.name.equals(stage.getName())&&!checked.name.equals(candidate.name)||!checked.version.equals(candidate.version))throw new IOException("Os metadados mudaram durante a cópia.");
+            return installZip(c,stage,new Candidate(candidate.system,candidate.name,candidate.version,stage));
+        }finally{ForjaZipImport.clean(stage);}
+    }
     static Game copyRom(Context c,Uri uri,String fileName,Candidate candidate)throws IOException{
         File stage=stage(c);
         try{

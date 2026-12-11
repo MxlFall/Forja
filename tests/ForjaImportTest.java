@@ -28,6 +28,19 @@ public final class ForjaImportTest {
                 check(rejected,"unsafe path accepted "+invalid);check(!new File(root,"outside").exists(),"escaped staging");
             }
             check(ForjaRomMetadata.cleanName("../a:b").indexOf('/')<0,"safe name");
+            File source=new File(root,"source"),target=new File(root,"copy");check(source.mkdir()&&target.mkdir(),"copy roots");
+            File nested=new File(source,"game");check(nested.mkdir(),"nested");
+            Files.write(new File(nested,"script.rpy").toPath(),rom);
+            ForjaFolderCopy.copy(source,target,null);
+            check(java.util.Arrays.equals(rom,Files.readAllBytes(new File(target,"game/script.rpy").toPath())),"folder copy bytes");
+            check(new File(nested,"script.rpy").isFile(),"source preserved");
+            boolean rejected=false;try{ForjaFolderCopy.copy(source,target,null);}catch(IOException e){rejected=true;}
+            check(rejected,"non-empty target");
+            File inside=new File(source,"inside");check(inside.mkdir(),"inside");rejected=false;
+            try{ForjaFolderCopy.copy(source,inside,null);}catch(IOException e){rejected=true;}check(rejected,"overlapping target");
+            File link=new File(source,"escape");Files.createSymbolicLink(link.toPath(),root.toPath());
+            File target2=new File(root,"copy2");check(target2.mkdir(),"copy2");rejected=false;
+            try{ForjaFolderCopy.copy(source,target2,null);}catch(IOException e){rejected=true;}check(rejected,"symlink accepted");
         }finally{ForjaZipImport.clean(root);}
         System.out.println("ForjaImportTest: OK");
     }

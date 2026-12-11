@@ -126,7 +126,10 @@ final class ForjaTranslationCenter {
     }
     private void selectLanguage(String mode){
         if(exists){message("Já existe um rascunho. Retome, aplique ou descarte-o primeiro.");return;}
-        chooseLanguage(code->confirm("Iniciar tradução local?","O original do catálogo será usado. Revise o resultado antes de aplicar; textos atuais permanecerão intactos.",()->batch(mode,code)));
+        new AlertDialog.Builder(host).setTitle("Idioma do jogo").setItems(new String[]{"Já está em português — manter textos","Outro idioma — traduzir para português"},(d,w)->{
+            if(w==0){message("Nenhum texto alterado. O catálogo e a tradução existente foram preservados.");return;}
+            chooseLanguage(code->confirm("Iniciar tradução local?","O original do catálogo será usado. Revise o resultado antes de aplicar; textos atuais permanecerão intactos.",()->batch(mode,code)));
+        }).setNegativeButton("Cancelar",null).show();
     }
     private void batch(String mode,String code){
         task("Verificando modelos...",()->{
