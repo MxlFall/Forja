@@ -1,0 +1,26 @@
+# Reconstrução nativa — referência V29
+
+## Decisão do titular em 11/12/2026
+- O aplicativo Android terá a organização do Hatchable V29. Os motores e serviços comprovados do Android anterior são a base técnica; as telas antigas não são referência.
+- Base selecionada: `controls-v050` no commit `17c89b1b3f8e48eafd600d5348544665abe639bd` (posterior ao commit de assinatura de teste v0.5.1). Não usar `main`, que ainda representa a linha 0.3. A ramificação original permanece intocada como ponto de retorno.
+- Não é necessário migrar biblioteca, saves, slots, capas, traduções ou preferências dos jogos usados nos testes anteriores. Isso não autoriza apagar jogos do dispositivo automaticamente. Manter a funcionalidade real de saves, slots e traduções na nova arquitetura.
+- Sem capas/ilustrações de consoles ou logos de fabricantes na reconstrução até cada console estar completo e validado. Preservar logo do aplicativo, bigorna Forja, botões e ícones funcionais. Não apresentar plataformas sem motor como suportadas.
+- Manter `com.mxlfall.forja` e a chave original da assinatura; versionCode final superior ao 39 da v0.5.1 assinada. Nenhum anúncio, compra, VIP ou assinatura.
+
+## Inventário inicial (código existente, não certificação de funcionamento)
+- Ren'Py: `RenPyGames`, `RenPyConfig`, `RenPyEngineChoice`, `runtime/forja_controls.rpy`, `runtime/android/ForjaEdgeControls.java`; geração dos runtimes oficiais 7.8.7 e 8.5.0 nos scripts `tools/renpy_build.py` e `tools/renpy7_candidate.py`.
+- RPG Maker: RGSS com `RpgLabLaunch`, `RpgClassicSlots`, `RpgSaveCopies`, scripts Ruby e runtime integrado; MV/MZ com `RpgModernActivity`, `RpgWebFiles`, `RpgWebSaves`, `RpgModernTranslations` e assets JS de mídia, desempenho, saves e compatibilidade.
+- Tradução: `ForjaTranslations`, `ForjaTranslationCenter`, `ForjaTranslationStudio`, `ForjaOfflineModels`, ML Kit e adaptadores específicos dos motores.
+- Controles: `ForjaControlLayout`, `ForjaGamepad`, `ForjaInputState`, `ForjaPlayerInput`, `ForjaProfileRules`, `ForjaProfileStore`, `ForjaCompactKeyboard`, `ForjaEngineOverlay`. Separar regras/armazenamento de telas antigas, sem duplicar serviços.
+- Armazenamento: `ForjaFolders`, `GameData`, `GameScanner`, `PcGameValidator`; revisar nomes de pastas e varredura explícita conforme V29.
+- Arte: manter pacote atual `app/src/main/assets/forja-art/Forja_Botoes.zip`; incorporar pacote atualizado de 494 PNGs em etapa posterior com hash verificado e testes de caminhos. Remover o arquivo de recursos legado da árvore nova, e impedir empacotamento de console-art.zip/virtual-buttons.zip.
+
+## Etapas de entrega
+1. Ponto de retorno e limpeza inicial, sem mexer nos motores/assinatura. Commit inicial desta branch remove arte antiga e ajusta a base visual; não é uma versão nova pronta.
+2. Extrair navegação e componentes nativos reutilizáveis: cinco abas, barra contextual, rodapé, pesquisa e opções únicas. Configurações/perfis/arquivos em telas próprias. Sem WebView encapsulando Hatchable.
+3. Adaptadores de execução e serviços unificados; conectar VN/RPGM, tradução, saves e controles à UI. Nada de copiar menus antigos integralmente.
+4. Importação inteligente, índice persistido, ZIP/RAR/7Z, organização e metadados; testes de segurança e integridade.
+5. Validar em Android 10 e recente, inclusive vídeo, entradas, slots e tradução. Compilar e assinar somente após validação; manter certificado original.
+6. Depois, NES → SNES → N64 → PS1 → PSP → demais motores; adicionar artes de cada console somente após conclusão e aceite.
+
+O guia integral V29 em `FORJA_V29_REFERENCIA.md` descreve a interface. A decisão do titular acima prevalece sobre exigências anteriores de migração de dados de teste e de artes de fabricantes/consoles. A referência não prova suporte a motores nem impõe copiar a arquitetura web.

@@ -56,28 +56,11 @@ def inject(project):
         art=app/"assets"/"forja-art"
         art.mkdir(parents=True,exist_ok=True)
         shutil.copy2(buttons,art/buttons.name)
-    # Optional original asset pack uploaded as a single file to the repo.
-    pack=ROOT/"Forja-recursos.zip"
-    if pack.is_file():
-        import hashlib
-        expected="64caae798128c95a1523a1e12146fac8368a443d75f97fad7a36cebef92b6386"
-        if hashlib.sha256(pack.read_bytes()).hexdigest()!=expected:
-            raise RuntimeError("Forja-recursos.zip is not the verified original bundle")
-        art=app/"assets"/"forja-art"
-        art.mkdir(parents=True,exist_ok=True)
-        with zipfile.ZipFile(pack) as archive:
-            selected=("console-art.zip",) if buttons.is_file() else ("console-art.zip","virtual-buttons.zip")
-            for name in selected:
-                with archive.open(name) as src, (art/name).open("wb") as dst:
-                    shutil.copyfileobj(src,dst)
-            if buttons.is_file():
-                print("Omitted obsolete virtual-buttons.zip: %d bytes before APK compression" % archive.getinfo("virtual-buttons.zip").file_size,flush=True)
-        print("Original console artwork bundled",flush=True)
-    else:
-        print("Original art pack not in repository; manual ZIP import remains available",flush=True)
-    if buttons.is_file():
-        # Also remove stale generated assets from a previous staging directory.
-        (app/"assets"/"forja-art"/"virtual-buttons.zip").unlink(missing_ok=True)
+    # Rebuild: use only the current controls; manufacturers and console art return after engine acceptance.
+    if not buttons.is_file():
+        raise RuntimeError("Forja_Botoes.zip missing")
+    for obsolete in ("console-art.zip", "virtual-buttons.zip"):
+        (app/"assets"/"forja-art"/obsolete).unlink(missing_ok=True)
     # RAPT reads android-presplash.png first, then jpg. Replace both stock
     # variants after project generation, including the downloading screen.
     from forja_splash import make_splash
@@ -595,13 +578,9 @@ exec "$HERE/gradlew-original" "$@"
             name="assets/forja-art/Forja_Botoes.zip"
             if name not in names or z.read(name)!=buttons.read_bytes():
                 raise RuntimeError("New Forja control pack missing or altered in APK")
-        if (ROOT/"Forja-recursos.zip").is_file():
-            required_art=("console-art.zip",) if buttons.is_file() else ("console-art.zip","virtual-buttons.zip")
-            for name in required_art:
-                if "assets/forja-art/"+name not in names:
-                    raise RuntimeError("Original artwork missing from APK: "+name)
-        if buttons.is_file() and "assets/forja-art/virtual-buttons.zip" in names:
-            raise RuntimeError("Obsolete control artwork duplicated in APK")
+        for obsolete in ("console-art.zip", "virtual-buttons.zip"):
+            if "assets/forja-art/"+obsolete in names:
+                raise RuntimeError("Obsolete artwork bundled in rebuild APK: "+obsolete)
         if os.environ.get("FORJA_LEGACY_DIR"):
             required={"assets/forja7/private.mp3","assets/forja7/common.zip","assets/forja7/controls.rpy","lib/arm64-v8a/librenpython7.so","lib/armeabi-v7a/librenpython7.so"}
             if not required.issubset(names):raise RuntimeError("Dual runtime payload missing: "+str(required-names))
