@@ -104,6 +104,10 @@ final class ForjaProfileMenu {
             }).setNegativeButton("Voltar",(d,i)->display(state)).show();
     }
     private void create(String scope,ForjaProfileStore.Snapshot state){
+        if(state.universalActive){
+            toast("Desative o universal para criar um perfil com os controles individuais. Para copiar o universal, use Duplicar.");
+            display(state);return;
+        }
         nameDialog("Criar perfil","",name->{
             Map<String,String> values=new LinkedHashMap<>(host.capture());
             perform(()->store.create(name,scope,values),true);
