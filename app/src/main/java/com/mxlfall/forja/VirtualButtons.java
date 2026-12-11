@@ -21,6 +21,30 @@ final class VirtualButtons {
     static boolean modern(Context c)throws IOException{
         File f=current(c);return f!=null&&new File(f,"catalogo.json").isFile()&&new File(f,"migracao_v4.json").isFile();
     }
+    private static final String EXTRAS="forja-art/Forja_Botoes_Extras.json";
+    private static final String EXTRAS_VERSION="8585a288e14559df6a0aa797a81f2c73a45d3fb669d61c335efa420d40dc33ff";
+    static boolean complete(Context c)throws IOException{
+        File f=current(c);return modern(c)&&f!=null&&new File(f,"extras-v29.txt").isFile()&&EXTRAS_VERSION.equals(GameData.read(new File(f,"extras-v29.txt"),256).trim());
+    }
+    private static void addExtras(Context c,File stage)throws Exception{
+        ByteArrayOutputStream raw=new ByteArrayOutputStream();
+        try(InputStream in=c.getAssets().open(EXTRAS)){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1){if(raw.size()+n>512*1024)throw new IOException("Complementos muito grandes.");raw.write(buffer,0,n);}}
+        byte[] bytes=raw.toByteArray();StringBuilder hex=new StringBuilder();
+        for(byte b:MessageDigest.getInstance("SHA-256").digest(bytes))hex.append(String.format(Locale.ROOT,"%02x",b&255));
+        if(!EXTRAS_VERSION.equals(hex.toString()))throw new IOException("Integridade dos complementos inválida.");
+        JSONObject data=new JSONObject(new String(bytes,StandardCharsets.UTF_8));if(data.length()!=39)throw new IOException("Catálogo complementar incompleto.");
+        Iterator<String> keys=data.keys();while(keys.hasNext()){
+            String path=keys.next();if(!modernPng(path))throw new IOException("Caminho complementar inválido.");
+            File out=new File(stage,path);if(out.isFile())continue;
+            String value=data.getString(path),prefix="data:image/webp;base64,";if(!value.startsWith(prefix)||value.length()>256*1024)throw new IOException("Imagem complementar inválida.");
+            byte[] image=android.util.Base64.decode(value.substring(prefix.length()),android.util.Base64.DEFAULT);
+            BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(image,0,image.length,opt);
+            if(opt.outWidth<1||opt.outHeight<1||opt.outWidth>1024||opt.outHeight>1024||!"image/webp".equals(opt.outMimeType))throw new IOException("Dimensões inválidas: "+path);
+            opt.inJustDecodeBounds=false;android.graphics.Bitmap bitmap=BitmapFactory.decodeByteArray(image,0,image.length,opt);if(bitmap==null)throw new IOException("Imagem inválida: "+path);
+            try{RenPyGames.mkdir(out.getParentFile());try(OutputStream writer=new FileOutputStream(out)){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,writer))throw new IOException("Falha ao converter arte: "+path);}}finally{bitmap.recycle();}
+        }
+        GameData.write(new File(stage,"extras-v29.txt"),EXTRAS_VERSION);
+    }
     static void clean(File f){
         File[] children=f.listFiles();if(children!=null)for(File child:children)clean(child);
         f.delete();
@@ -29,7 +53,7 @@ final class VirtualButtons {
         return name!=null&&name.length()<=200&&name.matches("[a-z0-9_]+(/[a-z0-9_]+)*[.]png");
     }
     private static boolean modernPng(String name){
-        return pngPath(name)&&name.matches("(0[1-9]|1[0-6])_[a-z0-9_]+/.*");
+        return pngPath(name)&&name.matches("(0[1-9]|1[0-7])_[a-z0-9_]+/.*");
     }
     private static void copyOrLink(File source,File out)throws IOException{
         RenPyGames.mkdir(out.getParentFile());
@@ -106,6 +130,7 @@ final class VirtualButtons {
             }
             for(String name:REQUIRED)if(!new File(stage,name).isFile())
                 throw new IOException("Botão obrigatório ausente: "+name);
+            addExtras(c,stage);
             GameData.write(new File(base,"active.txt"),id);
         }catch(Exception e){clean(stage);if(e instanceof IOException)throw (IOException)e;throw new IOException(e);}
     }

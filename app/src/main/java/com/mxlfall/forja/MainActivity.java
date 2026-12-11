@@ -434,7 +434,7 @@ public class MainActivity extends Activity {
     }
     private void installBundledArtwork(){
         boolean buttons=false,modern=false;
-        try{buttons=VirtualButtons.current(this)==null;modern=VirtualButtons.modern(this);}catch(Exception ignored){}
+        try{buttons=VirtualButtons.current(this)==null;modern=VirtualButtons.complete(this);}catch(Exception ignored){}
         String[] available;
         try{available=getAssets().list("forja-art");}catch(Exception e){return;}
         if(available==null||available.length==0)return;

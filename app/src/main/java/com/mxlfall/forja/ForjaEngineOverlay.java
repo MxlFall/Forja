@@ -524,18 +524,18 @@ public final class ForjaEngineOverlay extends FrameLayout {
         LinearLayout sliders=new LinearLayout(activity);sliders.setGravity(Gravity.CENTER_VERTICAL);toolbar.addView(sliders);
         TextView sizeLabel=new TextView(activity),alphaLabel=new TextView(activity);
         sizeLabel.setTextColor(Color.WHITE);alphaLabel.setTextColor(Color.WHITE);sizeLabel.setTextSize(11);alphaLabel.setTextSize(11);
-        SeekBar size=new SeekBar(activity),alpha=new SeekBar(activity);size.setMax(120);alpha.setMax(80);
+        SeekBar size=new SeekBar(activity),alpha=new SeekBar(activity);size.setMax(160);alpha.setMax(90);
         sliders.addView(sizeLabel);sliders.addView(size,new LinearLayout.LayoutParams(0,dp(32),1));
         sliders.addView(alphaLabel);sliders.addView(alpha,new LinearLayout.LayoutParams(0,dp(32),1));
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
-            public void onProgressChanged(SeekBar s,int value,boolean user){sizeLabel.setText("Tam. "+(60+value)+"%");if(user)layout.size(60+value);}
+            public void onProgressChanged(SeekBar s,int value,boolean user){sizeLabel.setText("Tam. "+(40+value)+"%");if(user)layout.size(40+value);}
         });
         alpha.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
-            public void onProgressChanged(SeekBar s,int value,boolean user){alphaLabel.setText("Opac. "+(20+value)+"%");if(user)layout.opacity(20+value);}
+            public void onProgressChanged(SeekBar s,int value,boolean user){alphaLabel.setText("Opac. "+(10+value)+"%");if(user)layout.opacity(10+value);}
         });
         LinearLayout actions=new LinearLayout(activity);actions.setGravity(Gravity.CENTER);toolbar.addView(actions);
         for(String label:new String[]{"Padrão","Cancelar","Salvar"}){
@@ -543,9 +543,9 @@ public final class ForjaEngineOverlay extends FrameLayout {
             actions.addView(button,new LinearLayout.LayoutParams(0,dp(40),1));
             button.setOnClickListener(v->{if("Padrão".equals(label))layout.defaults();else finish("Salvar".equals(label));});
         }
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(390),getResources().getDisplayMetrics().widthPixels),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(390),getResources().getDisplayMetrics().widthPixels),-2,Gravity.CENTER);
         addView(toolbar,lp);
-        layout.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeLabel.setText("Tam. "+scale+"%");alphaLabel.setText("Opac. "+opacity+"%");});
+        layout.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-40);alpha.setProgress(opacity-10);sizeLabel.setText("Tam. "+scale+"%");alphaLabel.setText("Opac. "+opacity+"%");});
         notifyChanged();
     }
     public void finish(boolean save){

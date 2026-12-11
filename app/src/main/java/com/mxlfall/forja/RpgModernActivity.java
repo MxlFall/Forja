@@ -1143,8 +1143,8 @@ public final class RpgModernActivity extends Activity {
         TextView title=new TextView(this);title.setTextColor(0xfff2e7d4);title.setTextSize(12);editorToolbar.addView(title);
         ForjaEditorDrag.attach(overlay,editorToolbar,title);
         LinearLayout sliders=row();editorToolbar.addView(sliders,new LinearLayout.LayoutParams(-1,-2));
-        SeekBar size=new SeekBar(this);size.setMax(120);
-        SeekBar alpha=new SeekBar(this);alpha.setMax(80);
+        SeekBar size=new SeekBar(this);size.setMax(160);
+        SeekBar alpha=new SeekBar(this);alpha.setMax(90);
         TextView sizeText=new TextView(this);sizeText.setTextColor(Color.WHITE);sizeText.setTextSize(11);
         TextView alphaText=new TextView(this);alphaText.setTextColor(Color.WHITE);alphaText.setTextSize(11);
         sliders.addView(sizeText);sliders.addView(size,new LinearLayout.LayoutParams(0,dp(28),1));
@@ -1152,12 +1152,12 @@ public final class RpgModernActivity extends Activity {
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar v){}
             public void onStopTrackingTouch(SeekBar v){}
-            public void onProgressChanged(SeekBar v,int progress,boolean fromUser){sizeText.setText("Tam. "+(60+progress)+"%");if(fromUser)controls.size(60+progress);}
+            public void onProgressChanged(SeekBar v,int progress,boolean fromUser){sizeText.setText("Tam. "+(40+progress)+"%");if(fromUser)controls.size(40+progress);}
         });
         alpha.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar v){}
             public void onStopTrackingTouch(SeekBar v){}
-            public void onProgressChanged(SeekBar v,int progress,boolean fromUser){alphaText.setText("Opac. "+(20+progress)+"%");if(fromUser)controls.opacity(20+progress);}
+            public void onProgressChanged(SeekBar v,int progress,boolean fromUser){alphaText.setText("Opac. "+(10+progress)+"%");if(fromUser)controls.opacity(10+progress);}
         });
         LinearLayout actions=row();editorToolbar.addView(actions);
         for(String label:new String[]{"Padrão","Cancelar","Salvar"}){
@@ -1165,9 +1165,9 @@ public final class RpgModernActivity extends Activity {
             actions.addView(b,new LinearLayout.LayoutParams(dp(92),dp(36)));
             b.setOnClickListener(v->{if(label.equals("Padrão"))controls.defaults();else finishControlLayout(label.equals("Salvar"));});
         }
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(380),getResources().getDisplayMetrics().widthPixels),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(380),getResources().getDisplayMetrics().widthPixels),-2,Gravity.CENTER);
         overlay.addView(editorToolbar,lp);
-        controls.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-60);alpha.setProgress(opacity-20);sizeText.setText("Tam. "+scale+"%");alphaText.setText("Opac. "+opacity+"%");});
+        controls.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-40);alpha.setProgress(opacity-10);sizeText.setText("Tam. "+scale+"%");alphaText.setText("Opac. "+opacity+"%");});
     }
     private void finishControlLayout(boolean save){
         if(controls==null||!controls.isEditing())return;

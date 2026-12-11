@@ -19,7 +19,7 @@ final class ForjaButtonArt {
     };
     ForjaButtonArt(Context c){context=c.getApplicationContext();}
     static boolean selectable(String path){
-        return path!=null&&path.matches("(?:0[2-9]|1[0-6])_[a-z_]+/(?:[a-z0-9_]+/)*[a-z0-9_]+\\.png");
+        return path!=null&&path.matches("(?:0[2-9]|1[0-7])_[a-z_]+/(?:[a-z0-9_]+/)*[a-z0-9_]+\\.png");
     }
     private void index(){
         if(!entries.isEmpty())return;

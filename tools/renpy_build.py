@@ -56,6 +56,10 @@ def inject(project):
         art=app/"assets"/"forja-art"
         art.mkdir(parents=True,exist_ok=True)
         shutil.copy2(buttons,art/buttons.name)
+        extras=source/"assets/forja-art/Forja_Botoes_Extras.json"
+        if not extras.is_file() or hashlib.sha256(extras.read_bytes()).hexdigest()!="8585a288e14559df6a0aa797a81f2c73a45d3fb669d61c335efa420d40dc33ff":
+            raise RuntimeError("Forja button supplements missing or altered")
+        shutil.copy2(extras,art/extras.name)
     # Rebuild: use only the current controls; manufacturers and console art return after engine acceptance.
     if not buttons.is_file():
         raise RuntimeError("Forja_Botoes.zip missing")
@@ -578,6 +582,10 @@ exec "$HERE/gradlew-original" "$@"
             name="assets/forja-art/Forja_Botoes.zip"
             if name not in names or z.read(name)!=buttons.read_bytes():
                 raise RuntimeError("New Forja control pack missing or altered in APK")
+            extra=ROOT/"app/src/main/assets/forja-art/Forja_Botoes_Extras.json"
+            name="assets/forja-art/Forja_Botoes_Extras.json"
+            if name not in names or z.read(name)!=extra.read_bytes():
+                raise RuntimeError("Forja supplements missing or altered in APK")
         for obsolete in ("console-art.zip", "virtual-buttons.zip"):
             if "assets/forja-art/"+obsolete in names:
                 raise RuntimeError("Obsolete artwork bundled in rebuild APK: "+obsolete)
