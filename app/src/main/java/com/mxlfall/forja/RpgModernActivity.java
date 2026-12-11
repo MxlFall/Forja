@@ -1193,6 +1193,14 @@ public final class RpgModernActivity extends Activity {
     }
     private void renderSettingsMenu(){
         drawer.removeAllViews();
+        drawerItem("Desempenho • MV/MZ",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernPerformance.editGeneral(this);});
+        drawerItem("Padrão dos controles • sistema",android.R.drawable.ic_menu_manage,()->{closeDrawer();if(profileMenu!=null)profileMenu.showDefaults(false);});
+        drawerItem("Padrão geral dos controles",android.R.drawable.ic_menu_manage,()->{closeDrawer();if(profileMenu!=null)profileMenu.showDefaults(true);});
+        drawerItem("Perfis de controle",android.R.drawable.ic_menu_agenda,()->{closeDrawer();if(profileMenu!=null)profileMenu.show();});
+        drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderHomeMenu());
+    }
+    private void renderGameSettingsMenu(){
+        drawer.removeAllViews();
         drawerItem("Controles  ›",android.R.drawable.ic_menu_manage,()->renderControlsMenu());
         drawerItem("Desempenho",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernPerformance.editGame(this,currentGame);});
         drawerItem("Compatibilidade MV/MZ",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
@@ -1216,13 +1224,14 @@ public final class RpgModernActivity extends Activity {
             if(controlPrefs!=null)controlPrefs.edit().putBoolean("joystick",enabled).apply();
             closeDrawer();
         });
-        drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderSettingsMenu());
+        drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderGameSettingsMenu());
     }
     private void renderHomeMenu(){
         drawer.removeAllViews();
         drawerItem("Forja • "+files.engine,0,()->closeDrawer());
         drawerItem("Ocultar interface",android.R.drawable.ic_menu_view,()->hideScene());
-        drawerItem("Configurações  ›",android.R.drawable.ic_menu_preferences,()->renderSettingsMenu());
+        drawerItem("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,()->renderGameSettingsMenu());
+        drawerItem("Configurações • RPG Maker  ›",android.R.drawable.ic_menu_preferences,()->renderSettingsMenu());
         drawerItem("Salvar / carregar slots",android.R.drawable.ic_menu_save,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard();});
         drawerItem("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,()->quit());

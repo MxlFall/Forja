@@ -501,6 +501,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     public void refreshProfiles(){profiles.refresh();}
     public void showProfiles(){if(!editing())profiles.show();}
+    public void showControlDefaults(boolean general){if(!editing())profiles.showDefaults(general);}
     public boolean editing(){return layout.isEditing();}
     public void insets(int l,int t,int r,int b){layout.insets(l,t,r,b);}
     public void setControlsVisible(boolean show){

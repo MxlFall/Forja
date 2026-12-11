@@ -522,7 +522,11 @@ init 999 python:
                         pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text=text))
                 elif command == "quick_save":
                     _forja_refresh_slots[0] = 4
-                    FileSave(_forja_slot_name(7), slot=True, confirm=False)()
+                    save_action = FileSave(_forja_slot_name(7), slot=True, confirm=False)
+                    if not save_action.get_sensitive():
+                        renpy.notify("Salvamento indisponível nesta tela. Abra uma partida antes de salvar.")
+                        return
+                    save_action()
                     _forja_write_state(True)
                     return
                 elif command.startswith(("save:", "load:", "delete:", "rename:")):
@@ -540,13 +544,21 @@ init 999 python:
                     occupied = _forja_slot_occupied(name)
                     if action == "save":
                         _forja_refresh_slots[0] = 4
-                        FileSave(name, slot=True, confirm=False)()
+                        save_action = FileSave(name, slot=True, confirm=False)
+                        if not save_action.get_sensitive():
+                            renpy.notify("Salvamento indisponível nesta tela.")
+                            return
+                        save_action()
                         _forja_write_state(True)
                         return
                     if not occupied:
                         return
                     if action == "load":
-                        return FileLoad(name, slot=True, confirm=False)()
+                        load_action = FileLoad(name, slot=True, confirm=False)
+                        if not load_action.get_sensitive():
+                            renpy.notify("O motor não reconheceu este slot como carregável.")
+                            return
+                        return load_action()
                     if action == "delete":
                         FileDelete(name, slot=True, confirm=False)()
                         if not _forja_slot_occupied(name):

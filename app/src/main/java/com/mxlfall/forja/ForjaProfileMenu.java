@@ -28,6 +28,14 @@ final class ForjaProfileMenu {
     private void toast(String text){if(alive())Toast.makeText(activity,text,Toast.LENGTH_LONG).show();}
     void refresh(){perform(null,false);}
     void show(){perform(null,true);}
+    void showDefaults(boolean general){
+        if(busy||!alive()){toast("Carregando perfis. Tente novamente.");return;}
+        busy=true;
+        new Thread(()->{
+            try{ForjaProfileStore.Snapshot snapshot=store.snapshot();activity.runOnUiThread(()->{busy=false;if(alive()){host.apply(snapshot);defaultsMenu(general?null:system,snapshot);}});}
+            catch(Exception e){activity.runOnUiThread(()->{busy=false;toast("Não foi possível abrir os padrões de controle.");});}
+        },"forja-profile-defaults").start();
+    }
     private void perform(Work operation,boolean show){
         if(busy||!alive())return;
         busy=true;

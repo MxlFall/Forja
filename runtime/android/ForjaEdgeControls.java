@@ -183,11 +183,11 @@ public final class ForjaEdgeControls extends RelativeLayout {
         if(!ready)return;
         try{
             File[] waiting=bridge.listFiles((d,n)->n.endsWith(".cmd"));
-            if(waiting==null||waiting.length>=24)return;
+            if(waiting==null||waiting.length>=24){if(command.startsWith("save:")||command.startsWith("load:")||command.equals("quick_save")||command.equals("slots"))Toast.makeText(host,"Motor ocupado. Tente novamente.",Toast.LENGTH_LONG).show();return;}
             String name=String.format(Locale.ROOT,"%020d-%08d",System.currentTimeMillis(),sequence++);
             File tmp=new File(bridge,name+".tmp"),dest=new File(bridge,name+".cmd");
             try(FileOutputStream out=new FileOutputStream(tmp)){out.write(command.getBytes("US-ASCII"));}
-            if(!tmp.renameTo(dest))tmp.delete();
+            if(!tmp.renameTo(dest)){tmp.delete();throw new IOException("Falha ao enviar comando");}
         }catch(IOException e){Toast.makeText(host,"Controle indisponível",Toast.LENGTH_SHORT).show();}
     }
     private void addToolShortcuts(){
@@ -392,19 +392,26 @@ public final class ForjaEdgeControls extends RelativeLayout {
         item("Perfis de controle",android.R.drawable.ic_menu_agenda,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showProfiles();
         });
-            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="settings";renderMenu();});
+            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="game_settings";renderMenu();});
             return;
         }
-        if("settings".equals(menuPage)){
-            menu.addView(title("Configurações"));
-            item("Controles  ›",android.R.drawable.ic_menu_manage,true,()->{menuPage="controls";renderMenu();});
-        boolean game=state.optBoolean("gameConfig");
-        item(state.optBoolean("hasConfig")?"Abrir configuração do jogo":"Criar configuração do jogo",android.R.drawable.ic_menu_preferences,game,()->closeAndSend("config_game"));
-        item("Configurações gerais",android.R.drawable.ic_menu_preferences,true,()->closeAndSend("config_general"));
+        if("settings".equals(menuPage)||"system_settings".equals(menuPage)){
+            menu.addView(title("Configurações • Visual Novel"));
+            item("Desempenho do sistema",android.R.drawable.ic_menu_preferences,true,()->closeAndSend("config_general"));
+            item("Padrão dos controles • Visual Novel",android.R.drawable.ic_menu_manage,true,()->{opened=false;updateVisibility();controlEditor.showControlDefaults(false);});
+            item("Padrão geral dos controles",android.R.drawable.ic_menu_manage,true,()->{opened=false;updateVisibility();controlEditor.showControlDefaults(true);});
+            item("Perfis de controle",android.R.drawable.ic_menu_agenda,true,()->{opened=false;updateVisibility();controlEditor.showProfiles();});
             item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();});
             return;
         }
-        item("Configurações  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="settings";renderMenu();});
+        if("game_settings".equals(menuPage)){
+            menu.addView(title("Configurações do jogo"));
+            item("Controles  ›",android.R.drawable.ic_menu_manage,true,()->{menuPage="controls";renderMenu();});
+            item(state.optBoolean("hasConfig")?"Desempenho do jogo":"Criar configuração • desempenho",android.R.drawable.ic_menu_preferences,state.optBoolean("gameConfig"),()->closeAndSend("config_game"));
+            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();});return;
+        }
+        item("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="game_settings";renderMenu();});
+        item("Configurações • Visual Novel  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="system_settings";renderMenu();});
         item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
         item("Teclado Forja",android.R.drawable.ic_menu_edit,true,()->gameKeyboard());
         item("Extrair textos para tradução",android.R.drawable.ic_menu_share,true,()->closeAndSend("extract_texts"));
