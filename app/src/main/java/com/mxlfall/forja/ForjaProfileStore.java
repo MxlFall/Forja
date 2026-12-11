@@ -149,6 +149,25 @@ final class ForjaProfileStore {
         if(p==null)throw new IOException("Perfil não encontrado.");
         return p;
     }
+    /** Independent draft; optimistic concurrency preserves concurrent motor edits. */
+    ForjaProfileRules.Profile saveDraft(String id,Map<String,String> expected,Map<String,String> draft)throws IOException{
+        return transaction(true,s->{ForjaProfileRules.Profile current=require(s,id);
+            if(!current.settings.equals(expected))throw new IOException("O perfil mudou. Abra novamente.");
+            ForjaProfileRules.Profile next=current.edit(draft);s.profiles.put(id,next);return next;});
+    }
+    void saveDefaultsDraft(String system,Map<String,String> expected,Map<String,String> draft)throws IOException{
+        Map<String,String> validated=ForjaProfileRules.Profile.create("Padrão",system,draft).settings;
+        transaction(true,s->{Map<String,String> current=system==null?s.general:s.systems.get(system);
+            if(!Objects.equals(current==null?Collections.emptyMap():current,expected))throw new IOException("As configurações mudaram. Abra novamente.");
+            if(system==null)s.general=new LinkedHashMap<>(validated);
+            else if(validated.isEmpty())s.systems.remove(system);
+            else{if(!s.systems.containsKey(system)&&s.systems.size()>=128)throw new IOException("Limite de sistemas atingido.");s.systems.put(system,new LinkedHashMap<>(validated));}
+            return null;});
+    }
+    ForjaProfileRules.Profile createDraft(String name,String system,Map<String,String> settings)throws IOException{
+        ForjaProfileRules.Profile p=ForjaProfileRules.Profile.create(name,system,settings);
+        return transaction(true,s->{add(s,p);return p;});
+    }
     ForjaProfileRules.Profile rename(String id,String name)throws IOException{
         return transaction(true,s->{ForjaProfileRules.Profile p=require(s,id).rename(name);s.profiles.put(id,p);return p;});
     }

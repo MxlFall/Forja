@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
     }
     private void profileName(String title,String initial,NameWork work){EditText name=new EditText(this);name.setSingleLine();name.setText(initial);new AlertDialog.Builder(this).setTitle(title).setView(name).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{String n=name.getText().toString().trim();if(n.isEmpty()){toast("Informe o nome.");return;}work.run(n);}).show();}
     private void renderProfiles(ForjaSectionPage p,int generation){
-        p.note("Perfis e vínculos do armazenamento nativo. A edição visual completa de controles será integrada na próxima etapa.");
+        p.row("Criar perfil","Sem iniciar um jogo",this::createProfileDraft);
         new Thread(()->{try{
             ForjaProfileStore.Snapshot state=new ForjaProfileStore(this).snapshot();
             runOnUiThread(()->{if(!currentSection(generation))return;p.heading("Perfil universal");
@@ -151,16 +151,27 @@ public class MainActivity extends Activity {
                 p.row(selected==null?"Nenhum perfil universal":selected.name,state.universalActive?"Ativo":"Inativo",()->chooseUniversal(state));
                 if(selected!=null)p.row(state.universalActive?"Desativar":"Ativar",null,()->profileOperation(store->store.setUniversalActive(!state.universalActive)));
                 p.heading("Perfis salvos");for(ForjaProfileRules.Profile profile:state.profiles.values())p.row(profile.name,profile.universal()?"Universal":profile.system,()->profileActions(profile));
-                if(state.profiles.isEmpty())p.note("Nenhum perfil salvo. Crie perfis a partir dos controles de um jogo enquanto a edição independente é integrada.");
+                if(state.profiles.isEmpty())p.note("Nenhum perfil salvo.");
             });
         }catch(Exception e){runOnUiThread(()->{if(currentSection(generation))p.note("Não foi possível ler os perfis: "+e.getMessage());});}},"forja-profile-index").start();
     }
     private void chooseUniversal(ForjaProfileStore.Snapshot state){ArrayList<ForjaProfileRules.Profile> list=new ArrayList<>();for(ForjaProfileRules.Profile p:state.profiles.values())if(p.universal())list.add(p);if(list.isEmpty()){toast("Nenhum perfil universal salvo.");return;}String[] names=new String[list.size()+1];names[0]="Nenhum";for(int i=0;i<list.size();i++)names[i+1]=list.get(i).name;new AlertDialog.Builder(this).setTitle("Perfil universal").setItems(names,(d,w)->profileOperation(s->s.selectUniversal(w==0?null:list.get(w-1).id))).setNegativeButton("Cancelar",null).show();}
+    private static final String[] PROFILE_SYSTEMS={"Visual Novel","RPG Maker XP","RPG Maker VX","RPG Maker VX Ace","RPG Maker MV","RPG Maker MZ"};
+    private void createProfileDraft(){
+        String[] choices=new String[PROFILE_SYSTEMS.length+1];choices[0]="Universal";System.arraycopy(PROFILE_SYSTEMS,0,choices,1,PROFILE_SYSTEMS.length);
+        new AlertDialog.Builder(this).setTitle("Escopo do perfil").setItems(choices,(d,w)->{String scope=w==0?null:PROFILE_SYSTEMS[w-1];profileName("Nome do perfil","",name->ForjaProfileDraft.open(this,name,Collections.emptyMap(),values->profileOperation(s->s.createDraft(name,scope,values))));}).setNegativeButton("Cancelar",null).show();
+    }
+    private void editDefaultsDraft(String scope){
+        if(profileBusy){toast("Operação em andamento.");return;}profileBusy=true;int generation=sectionGeneration;
+        new Thread(()->{try{ForjaProfileStore.Snapshot state=new ForjaProfileStore(this).snapshot();Map<String,String> raw=scope==null?state.general:state.systems.get(scope);Map<String,String> expected=new LinkedHashMap<>(raw==null?Collections.emptyMap():raw);runOnUiThread(()->{profileBusy=false;if(currentSection(generation))ForjaProfileDraft.open(this,scope==null?"Controles gerais":scope,expected,draft->profileOperation(s->s.saveDefaultsDraft(scope,expected,draft)));});}catch(Exception e){runOnUiThread(()->{profileBusy=false;if(!isFinishing()&&!isDestroyed())toast(e.getMessage());});}},"forja-default-draft").start();
+    }
+    private void chooseConsoleDefaults(){if("RPG Maker".equals(settingsConsole)){String[] labels=Arrays.copyOfRange(PROFILE_SYSTEMS,1,PROFILE_SYSTEMS.length);new AlertDialog.Builder(this).setTitle("Motor RPG Maker").setItems(labels,(d,w)->editDefaultsDraft(labels[w])).setNegativeButton("Cancelar",null).show();}else if("Visual Novel".equals(settingsConsole))editDefaultsDraft(settingsConsole);}
     private void profileActions(ForjaProfileRules.Profile p){
-        new AlertDialog.Builder(this).setTitle(p.name).setItems(new String[]{"Renomear","Duplicar","Excluir"},(d,w)->{
-            if(w==0)profileName("Renomear perfil",p.name,n->profileOperation(s->s.rename(p.id,n)));
-            if(w==1)profileName("Duplicar perfil",p.name+" (cópia)",n->profileOperation(s->s.duplicate(p.id,n)));
-            if(w==2)new AlertDialog.Builder(this).setTitle("Excluir perfil?").setMessage("O perfil e seus vínculos serão removidos. Os saves e arquivos dos jogos não serão alterados.").setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(x,y)->profileOperation(s->s.delete(p.id,true))).show();
+        new AlertDialog.Builder(this).setTitle(p.name).setItems(new String[]{"Editar preferências","Renomear","Duplicar","Excluir"},(d,w)->{
+            if(w==0)ForjaProfileDraft.open(this,p.name,p.settings,values->profileOperation(s->s.saveDraft(p.id,p.settings,values)));
+            if(w==1)profileName("Renomear perfil",p.name,n->profileOperation(s->s.rename(p.id,n)));
+            if(w==2)profileName("Duplicar perfil",p.name+" (cópia)",n->profileOperation(s->s.duplicate(p.id,n)));
+            if(w==3)new AlertDialog.Builder(this).setTitle("Excluir perfil?").setMessage("O perfil e seus vínculos serão removidos. Os saves e arquivos dos jogos não serão alterados.").setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(x,y)->profileOperation(s->s.delete(p.id,true))).show();
         }).setNegativeButton("Fechar",null).show();
     }
     private void renderGeneralSettings(ForjaSectionPage p){
@@ -168,6 +179,7 @@ public class MainActivity extends Activity {
         p.row("Gerais","Aplicativo e armazenamento",null);
         p.row("Console","Selecionar plataforma",()->chooseSettingsConsole());
         p.row("Jogo","Selecionar jogo da biblioteca",()->chooseSettingsGame());
+        p.heading("Controles");p.row("Preferências gerais","Cor e teclado",()->editDefaultsDraft(null));p.row("Perfis",null,this::profileInventory);
         p.heading("Sistema e armazenamento");p.row("Autorizar acesso aos arquivos",null,this::requestStorageAccess);p.row("Pasta do Forja","Documents/.Forja",this::openFiles);
         p.heading("Sobre");p.row("Forja "+versionLabel(),"Gratuito, sem anúncios e sem compras",()->new AlertDialog.Builder(this).setTitle("Forja").setMessage("Reconstrução nativa do aplicativo. Motores são habilitados conforme sua integração.").setPositiveButton("OK",null).show());
     }
@@ -178,7 +190,7 @@ public class MainActivity extends Activity {
         if("Visual Novel".equals(settingsConsole)){p.heading("Desempenho");p.row("Desempenho e animações",null,()->editRenPyConfig(null));p.heading("Motor e compatibilidade");p.row("Diagnóstico Ren’Py",null,this::chooseDiagnostic);p.row("Testar Ren’Py 8.5",null,()->selfTest(false));if(legacyAvailable())p.row("Testar Ren’Py 7.8.7",null,()->selfTest(true));}
         else if("RPG Maker".equals(settingsConsole)){p.heading("Desempenho");p.row("XP / VX / VX Ace",null,()->RpgClassicPerformance.editGeneral(this));p.row("MV / MZ",null,()->RpgModernPerformance.editGeneral(this));}
         else p.note("Motor ainda não integrado.");
-        p.heading("Controles");p.row("Perfis salvos",null,this::profileInventory);
+        if(PcGameValidator.pc(settingsConsole)){p.heading("Controles");p.row("Preferências do console","Cor e teclado",this::chooseConsoleDefaults);p.row("Perfis salvos",null,this::profileInventory);}
     }
     private void renderGameSettings(ForjaSectionPage p,Game g){
         if(g==null){p.note("Nenhum jogo selecionado.");return;}p.note(g.name+" · "+g.system);
