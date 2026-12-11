@@ -63,12 +63,14 @@ final class ForjaRpgSharedControls {
         cover.setClickable(true);
         cover.setOnClickListener(v->restoreHiddenControls());
         hiddenControlsCover=cover;
+        activity.setDialogueHidden(true);
         dismissKeyboard();releaseAll();closeDrawer();
         overlay.addView(cover,new RelativeLayout.LayoutParams(-1,-1));
         cover.bringToFront();
     }
     boolean restoreHiddenControls(){
         if(hiddenControlsCover==null)return false;
+        activity.setDialogueHidden(false);
         overlay.removeView(hiddenControlsCover);hiddenControlsCover=null;
         controlVisible=controlsBeforeHide;
         refreshVisibility();

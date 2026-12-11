@@ -58,3 +58,27 @@ ForjaRgssDialogueMask.render_scene(scene,true,StockMessage,StockWindow) do
 end
 raise "missing scene accepted" unless ForjaRgssDialogueMask.windows_for(nil,StockMessage,StockWindow).empty?
 puts "RGSS dialogue scene selection: OK"
+
+require "tmpdir"
+Window = StockWindow
+Window_Message = StockMessage
+scene.instance_variable_set(:@message_window,message)
+$scene = scene
+clock = 0.0
+frames = []
+graphics = Module.new
+graphics.define_singleton_method(:update) { frames << [message.visible, choice.visible]; :frame }
+Dir.mktmpdir do |dir|
+  flag = File.join(dir,"hide-dialogue.flag")
+  ForjaRgssDialogueMask.install(graphics,flag,-> { clock })
+  raise "default changed" unless graphics.update == :frame && frames.last == [true,true]
+  File.write(flag,"")
+  clock = 0.11
+  raise "frame not masked" unless graphics.update == :frame && frames.last == [false,false]
+  raise "visibility leaked into game state" unless message.visible && choice.visible
+  File.delete(flag)
+  clock = 0.22
+  graphics.update
+  raise "restore failed" unless frames.last == [true,true]
+end
+puts "RGSS graphics hook: OK"

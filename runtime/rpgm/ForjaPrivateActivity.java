@@ -26,6 +26,14 @@ public final class MainActivity extends SDLActivity {
     File captureFolder(){return captureFolder;}
     boolean isFixture(){return false;}
     int generation(){return generation;}
+    void setDialogueHidden(boolean hidden){
+        if(launcher==null)return;
+        File flag=new File(new File(launcher).getParentFile(),"hide-dialogue.flag");
+        try{
+            if(hidden){if(!flag.isFile()&&!flag.createNewFile())throw new java.io.IOException("flag unavailable");}
+            else if(flag.exists()&&!flag.delete())throw new java.io.IOException("flag removal failed");
+        }catch(java.io.IOException|SecurityException e){Log.w("ForjaRGSS","Dialogue visibility request failed",e);}
+    }
     Runnable showForjaSlots(android.widget.LinearLayout drawer,android.view.ViewGroup overlay,Runnable back)throws java.io.IOException{
         if(activeSaves==null||slotFolder==null)throw new java.io.IOException("Slots indisponíveis.");
         return com.mxlfall.forja.RpgClassicSlotsPanel.open(this,drawer,overlay,activeSaves,slotFolder,generation,back);

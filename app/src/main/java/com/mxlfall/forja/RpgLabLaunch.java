@@ -58,6 +58,10 @@ public final class RpgLabLaunch {
             while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
             String install="\nForjaRpgSaves.install("+rubyPath(original)+", "+rubyPath(saves)+", "+rgss+")\n";
             out.write(install.getBytes(StandardCharsets.UTF_8));
+            if(!extractOnly&&!fixture){
+                String mask="\nif defined?(ForjaRgssDialogueMask); ForjaRgssDialogueMask.install(Graphics, "+rubyPath(new File(session,"hide-dialogue.flag"))+"); end\n";
+                out.write(mask.getBytes(StandardCharsets.UTF_8));
+            }
             // The translation implementation is trusted bundled code, not
             // a script from an imported ZIP. Runtime patch is data only.
             {
