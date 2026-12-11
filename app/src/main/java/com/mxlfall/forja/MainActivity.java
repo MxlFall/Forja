@@ -26,6 +26,9 @@ public class MainActivity extends Activity {
     private ForjaLibraryView viewOptions;
     private Set<String> hiddenPlatforms=Collections.emptySet();
     private String sectionPage="";
+    private final ArrayDeque<String> sectionBack=new ArrayDeque<>();
+    private int filePage=0;
+    private static final int FILE_PAGE_SIZE=120;
     private String settingsConsole;
     private Game settingsGame;
     private java.io.File fileFolder;
@@ -61,7 +64,7 @@ public class MainActivity extends Activity {
     private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff54482e);l.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private boolean nestedLibrary(){return family!=null||system!=null||globalSearch;}
-    private void selectTab(int tab){sectionPage="";sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
+    private void selectTab(int tab){sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
     private void selectConsole(String name){sectionPage="";system=name;filter="";globalSearch=false;render();}
     private void render(){
         if(!sectionPage.isEmpty()){renderSection();return;}
@@ -86,12 +89,12 @@ public class MainActivity extends Activity {
         }
         if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
     }
-    private void profileInventory(){sectionPage="profiles";render();}
-    private void openFiles(){if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}fileFolder=null;sectionPage="files";render();}
+    private void openSection(String page){if(!page.equals(sectionPage)){sectionBack.push(sectionPage);sectionPage=page;}render();}
+    private void profileInventory(){openSection("profiles");}
+    private void openFiles(){if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}fileFolder=null;filePage=0;openSection("files");}
     private void closeSection(){
-        if("files".equals(sectionPage)&&fileFolder!=null)try{java.io.File base=ForjaFolders.root();if(!fileFolder.equals(base)){fileFolder=fileFolder.getParentFile();render();return;}}catch(Exception ignored){}
-        if("consoleSettings".equals(sectionPage)||"gameSettings".equals(sectionPage)){sectionPage="settings";render();return;}
-        sectionPage="";sectionGeneration++;render();
+        if("files".equals(sectionPage)&&fileFolder!=null)try{java.io.File base=ForjaFolders.root();if(!fileFolder.equals(base)){fileFolder=fileFolder.getParentFile();filePage=0;render();return;}}catch(Exception ignored){}
+        sectionPage=sectionBack.isEmpty()?"":sectionBack.pop();sectionGeneration++;render();
     }
     private void renderSection(){
         int generation=++sectionGeneration;
@@ -108,6 +111,7 @@ public class MainActivity extends Activity {
     private boolean currentSection(int generation){return generation==sectionGeneration&&!isFinishing()&&!isDestroyed();}
     private void renderFiles(ForjaSectionPage p,int generation){
         final java.io.File requested=fileFolder;
+        final int requestedPage=filePage;
         p.note("Documents/.Forja · arquivos locais");
         new Thread(()->{
             try{
@@ -119,7 +123,10 @@ public class MainActivity extends Activity {
                 ArrayList<java.io.File> safe=new ArrayList<>();for(java.io.File f:all){if(f.getAbsolutePath().equals(f.getCanonicalPath()))safe.add(f);if(safe.size()>=2000)break;}
                 runOnUiThread(()->{if(!currentSection(generation))return;fileFolder=folder;p.heading(folder.equals(base)?".Forja":folder.getPath().substring(base.getPath().length()+1));
                     p.row("Copiar caminho",null,()->copyPath(folder));if(!folder.equals(base))p.row("Subir um nível",null,this::closeSection);
-                    for(java.io.File f:safe)p.row((f.isDirectory()?"▸  ":"")+f.getName(),f.isDirectory()?"Pasta":android.text.format.Formatter.formatFileSize(this,f.length()),()->{if(f.isDirectory()){fileFolder=f;render();}else showFile(f);});
+                    int pages=Math.max(1,(safe.size()+FILE_PAGE_SIZE-1)/FILE_PAGE_SIZE);filePage=Math.min(requestedPage,pages-1);int start=filePage*FILE_PAGE_SIZE,end=Math.min(safe.size(),start+FILE_PAGE_SIZE);
+                    if(filePage>0)p.row("Página anterior","Página "+(filePage+1)+" / "+pages,()->{filePage--;render();});
+                    for(int i=start;i<end;i++){java.io.File f=safe.get(i);p.row((f.isDirectory()?"▸  ":"")+f.getName(),f.isDirectory()?"Pasta":android.text.format.Formatter.formatFileSize(this,f.length()),()->{if(f.isDirectory()){fileFolder=f;filePage=0;render();}else showFile(f);});}
+                    if(filePage+1<pages)p.row("Próxima página","Página "+(filePage+1)+" / "+pages,()->{filePage++;render();});
                     if(safe.isEmpty())p.note("Pasta vazia.");if(safe.size()<all.length)p.note("Exibição limitada a 2.000 entradas seguras.");
                 });
             }catch(Exception e){runOnUiThread(()->{if(currentSection(generation))p.note("Não foi possível abrir a pasta: "+e.getMessage());});}
@@ -164,9 +171,9 @@ public class MainActivity extends Activity {
         p.heading("Sistema e armazenamento");p.row("Autorizar acesso aos arquivos",null,this::requestStorageAccess);p.row("Pasta do Forja","Documents/.Forja",this::openFiles);
         p.heading("Sobre");p.row("Forja "+versionLabel(),"Gratuito, sem anúncios e sem compras",()->new AlertDialog.Builder(this).setTitle("Forja").setMessage("Reconstrução nativa do aplicativo. Motores são habilitados conforme sua integração.").setPositiveButton("OK",null).show());
     }
-    private void chooseSettingsConsole(){ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)names.add(group[i]);new AlertDialog.Builder(this).setTitle("Configurações do console").setItems(names.toArray(new String[0]),(d,w)->{settingsConsole=names.get(w);sectionPage="consoleSettings";render();}).setNegativeButton("Cancelar",null).show();}
+    private void chooseSettingsConsole(){ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)names.add(group[i]);new AlertDialog.Builder(this).setTitle("Configurações do console").setItems(names.toArray(new String[0]),(d,w)->{settingsConsole=names.get(w);openSection("consoleSettings");}).setNegativeButton("Cancelar",null).show();}
     private void chooseSettingsGame(){if(games.isEmpty()){toast("Adicione um jogo primeiro.");return;}String[] names=new String[games.size()];for(int i=0;i<games.size();i++)names[i]=games.get(i).name+" · "+games.get(i).system;ArrayList<Game> list=new ArrayList<>(games);new AlertDialog.Builder(this).setTitle("Configuração individual").setItems(names,(d,w)->openGameSettings(list.get(w))).setNegativeButton("Cancelar",null).show();}
-    private void openGameSettings(Game g){settingsGame=g;sectionPage="gameSettings";render();}
+    private void openGameSettings(Game g){settingsGame=g;openSection("gameSettings");}
     private void renderConsoleSettings(ForjaSectionPage p){
         if("Visual Novel".equals(settingsConsole)){p.heading("Desempenho");p.row("Desempenho e animações",null,()->editRenPyConfig(null));p.heading("Motor e compatibilidade");p.row("Diagnóstico Ren’Py",null,this::chooseDiagnostic);p.row("Testar Ren’Py 8.5",null,()->selfTest(false));if(legacyAvailable())p.row("Testar Ren’Py 7.8.7",null,()->selfTest(true));}
         else if("RPG Maker".equals(settingsConsole)){p.heading("Desempenho");p.row("XP / VX / VX Ace",null,()->RpgClassicPerformance.editGeneral(this));p.row("MV / MZ",null,()->RpgModernPerformance.editGeneral(this));}
@@ -774,14 +781,14 @@ public class MainActivity extends Activity {
             else if(choice.equals("Visualização"))viewDialog();
             else if(choice.equals("Ordenar"))sortDialog();
             else if(choice.equals("Filtrar plataformas"))platformFilter();
-            else if(choice.equals("Configurações do console")){settingsConsole=system;sectionPage="consoleSettings";render();}
+            else if(choice.equals("Configurações do console")){settingsConsole=system;openSection("consoleSettings");}
             else if(choice.equals("Limpar filtro")){filter="";globalSearch=false;render();}
         });
     }
     private void viewDialog(){String key=viewSection();new AlertDialog.Builder(this).setTitle("Visualização").setSingleChoiceItems(ForjaLibraryView.MODES,viewOptions.mode(key),(d,w)->{viewOptions.mode(key,w);d.dismiss();render();}).setNegativeButton("Cancelar",null).show();}
     private void sortDialog(){String key=viewSection();boolean history=!globalSearch&&system==null&&libraryTab==ForjaLibraryChrome.HISTORY;final int[] sort={viewOptions.sort(key,history)};new AlertDialog.Builder(this).setTitle("Ordenar").setSingleChoiceItems(ForjaLibraryView.SORTS,sort[0],(d,w)->sort[0]=w).setNegativeButton("Cancelar",null).setPositiveButton("Crescente",(d,w)->{viewOptions.sort(key,sort[0],false);render();}).setNeutralButton("Decrescente",(d,w)->{viewOptions.sort(key,sort[0],true);render();}).show();}
     private void platformFilter(){ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)names.add(group[i]);boolean[] checked=new boolean[names.size()];for(int i=0;i<checked.length;i++)checked[i]=visiblePlatform(names.get(i));new AlertDialog.Builder(this).setTitle("Filtrar plataformas").setMultiChoiceItems(names.toArray(new String[0]),checked,(d,w,on)->checked[w]=on).setNegativeButton("Cancelar",null).setNeutralButton("Mostrar todas",(d,w)->{hiddenPlatforms=new HashSet<>();viewOptions.hidden(hiddenPlatforms);render();}).setPositiveButton("Aplicar",(d,w)->{Set<String> hidden=new HashSet<>();for(int i=0;i<checked.length;i++)if(!checked[i])hidden.add(names.get(i));hiddenPlatforms=hidden;viewOptions.hidden(hidden);render();}).show();}
-    private void settings(){sectionPage="settings";render();}
+    private void settings(){openSection("settings");}
     private void emulatorSettings(){
         if("RPG Maker".equals(system)){
             new AlertDialog.Builder(this).setTitle("Configurações • RPG Maker").setNeutralButton("Desempenho",(d,w)->new AlertDialog.Builder(this).setTitle("Desempenho • RPG Maker").setItems(new String[]{"XP/VX/Ace","MV/MZ"},(x,y)->{if(y==0)RpgClassicPerformance.editGeneral(this);else RpgModernPerformance.editGeneral(this);}).show()).setMessage("Reconhecimento de XP, VX, VX Ace, MV, MZ e 2000/2003 disponível.\n\nMotores XP, VX, VX Ace, MV e MZ disponíveis. Plugins de PC podem ser incompatíveis. Faça backup dos dados importantes; scripts personalizados podem escrever na pasta original. As opções de cada jogo ficam na biblioteca; saves personalizados podem exigir tratamento próprio.").setPositiveButton("OK",null).show();return;
