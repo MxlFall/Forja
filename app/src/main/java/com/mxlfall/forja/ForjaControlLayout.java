@@ -62,6 +62,7 @@ final class ForjaControlLayout extends FrameLayout {
         add(id,label,view,w,h,right,edgeX,bottom,100,100);
     }
     void add(String id,String label,View view,int w,int h,boolean right,int edgeX,int bottom,int size,int opacity){
+        if("forja".equals(id)){for(Item existing:items.values())if("forja".equals(existing.id))throw new IllegalArgumentException("Botão Forja duplicado.");}
         Item item=new Item(id,label,view,w,h,right,edgeX,bottom,(int)clamp(size,40,200),(int)clamp(opacity,10,100));
         items.put(view,item);
         addView(view,new FrameLayout.LayoutParams(dp(w),dp(h)));
@@ -102,6 +103,7 @@ final class ForjaControlLayout extends FrameLayout {
     }
     void removeControl(View view){
         if(editing)throw new IllegalStateException("Layout em edição");
+        Item item=items.get(view);if(item!=null&&"forja".equals(item.id))return;
         if(items.remove(view)!=null){removeView(view);requestLayout();invalidate();}
     }
     private void restore(Item i){

@@ -640,12 +640,6 @@ public final class RpgModernActivity extends Activity {
                 File current=VirtualButtons.current(this);
                 if(current!=null){File f=new File(current,entry);if(f.isFile()&&f.getAbsoluteFile().equals(f.getCanonicalFile()))bitmap=android.graphics.BitmapFactory.decodeFile(f.getPath());}
             }
-            if(bitmap==null){
-                try(java.util.zip.ZipInputStream in=new java.util.zip.ZipInputStream(getAssets().open("forja-art/virtual-buttons.zip"))){
-                    java.util.zip.ZipEntry e;
-                    while((e=in.getNextEntry())!=null)if(e.getName().equals(entry)){byte[] b=readBounded(in,4*1024*1024);bitmap=android.graphics.BitmapFactory.decodeByteArray(b,0,b.length);break;}
-                }
-            }
             if(bitmap!=null){ImageButton b=new ImageButton(this);b.setImageBitmap(bitmap);b.setScaleType(ImageView.ScaleType.FIT_CENTER);b.setBackgroundColor(Color.TRANSPARENT);b.setPadding(0,0,0,0);b.setContentDescription(text);return b;}
         }catch(Exception ignored){}
         Button b=new Button(this);b.setText(text);b.setContentDescription(text);b.setAllCaps(false);return b;

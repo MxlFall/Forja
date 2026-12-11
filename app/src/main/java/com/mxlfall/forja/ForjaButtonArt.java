@@ -56,7 +56,12 @@ final class ForjaButtonArt {
         return result;
     }
     Bitmap load(String path){
-        if(!selectable(path))return null;
+        if(path==null)return null;
+        if(!selectable(path)){
+            if(!path.matches("[a-z0-9_]+(/[a-z0-9_]+)*[.]png"))return null;
+            try(ZipInputStream zip=new ZipInputStream(context.getAssets().open(PACK))){ZipEntry e;while((e=zip.getNextEntry())!=null)if("migracao_v4.json".equals(e.getName())){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=zip.read(buf))!=-1){if(out.size()+n>1024*1024)return null;out.write(buf,0,n);}String next=new org.json.JSONObject(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8)).optString(path,"");if(selectable(next))return load(next);break;}}catch(Exception ignored){}
+            return null;
+        }
         Bitmap b=cache.get(path);if(b!=null)return b;
         try{
             File root=ForjaButtonFiles.current(context);
