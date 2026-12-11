@@ -75,13 +75,16 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 values.put(ForjaProfileRules.KEYBOARD_MODE,keyboardMode());values.put("keyboard.size",keyboardMedium()?"medium":"small");
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
                 if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
-                if(comboInput!=null||discreteAction!=null)for(Map.Entry<String,String> item:extraDefinitions().entrySet())values.put(BUTTON+item.getKey(),item.getValue());
+                if(comboInput!=null||discreteAction!=null)for(Map.Entry<String,String> item:extraDefinitions().entrySet()){
+                    values.put(BUTTON+item.getKey(),item.getValue());
+                    values.put(ForjaProfileRules.TOUCH_NAME_PREFIX+item.getKey(),customName(item.getKey()));
+                }
                 for(String key:buttons.keySet()){values.put(BUTTON+key,snapshotDefinition(key));if(comboButtons.contains(key))values.put(ForjaProfileRules.TOUCH_NAME_PREFIX+key,customName(key));}
                 if(gamepad!=null)values.putAll(gamepad.snapshot());
                 return values;
             }
             @Override public void apply(ForjaProfileStore.Snapshot state){
-                finish(false);universal=state.universalActive;
+                finish(false);resetJoystick();clearGamepad();if(stickInput!=null)stickInput.releaseAll();universal=state.universalActive;
                 inherited=state.inherited(system,id);
                 layout.useProfile(inherited,universal);
                 refreshExtras();

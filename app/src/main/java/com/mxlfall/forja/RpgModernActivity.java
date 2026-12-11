@@ -77,6 +77,7 @@ public final class RpgModernActivity extends Activity {
     private final Map<String,View> keyViews=new LinkedHashMap<>();
     private final Map<String,Integer> baseCommands=new LinkedHashMap<>();
     private final Map<String,String> currentButtons=new LinkedHashMap<>();
+    private final Map<String,String> requestedButtons=new LinkedHashMap<>();
     private Map<String,String> inheritedButtons=Collections.emptyMap();
     private static final String BUTTON_PREFIX="button.v1.";
     private static final int MAX_EXTRA_BUTTONS=12;
@@ -791,12 +792,13 @@ public final class RpgModernActivity extends Activity {
             View old=keyViews.remove(id);controls.removeControl(old);touchPointers.remove(old);
             baseCommands.remove(id);skinButtons.remove(id);defaultSkins.remove(id);currentSkins.remove(id);
         }
-        currentButtons.clear();
+        currentButtons.clear();requestedButtons.clear();
         boolean incompatible=false;
         for(Map.Entry<String,String> e:effective.entrySet()){
             String id=e.getKey(),value=normalizeCommands(e.getValue());
             if("default".equals(e.getValue())&&baseCommands.containsKey(id))value=defaultAction(baseCommands.get(id));
             if(baseCommands.containsKey(id)||extraId(id)){
+                requestedButtons.put(id,e.getValue());
                 if(value!=null)currentButtons.put(id,value);
                 else{currentButtons.put(id,"off");incompatible=true;}
             }
@@ -1049,8 +1051,11 @@ public final class RpgModernActivity extends Activity {
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
         for(String id:keyViews.keySet())values.put(ForjaProfileRules.TOUCH_NAME_PREFIX+id,customTouchName(id));
-        for(String id:baseCommands.keySet())values.put(BUTTON_PREFIX+id,buttonDefinition(id));
-        for(Map.Entry<String,String> e:currentButtons.entrySet())if(extraId(e.getKey()))values.put(BUTTON_PREFIX+e.getKey(),e.getValue());
+        for(String id:baseCommands.keySet())values.put(BUTTON_PREFIX+id,ForjaProfileRules.capturedTouchDefinition(requestedButtons.get(id),buttonDefinition(id)));
+        for(Map.Entry<String,String> e:requestedButtons.entrySet())if(extraId(e.getKey())){
+            values.put(BUTTON_PREFIX+e.getKey(),e.getValue());
+            values.put(ForjaProfileRules.TOUCH_NAME_PREFIX+e.getKey(),customTouchName(e.getKey()));
+        }
         if(gamepad!=null)values.putAll(gamepad.snapshot());
         return values;
     }

@@ -97,6 +97,30 @@ final class ForjaProfileStore {
             return null;
         });
     }
+    void updateDefaults(String system,Map<String,String> expected,Map<String,String> captured,boolean clear)throws IOException{
+        if(system!=null&&(system.trim().isEmpty()||system.length()>128||system.indexOf('\n')>=0))throw new IllegalArgumentException("Sistema inválido.");
+        transaction(true,state->{
+            if(!clear&&state.active)throw new IOException("Desative o perfil universal antes de salvar.");
+            Map<String,String> current=system==null?state.general:state.systems.get(system);
+            Map<String,String> merged=ForjaProfileRules.mergeProfileUpdate(current,expected,captured);
+            if(clear)merged=Collections.emptyMap();
+            if(system==null)state.general=new LinkedHashMap<>(merged);
+            else if(merged.isEmpty())state.systems.remove(system);
+            else{
+                if(!state.systems.containsKey(system)&&state.systems.size()>=128)throw new IOException("Limite de sistemas atingido.");
+                state.systems.put(system,new LinkedHashMap<>(merged));
+            }
+            return null;
+        });
+    }
+    ForjaProfileRules.Profile updateCaptured(String id,Map<String,String> expected,Map<String,String> captured)throws IOException{
+        return transaction(true,state->{
+            if(state.active)throw new IOException("Desative o perfil universal antes de salvar.");
+            ForjaProfileRules.Profile current=require(state,id);
+            ForjaProfileRules.Profile updated=current.edit(ForjaProfileRules.mergeProfileUpdate(current.settings,expected,captured));
+            state.profiles.put(id,updated);return updated;
+        });
+    }
     private static Map<String,String> readSettings(JSONObject json,String system)throws JSONException{
         Map<String,String> result=new LinkedHashMap<>();
         if(json.length()>4096)throw new IllegalArgumentException("Configuração excede limite.");

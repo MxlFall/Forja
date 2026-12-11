@@ -83,6 +83,22 @@ public final class ForjaProfileRules {
         }
         return Collections.unmodifiableMap(effective);
     }
+    /** A stale profile editor must not overwrite a concurrent update. Preserve
+     * settings not represented by the current engine or its visible controls.
+     */
+    public static Map<String,String> mergeProfileUpdate(Map<String,String> current,Map<String,String> expected,Map<String,String> captured){
+        Map<String,String> before=immutable(current);
+        if(!before.equals(immutable(expected)))throw new IllegalStateException("O perfil mudou. Abra novamente as configurações.");
+        Map<String,String> merged=new LinkedHashMap<>(before);
+        merged.putAll(immutable(captured));
+        return immutable(merged);
+    }
+    /** Capturing a profile is not the same as projecting it into a motor.
+     * Never replace an unsupported stored command with a runtime 'off' value.
+     */
+    public static String capturedTouchDefinition(String requested,String effective){
+        return requested==null?effective:requested;
+    }
     /** Catalogs describe commands actually routed by the adapter, not button artwork.
      * Keep the first eight stable for existing profiles; native adapters remain limited.
      */

@@ -151,6 +151,16 @@ public final class ForjaProfileRulesTest {
         eq("confirm,menu",ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RGSS,"confirm,menu"));
         eq(0,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,map(first,"confirm,menu")).size());
         eq("confirm",ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,map(first,"confirm")).get(first));
+        Map<String,String> previous=map("button.v1.ok","future,confirm","unknown.setting","keep","opacity","60");
+        Map<String,String> captured=map("opacity","80");
+        Map<String,String> merged=ForjaProfileRules.mergeProfileUpdate(previous,new LinkedHashMap<>(previous),captured);
+        eq("future,confirm",merged.get("button.v1.ok"));eq("keep",merged.get("unknown.setting"));eq("80",merged.get("opacity"));
+        eq("60",previous.get("opacity"));
+        try{ForjaProfileRules.mergeProfileUpdate(previous,map("opacity","40"),captured);throw new AssertionError("stale edit accepted");}catch(IllegalStateException expected){}
+        eq("future,confirm",ForjaProfileRules.capturedTouchDefinition("future,confirm","off"));
+        eq("off",ForjaProfileRules.capturedTouchDefinition("off","confirm"));
+        eq("confirm",ForjaProfileRules.capturedTouchDefinition(null,"confirm"));
+        eq(sequence,ForjaProfileRules.capturedTouchDefinition(sequence,"off"));
         System.out.println("ForjaProfileRules: OK");
     }
 }
