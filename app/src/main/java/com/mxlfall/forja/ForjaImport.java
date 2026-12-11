@@ -58,7 +58,7 @@ final class ForjaImport {
         File[] files=folder.listFiles();if(files==null)throw new IOException("Pasta inacessível.");
         for(File f:files){if(!PcGameValidator.safe(f))throw new IOException("Atalho não permitido.");if(f.isDirectory())collect(f,out,depth+1,count);else{
             if(++count[0]>ForjaZipImport.MAX_ENTRIES)throw new IOException("Limite de reconhecimento atingido.");
-            if(Systems.classify(f.getName())==null)continue;
+            if(Systems.classify(f.getName())==null&&!Arrays.asList("bin","rom").contains(ext(f.getName())))continue;
             try(InputStream in=new FileInputStream(f)){Candidate rom=rom(f.getName(),in,null,f);if(rom!=null)out.add(rom);}
         }if(out.size()>1)return;}
     }
@@ -75,7 +75,7 @@ final class ForjaImport {
         String suffix=PcGameValidator.pc(candidate.system)?"":source.getCanonicalPath().substring(stage.getCanonicalPath().length()+1);
         File dest=unique(consoleDir(c,candidate.system),candidate.name);
         if(!folder.renameTo(dest))throw new IOException("Não foi possível mover a extração para o console.");
-        try{File installed=suffix.isEmpty()?dest:new File(dest,suffix);return candidate.game(ForjaFolders.uri(installed,ForjaFolders.root()));}
+        try{File installed=suffix.isEmpty()?dest:new File(dest,suffix);if(ForjaFolders.multi(candidate.system)&&installed.isFile())installed=installed.getParentFile();return candidate.game(ForjaFolders.uri(installed,ForjaFolders.root()));}
         catch(IOException e){if(!dest.renameTo(folder))throw new IOException("Extração gravada em "+dest+"; atualize a biblioteca.",e);throw e;}
     }
     static Game copyRom(Context c,Uri uri,String fileName,Candidate candidate)throws IOException{
@@ -86,9 +86,10 @@ final class ForjaImport {
             File f=new File(stage,safe+"."+extension);
             try(InputStream in=c.getContentResolver().openInputStream(uri);OutputStream out=new BufferedOutputStream(new FileOutputStream(f))){
                 if(in==null)throw new IOException("Arquivo indisponível.");byte[] buffer=new byte[65536];long total=0;int n;
-                while((n=in.read(buffer))!=-1){total+=n;if(total>ForjaZipImport.MAX_ENTRY)throw new IOException("Limite de cópia atingido.");out.write(buffer,0,n);}
+                while((n=in.read(buffer))!=-1){total+=n;if(total>ForjaZipImport.MAX_ENTRY)throw new IOException("Limite de cópia atingido.");if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cópia cancelada.");out.write(buffer,0,n);if((total&0x7fffff)<n&&stage.getUsableSpace()<32L*1024*1024)throw new IOException("Espaço insuficiente.");}
             }
-            Candidate staged=new Candidate(candidate.system,candidate.name,candidate.version,f);
+            Candidate staged;try(InputStream in=new FileInputStream(f)){staged=rom(fileName,in,candidate.system,f);}
+            if(staged==null||!staged.system.equals(candidate.system)||!staged.name.equals(candidate.name)||!staged.version.equals(candidate.version))throw new IOException("O arquivo mudou durante a importação.");
             return installZip(c,stage,staged);
         }finally{ForjaZipImport.clean(stage);}
     }

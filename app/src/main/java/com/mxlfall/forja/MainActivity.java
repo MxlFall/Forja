@@ -1200,15 +1200,16 @@ public class MainActivity extends Activity {
     private void importError(String message){
         scanning=false;render();new AlertDialog.Builder(this).setTitle("Importação não concluída").setMessage(message==null?"Não foi possível reconhecer o jogo.":message).setPositiveButton("OK",null).show();
     }
+    private void cleanupImport(java.io.File stage){if(stage!=null)new Thread(()->ForjaZipImport.clean(stage),"forja-import-clean").start();}
     private void confirmCandidate(ForjaImport.Candidate c,Uri uri,String fileName,java.io.File stage){
         String info=c.system+"\n"+c.name+(c.version.isEmpty()?"":"\nVersão/revisão: "+c.version);
-        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Jogo identificado").setMessage(info).setNegativeButton("Cancelar",(d,w)->{if(stage!=null)ForjaZipImport.clean(stage);});
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Jogo identificado").setMessage(info).setNegativeButton("Cancelar",(d,w)->cleanupImport(stage));
         if(stage!=null)dialog.setPositiveButton("Extrair para o Forja",(d,w)->finishImport(c,uri,fileName,stage));
         else{
             dialog.setPositiveButton("Manter no local",(d,w)->imported(c.game(uri.toString())));
             if(!PcGameValidator.pc(c.system)&&RenPyGames.hasStorageAccess(this)&&!Arrays.asList("cue","gdi","m3u").contains(ForjaImport.ext(fileName)))dialog.setNeutralButton("Copiar para o Forja",(d,w)->finishImport(c,uri,fileName,null));
         }
-        AlertDialog a=dialog.create();a.setOnCancelListener(d->{if(stage!=null)ForjaZipImport.clean(stage);});a.show();
+        AlertDialog a=dialog.create();a.setOnCancelListener(d->cleanupImport(stage));a.show();
     }
     private void finishImport(ForjaImport.Candidate c,Uri uri,String name,java.io.File stage){
         scanning=true;importStatus="Organizando arquivos do jogo...";render();
@@ -1241,14 +1242,14 @@ public class MainActivity extends Activity {
                 stage=ForjaImport.stage(this);
                 try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
                     if(in==null)throw new java.io.IOException("ZIP indisponível.");
-                    final java.io.File temp=stage;ForjaZipImport.extract(in,temp,bytes->{if(temp.getUsableSpace()<32L*1024*1024)throw new java.io.IOException("Espaço insuficiente.");});
+                    final java.io.File temp=stage;ForjaZipImport.extract(in,temp,new ForjaZipImport.Progress(){long last;public void bytes(long count)throws java.io.IOException{if(count-last>=8L*1024*1024){last=count;if(temp.getUsableSpace()<32L*1024*1024)throw new java.io.IOException("Espaço insuficiente.");}}});
                 }
                 ArrayList<ForjaImport.Candidate> candidates=new ArrayList<>();ForjaImport.collect(stage,candidates,0,new int[]{0});
                 if(candidates.size()!=1)throw new java.io.IOException(candidates.isEmpty()?"Nenhum jogo reconhecido no ZIP.":"O ZIP contém mais de um jogo. Extraia e adicione separadamente.");
                 ForjaImport.Candidate candidate=candidates.get(0);
                 if(candidate.local.equals(stage)&&candidate.name.equals(stage.getName()))candidate=new ForjaImport.Candidate(candidate.system,ForjaRomMetadata.baseName(name),candidate.version,stage);
                 final ForjaImport.Candidate result=candidate;final java.io.File temp=stage;
-                runOnUiThread(()->{if(isFinishing()||isDestroyed()){ForjaZipImport.clean(temp);return;}scanning=false;render();confirmCandidate(result,uri,name,temp);});
+                runOnUiThread(()->{if(isFinishing()||isDestroyed()){cleanupImport(temp);return;}scanning=false;render();confirmCandidate(result,uri,name,temp);});
                 handed=true;
             }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}
             finally{if(!handed&&stage!=null)ForjaZipImport.clean(stage);}

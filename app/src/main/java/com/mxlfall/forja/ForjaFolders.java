@@ -44,7 +44,7 @@ final class ForjaFolders {
         }
         captureRoot(root);
         File assets=dataRoot(root);
-        for(String name:new String[]{"Capas","Icones","Cache","Traduções"})dir(assets,name);
+        for(String name:new String[]{"Capas","Icones","Cache","Traduções","Perfis","BIOS"})dir(assets,name);
         return root;
     }
     static synchronized File captureRoot(File root)throws IOException{
@@ -112,7 +112,9 @@ final class ForjaFolders {
         boolean limited;
     }
     static void add(Result r,File f,String system,File root)throws IOException{
-        r.games.add(new Game(f.getName(),system,uri(f,root)));
+        String source=uri(f,root);Game game=new Game(f.getName(),system,source);
+        try{ForjaImport.Candidate c=null;if(PcGameValidator.pc(system)&&f.isDirectory())c=ForjaImport.pc(f);else if(f.isFile())try(InputStream in=new FileInputStream(f)){c=ForjaImport.rom(f.getName(),in,system,f);}if(c!=null&&system.equals(c.system))game=c.game(source);}catch(Exception ignored){}
+        r.games.add(game);
     }
     static boolean step(Result r){if(++r.checked>30000){r.limited=true;return false;}return true;}
     static void scanConsole(File folder,String system,File root,Result r,int depth)throws IOException{

@@ -24,7 +24,7 @@ final class GameScanner {
     void scan(){String id=DocumentsContract.getTreeDocumentId(tree);String name=id.substring(Math.max(id.lastIndexOf('/'),id.lastIndexOf(':'))+1);walk(new Node(id,name.isEmpty()?"Pasta de jogos":name,DocumentsContract.Document.MIME_TYPE_DIR),null,0);}
     String uri(Node n){return DocumentsContract.buildDocumentUriUsingTree(tree,n.id).toString();}
     void walk(Node node,Node parent,int depth){
-        if(GameData.DIR.equals(node.name)||node.name.startsWith(".")||node.name.equals("Capturas de Tela"))return;
+        if(GameData.DIR.equals(node.name)||node.name.startsWith(".")||node.name.equals("Capturas de Tela")||node.name.equals("- Capturas de Tela")||node.name.equals("- Dados"))return;
         if(depth>60||examined>=LIMIT){limited=true;return;}
         if(!visited.add(node.id))return;
         ArrayList<Node> children=new ArrayList<>();
@@ -42,13 +42,12 @@ final class GameScanner {
         if(ForjaFolders.AUTH.equals(tree.getAuthority())&&RenPyGames.hasStorageAccess(context)){
             try{
                 File folder=RenPyGames.resolveExternalFolder(context,uri(node));
-                if(PcGameValidator.valid(folder,"Visual Novel")){found.add(new Game(node.name,"Visual Novel",uri(node)));return;}
-                if(PcGameValidator.valid(folder,"RPG Maker")){found.add(new Game(node.name,"RPG Maker",uri(node)));return;}
+                ForjaImport.Candidate candidate=ForjaImport.pc(folder);if(candidate!=null){found.add(candidate.game(uri(node)));return;}
             }catch(Exception ignored){}
         }
         for(Node n:children){
             if(n.dir())walk(n,node,depth+1);
-            else{String system=Systems.classify(n.name);if(system!=null)found.add(new Game(n.name,system,uri(n)));}
+            else{String system=Systems.classify(n.name);if(system!=null){Game g=new Game(n.name,system,uri(n));try(java.io.InputStream in=resolver.openInputStream(Uri.parse(uri(n)))){if(in!=null){ForjaImport.Candidate c=ForjaImport.rom(n.name,in,system,null);if(c!=null)g=c.game(uri(n));}}catch(Exception ignored){}found.add(g);}}
         }
     }
 }

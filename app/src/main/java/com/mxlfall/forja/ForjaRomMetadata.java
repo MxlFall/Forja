@@ -37,7 +37,7 @@ final class ForjaRomMetadata {
             int sum=0;for(int i=0xa0;i<=0xbc;i++)sum=(sum-u(b,i))&255;sum=(sum-0x19)&255;
             if(sum==u(b,0xbd))return new ForjaRomMetadata("Game Boy Advance",fallback(ascii(b,0xa0,12),name),Integer.toString(u(b,0xbc)));
         }
-        if("Nintendo DS".equals(system)&&b.length>=0x160){title=ascii(b,0,12);if(!title.isEmpty())version=Integer.toString(u(b,0x1e));}
+        if("Nintendo DS".equals(system)&&b.length>=0x160){int crc=0xffff;for(int i=0;i<0x15e;i++){crc^=u(b,i);for(int bit=0;bit<8;bit++)crc=(crc&1)!=0?(crc>>>1)^0xa001:crc>>>1;}if(crc==(u(b,0x15e)|(u(b,0x15f)<<8))){title=ascii(b,0,12);if(!title.isEmpty())version=Integer.toString(u(b,0x1e));}}
         return new ForjaRomMetadata(system,fallback(title,name),version);
     }
     static String fallback(String title,String name){return title==null||title.trim().isEmpty()?baseName(name):title.trim();}
