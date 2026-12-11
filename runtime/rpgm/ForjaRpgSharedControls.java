@@ -106,8 +106,8 @@ final class ForjaRpgSharedControls {
     void suspend(){suspended=true;dismissKeyboard();releaseAll();restoreHiddenControls();editor.finish(false);closeDrawer();}
     void releaseInput(){releaseAll();}
     void dispose(){suspended=true;dismissKeyboard();releaseAll();restoreHiddenControls();editor.stopGamepad();}
-    boolean gamepadKey(KeyEvent event){return keyboard==null&&editor.gamepadKey(event,drawerScroll.getVisibility()!=View.VISIBLE);}
-    boolean gamepadMotion(MotionEvent event){return keyboard==null&&drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadMotion(event);}
+    boolean gamepadKey(KeyEvent event){return keyboard==null&&editor.gamepadKey(event,hiddenControlsCover==null&&drawerScroll.getVisibility()!=View.VISIBLE);}
+    boolean gamepadMotion(MotionEvent event){return keyboard==null&&editor.gamepadMotion(event,hiddenControlsCover==null&&drawerScroll.getVisibility()!=View.VISIBLE);}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout r=new LinearLayout(activity);r.setGravity(Gravity.CENTER);return r;}
     private LinearLayout col(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER_HORIZONTAL);return l;}
