@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
         header.addView(title,new FrameLayout.LayoutParams(-1,dp(64)));
         LinearLayout left=column();left.setGravity(Gravity.CENTER_VERTICAL);
         if(family!=null||system!=null||globalSearch){left.addView(action("‹",this::goBack));}
-        else{left.addView(action("+",this::scanMenu));}
+        else{left.addView(action("+",this::chooseImportSystem));}
         header.addView(left,new FrameLayout.LayoutParams(dp(92),dp(64),Gravity.LEFT|Gravity.CENTER_VERTICAL));
         LinearLayout right=row();
         TextView search=action("⌕",()->searchDialog(system==null));search.setTextSize(25);search.setContentDescription("Pesquisar jogos");
@@ -69,9 +69,7 @@ public class MainActivity extends Activity {
         if(family!=null||system!=null||globalSearch){
             LinearLayout bar=row();TextView label=text(globalSearch?"Resultados da pesquisa":system!=null?system+" ("+count(system)+")":family+" ("+familyCount(family)+")",16,gold);
             label.setPadding(dp(12),0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,dp(40),1));
-            if(system!=null&&!globalSearch){
-                bar.addView(action("+",this::importMenu));
-            }
+            if(!globalSearch){bar.addView(action("+",system!=null?this::importMenu:this::chooseImportSystem));}
             root.addView(bar);line(root);
         }
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
@@ -317,9 +315,8 @@ public class MainActivity extends Activity {
         try{available=getAssets().list("forja-art");}catch(Exception e){return;}
         if(available==null||available.length==0)return;
         final java.util.List<String> names=Arrays.asList(available);
-        final boolean hasNewPack=names.contains("Forja_Botoes.zip");
-        final boolean needButtons=hasNewPack?!modern:buttons;
-        final String bundledButtons=hasNewPack?"Forja_Botoes.zip":"virtual-buttons.zip";
+        final String bundledButtons="Forja_Botoes.zip";
+        final boolean needButtons=buttons||!modern;
         if(!(needButtons&&names.contains(bundledButtons)))return;
         scanning=true;importStatus="Preparando imagens originais do Forja...";render();
         new Thread(()->{
@@ -1063,6 +1060,12 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){
         super.onRequestPermissionsResult(requestCode,permissions,results);
         if(requestCode==91&&RenPyGames.hasStorageAccess(this))toast("Acesso concedido. Use Buscar em pastas para atualizar a biblioteca.");
+    }
+    private void chooseImportSystem(){
+        if(scanning){toast("Busca em andamento.");return;}
+        ArrayList<String> names=new ArrayList<>();
+        for(String[] group:Systems.GROUPS)if(family==null||family.equals(group[0]))for(int i=1;i<group.length;i++)names.add(group[i]);
+        new AlertDialog.Builder(this).setTitle("Escolher console").setItems(names.toArray(new String[0]),(d,w)->{system=names.get(w);family=familyFor(system);filter="";globalSearch=false;render();importMenu();}).setNegativeButton("Cancelar",null).show();
     }
     private void importMenu(){
         if(scanning){toast("Busca em andamento.");return;}

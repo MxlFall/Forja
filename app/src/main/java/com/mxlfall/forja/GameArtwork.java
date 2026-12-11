@@ -15,7 +15,7 @@ final class GameArtwork {
         return file;
     }
     static Bitmap probe(File base,String name){
-        try{File candidate=safeFile(base,name);return candidate==null?null:ConsoleArtwork.decode(candidate,480);}
+        try{File candidate=safeFile(base,name);return candidate==null?null:GameImageDecoder.decode(candidate,480);}
         catch(Exception e){return null;}
     }
     static Bitmap find(Context c,Game g){
@@ -26,7 +26,7 @@ final class GameArtwork {
             if(rpg&&!PcGameValidator.valid(game,g.system))return null;
             File root=!rpg&&"game".equalsIgnoreCase(game.getName())&&game.getParentFile()!=null?game.getParentFile():game;
             // Explicit artwork in the central cover directory takes precedence.
-            File local=new File(ForjaFolders.root(),".Dados/Capas");
+            File local=new File(ForjaFolders.root(),"- Dados/Capas");
             String[] titles={g.name,root.getName()};
             for(String title:titles){
                 if(title.contains("/")||title.contains("\\")||title.equals(".")||title.equals(".."))continue;
