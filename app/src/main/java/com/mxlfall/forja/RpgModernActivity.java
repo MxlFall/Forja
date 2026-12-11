@@ -735,7 +735,7 @@ public final class RpgModernActivity extends Activity {
         return super.dispatchKeyEvent(event);
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
-        if(gamepad!=null&&gamepadInGame()&&gamepad.motion(event))return true;
+        if(gamepad!=null&&hasWindowFocus()&&(gamepadInGame()||hiddenSceneCover!=null)&&gamepad.motion(event,gamepadInGame()))return true;
         return super.dispatchGenericMotionEvent(event);
     }
     private boolean usingVirtualStick(){return virtualStick!=null&&controls!=null&&controls.isControlEnabled(virtualStick);}
