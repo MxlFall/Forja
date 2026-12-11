@@ -41,11 +41,11 @@ public class MainActivity extends Activity {
     private String importStatus="";
     private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){libraryTab=Math.max(0,Math.min(4,state.getInt("libraryTab",0)));system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String translationUri=state.getString("translationUri");if(translationUri!=null)for(Game g:games)if(g.uri.equals(translationUri)&&PcGameValidator.pc(g.system))pendingTranslation=g;String extractUri=state.getString("extractUri");if(extractUri!=null)for(Game g:games)if(g.uri.equals(extractUri)&&PcGameValidator.pc(g.system))pendingExtraction=g;extractionLaunched=state.getBoolean("extractionLaunched");extractionQuick=state.getBoolean("extractionQuick");studioAfterExtract=state.getBoolean("studioAfterExtract");exportMode=state.getString("exportMode",ForjaTranslationStudio.REVIEW);String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null)family=familyFor(system);} render();}
+    @Override public void onCreate(Bundle state){super.onCreate(state);load();if(state!=null){libraryTab=Math.max(0,Math.min(4,state.getInt("libraryTab",0)));system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String translationUri=state.getString("translationUri");if(translationUri!=null)for(Game g:games)if(g.uri.equals(translationUri)&&PcGameValidator.pc(g.system))pendingTranslation=g;String extractUri=state.getString("extractUri");if(extractUri!=null)for(Game g:games)if(g.uri.equals(extractUri)&&PcGameValidator.pc(g.system))pendingExtraction=g;extractionLaunched=state.getBoolean("extractionLaunched");extractionQuick=state.getBoolean("extractionQuick");studioAfterExtract=state.getBoolean("studioAfterExtract");exportMode=state.getString("exportMode",ForjaTranslationStudio.REVIEW);String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null&&libraryTab==ForjaLibraryChrome.HOME)family=familyFor(system);} render();}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("libraryTab",libraryTab);state.putString("system",system);state.putString("family",family);state.putString("pending",pendingSystem);state.putString("filter",filter);state.putBoolean("globalSearch",globalSearch);if(pendingTranslation!=null)state.putString("translationUri",pendingTranslation.uri);if(pendingExtraction!=null)state.putString("extractUri",pendingExtraction.uri);state.putBoolean("extractionLaunched",extractionLaunched);state.putBoolean("extractionQuick",extractionQuick);state.putBoolean("studioAfterExtract",studioAfterExtract);state.putString("exportMode",exportMode);if(pendingCover!=null){state.putString("coverUri",pendingCover.uri);state.putString("coverSystem",pendingCover.system);}}
     private void load(){try{JSONArray a=new JSONArray(getPreferences(0).getString(LIBRARY_KEY,"[]"));for(int i=0;i<a.length();i++)games.add(Game.read(a.getJSONObject(i)));}catch(Exception ignored){}expanded.addAll(getPreferences(0).getStringSet("expanded",Collections.emptySet()));}
     private void save(){try{JSONArray a=new JSONArray();for(Game g:games)a.put(g.json());getPreferences(0).edit().putString(LIBRARY_KEY,a.toString()).putStringSet("expanded",new HashSet<>(expanded)).apply();}catch(Exception e){toast("Não foi possível salvar a biblioteca.");}}
-    private boolean add(Game g){for(Game old:games)if(ForjaFolders.identity(old.uri).equals(ForjaFolders.identity(g.uri))&&old.system.equals(g.system))return false;games.add(g);return true;}
+    private boolean add(Game g){for(Game old:games)if(ForjaFolders.identity(old.uri).equals(ForjaFolders.identity(g.uri))&&old.system.equals(g.system))return false;games.add(g);queueAutoCover(g);return true;}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private TextView text(String s,int sp,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(sp);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);return t;}
@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
         if(n%3!=0)fillGrid(r,n%3);
     }
     private void queueAutoCover(Game g){
-        if(!PcGameValidator.pc(g.system)||!RenPyGames.hasStorageAccess(this)||coverWorker.isShutdown())return;
+        if(!PcGameValidator.pc(g.system)||!RenPyGames.hasStorageAccess(this)||coverWorker.isShutdown()||cover(g)!=null)return;
         String key=coverKey(g);if(!coverAttempts.add(key))return;
         coverWorker.execute(()->{
             boolean found=false;
@@ -1068,8 +1068,8 @@ public class MainActivity extends Activity {
                 ForjaFolders.Result result=ForjaFolders.scan(this,target);
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
-                    int n=0;for(Game g:result.games)if(add(g))n++;
-                    save();scanning=false;coverAttempts.clear();render();
+                    coverAttempts.clear();int n=0;for(Game g:result.games){if(add(g))n++;else if(cover(g)==null)queueAutoCover(g);}
+                    save();scanning=false;render();
                     if(report)new AlertDialog.Builder(this).setTitle("Biblioteca atualizada").setMessage(n+" novo(s) jogo(s). "+result.checked+" itens examinados."+(result.errors>0?" Pastas inacessíveis: "+result.errors+".":"")+(result.limited?" Limite de busca atingido.":"")).setPositiveButton("OK",null).show();
                 });
             }catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();new AlertDialog.Builder(this).setTitle("Pasta .Forja").setMessage(e.getMessage()).setPositiveButton("OK",null).show();});}

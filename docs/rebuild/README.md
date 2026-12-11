@@ -24,3 +24,9 @@
 6. Depois, NES → SNES → N64 → PS1 → PSP → demais motores; adicionar artes de cada console somente após conclusão e aceite.
 
 O guia integral V29 em `FORJA_V29_REFERENCIA.md` descreve a interface. A decisão do titular acima prevalece sobre exigências anteriores de migração de dados de teste e de artes de fabricantes/consoles. A referência não prova suporte a motores nem impõe copiar a arquitetura web.
+
+## Rodada 2 — navegação principal
+- `ForjaLibraryChrome.java`: componente Android nativo independente dos motores, cabeçalho FORJA, cinco abas, barra contextual e três atalhos inferiores. Sem logotipos de fabricantes ou ilustrações de consoles.
+- `Game.java`: favoritos e instante da última solicitação de execução aceita pelo Android; não certifica que o motor terminou de carregar. Histórico ordenado pelo instante mais recente. A biblioteca nova usa `games_rebuild_v1` sem migrar ou apagar o índice antigo.
+- Varredura somente por ação explícita; busca de capas locais ao importar/atualizar, não ao renderizar a biblioteca. Capas de jogos continuam permitidas.
+- Configurações, Perfis e Arquivos já têm pontos de acesso. Nesta etapa, Configurações e Arquivos ainda usam os fluxos existentes e Perfis é um inventário de leitura do armazenamento nativo. A reformulação integral dessas telas, visualização/ordenação/filtros, importação inteligente e testes de integração continuam pendentes. Não gerar APK intermediário. Não declarar validação Android antes de compilar e testar.

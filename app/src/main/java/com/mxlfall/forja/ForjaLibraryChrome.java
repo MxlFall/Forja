@@ -9,10 +9,10 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.util.function.IntConsumer;
 
 /** Native shell for the V29 library. No engine or storage access. */
 final class ForjaLibraryChrome {
+    interface TabSelection {void select(int index);}
     static final String[] TABS={"Início","Consoles","Todos","Favoritos","Histórico"};
     static final int HOME=0,CONSOLES=1,ALL=2,FAVORITES=3,HISTORY=4;
     private static final int BAR=0xff151515,GOLD=0xffd4b66c,FG=0xfff1eee7,MUTED=0xffbcb9b1;
@@ -42,9 +42,9 @@ final class ForjaLibraryChrome {
         h.addView(icon(nested?"Voltar":"Adicionar jogo",left),new FrameLayout.LayoutParams(dp(44),dp(64),Gravity.START));
         LinearLayout r=row();r.addView(icon("Pesquisar",search),new LinearLayout.LayoutParams(dp(44),dp(64)));r.addView(icon("Opções",options),new LinearLayout.LayoutParams(dp(44),dp(64)));h.addView(r,new FrameLayout.LayoutParams(-2,dp(64),Gravity.END));return h;
     }
-    View tabs(int active,IntConsumer select){
+    View tabs(int active,TabSelection select){
         LinearLayout r=row();
-        for(int i=0;i<TABS.length;i++){final int index=i;LinearLayout item=new LinearLayout(context);item.setOrientation(LinearLayout.VERTICAL);TextView t=text(TABS[i],11,i==active?GOLD:MUTED);t.setMaxLines(1);item.addView(t,new LinearLayout.LayoutParams(-1,dp(34)));View underline=new View(context);underline.setBackgroundColor(i==active?GOLD:BAR);item.addView(underline,new LinearLayout.LayoutParams(-1,dp(2)));item.setFocusable(true);item.setSelected(i==active);item.setContentDescription(TABS[i]);item.setOnClickListener(v->select.accept(index));r.addView(item,new LinearLayout.LayoutParams(0,-2,1));}
+        for(int i=0;i<TABS.length;i++){final int index=i;LinearLayout item=new LinearLayout(context);item.setOrientation(LinearLayout.VERTICAL);TextView t=text(TABS[i],11,i==active?GOLD:MUTED);t.setMaxLines(1);item.addView(t,new LinearLayout.LayoutParams(-1,dp(34)));View underline=new View(context);underline.setBackgroundColor(i==active?GOLD:BAR);item.addView(underline,new LinearLayout.LayoutParams(-1,dp(2)));item.setFocusable(true);item.setSelected(i==active);item.setContentDescription(TABS[i]);item.setOnClickListener(v->select.select(index));r.addView(item,new LinearLayout.LayoutParams(0,-2,1));}
         return r;
     }
     View section(String name,Runnable add){LinearLayout r=row();TextView t=text(name,14,FG);t.setGravity(Gravity.CENTER_VERTICAL);t.setMaxLines(1);t.setPadding(dp(12),0,0,0);r.addView(t,new LinearLayout.LayoutParams(0,dp(40),1));if(add!=null)r.addView(icon("Adicionar jogo",add),new LinearLayout.LayoutParams(dp(44),dp(40)));return r;}
