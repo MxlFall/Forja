@@ -25,6 +25,8 @@ final class ForjaRpgSharedControls {
     private final ForjaInputState input=new ForjaInputState((code,down)->{if(down)SDLActivity.onNativeKeyDown(code);else SDLActivity.onNativeKeyUp(code);});
     private int controlSize=100,controlOpacity=100;
     private boolean controlVisible=true;
+    private View hiddenControlsCover;
+    private boolean controlsBeforeHide;
     // The isolated upstream fixture has no Forja library settings. Keep its
     // defaults and avoid adding an application-class dependency to that APK.
     private void loadControlSettings(){
@@ -47,10 +49,30 @@ final class ForjaRpgSharedControls {
         editor.registerSkin(id,label,view,(bitmap,gold)->{if(bitmap==null)view.setImageDrawable(original);else view.setImageBitmap(bitmap);view.setColorFilter(gold?new LightingColorFilter(0xffd7b66d,0):null);});
     }
     private void refreshVisibility(){
-        editor.setControlsVisible(controlVisible&&drawerScroll.getVisibility()!=View.VISIBLE);
-        editor.setLaunchersVisible(true);
+        editor.setControlsVisible(hiddenControlsCover==null&&controlVisible&&drawerScroll.getVisibility()!=View.VISIBLE);
+        editor.setLaunchersVisible(hiddenControlsCover==null);
         if(automaticKeyboard&&!useAutomaticKeyboard())dismissKeyboard();
         maybeOpenKeyboard();
+    }
+    private void hideControlsTemporarily(){
+        if(hiddenControlsCover!=null||suspended||editor.editing())return;
+        controlsBeforeHide=controlVisible;
+        View cover=new View(activity);
+        cover.setBackgroundColor(Color.TRANSPARENT);
+        cover.setContentDescription("Toque para mostrar os controles");
+        cover.setClickable(true);
+        cover.setOnClickListener(v->restoreHiddenControls());
+        hiddenControlsCover=cover;
+        dismissKeyboard();releaseAll();closeDrawer();
+        overlay.addView(cover,new RelativeLayout.LayoutParams(-1,-1));
+        cover.bringToFront();
+    }
+    boolean restoreHiddenControls(){
+        if(hiddenControlsCover==null)return false;
+        overlay.removeView(hiddenControlsCover);hiddenControlsCover=null;
+        controlVisible=controlsBeforeHide;
+        refreshVisibility();
+        return true;
     }
     boolean useAutomaticKeyboard(){return "auto".equals(editor.keyboardMode());}
     boolean keyboardVisible(){return keyboard!=null;}
@@ -62,7 +84,7 @@ final class ForjaRpgSharedControls {
     }
     private void maybeOpenKeyboard(){
         if(textActive&&useAutomaticKeyboard()&&!autoAttempted&&!suspended&&keyboard==null&&
-            activity.hasWindowFocus()&&!editor.editing()&&drawerScroll.getVisibility()!=View.VISIBLE){
+            activity.hasWindowFocus()&&hiddenControlsCover==null&&!editor.editing()&&drawerScroll.getVisibility()!=View.VISIBLE){
             autoAttempted=true;showKeyboard(true);
         }
     }
@@ -80,9 +102,9 @@ final class ForjaRpgSharedControls {
     }
     boolean dismissKeyboard(){if(keyboard==null)return false;keyboard.dismiss();return true;}
     void resumeKeyboard(){suspended=false;autoAttempted=false;overlay.post(this::maybeOpenKeyboard);}
-    void suspend(){suspended=true;dismissKeyboard();releaseAll();editor.finish(false);closeDrawer();}
+    void suspend(){suspended=true;dismissKeyboard();releaseAll();restoreHiddenControls();editor.finish(false);closeDrawer();}
     void releaseInput(){releaseAll();}
-    void dispose(){suspended=true;dismissKeyboard();releaseAll();editor.stopGamepad();}
+    void dispose(){suspended=true;dismissKeyboard();releaseAll();restoreHiddenControls();editor.stopGamepad();}
     boolean gamepadKey(KeyEvent event){return keyboard==null&&editor.gamepadKey(event,drawerScroll.getVisibility()!=View.VISIBLE);}
     boolean gamepadMotion(MotionEvent event){return keyboard==null&&drawerScroll.getVisibility()!=View.VISIBLE&&editor.gamepadMotion(event);}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
@@ -205,7 +227,7 @@ final class ForjaRpgSharedControls {
         addControl("menu","Menu",key("Menu","menu.png",KeyEvent.KEYCODE_X),54,24,true,9,33);
         ImageButton hide=icon("Ocultar","hide.png");
         addControl("hide","Ocultar",hide,54,24,true,9,9);
-        hide.setOnClickListener(v->{releaseAll();controlVisible=false;refreshVisibility();});
+        hide.setOnClickListener(v->hideControlsTemporarily());
         ImageButton camera=icon("Captura","capture.png"),menu=icon("Abrir painel","forja-oval.png");
         registerSkin("capture","Captura",camera);registerSkin("forja","Forja",menu);
         editor.addLauncher("capture","Captura",camera,66,29,-33,4);
@@ -286,6 +308,7 @@ final class ForjaRpgSharedControls {
     }
     private void renderControls(){
         closePanel();drawer.removeAllViews();
+        item("Ocultar controles temporariamente",android.R.drawable.ic_menu_view,this::hideControlsTemporarily);
         item("Ocultar / mostrar controles",android.R.drawable.ic_menu_view,()->{
             releaseAll();controlVisible=!controlVisible;closeDrawer();
         });
