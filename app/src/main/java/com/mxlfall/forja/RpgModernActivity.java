@@ -222,6 +222,7 @@ public final class RpgModernActivity extends Activity {
         recordDiagnostic("Video: fullscreen solicitado");
         ViewGroup content=findViewById(android.R.id.content);
         if(content==null||view.getParent()!=null){if(callback!=null)callback.onCustomViewHidden();return;}
+        showScene();
         videoContainer=new FrameLayout(this);videoContainer.setBackgroundColor(Color.BLACK);
         videoContainer.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         content.addView(videoContainer,new ViewGroup.LayoutParams(-1,-1));videoCallback=callback;
@@ -361,7 +362,7 @@ public final class RpgModernActivity extends Activity {
     }
     private void startNativeVideo(File movie,String token,float volume){
         if(closing||web==null||isFinishing())return;
-        finishControlLayout(false);releaseKeys();
+        showScene();finishControlLayout(false);releaseKeys();
         stopNativeVideo();
         nativeVideoToken=token;nativePaused=activityPaused;nativeLastPosition=0;nativeLastProgress=android.os.SystemClock.elapsedRealtime();
         try{
@@ -593,6 +594,10 @@ public final class RpgModernActivity extends Activity {
         return "default".equals(value);
     }
     private void runTool(String id){
+        if(hiddenSceneCover!=null){
+            if("controls_show".equals(id)&&hasWindowFocus()&&!activityPaused&&!closing)showScene();
+            return;
+        }
         if(!gamepadInGame()||!hasWindowFocus()||slotsBusy)return;
         releaseKeys();
         switch(id){
@@ -725,7 +730,7 @@ public final class RpgModernActivity extends Activity {
         return !activityPaused&&!closing&&hiddenSceneCover==null&&drawerContainer!=null&&drawerContainer.getVisibility()!=View.VISIBLE&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing());
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
-        boolean allowLaunchers=!activityPaused&&!closing&&hiddenSceneCover==null&&drawerContainer!=null&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing())&&hasWindowFocus();
+        boolean allowLaunchers=!activityPaused&&!closing&&drawerContainer!=null&&keyboard==null&&nativeVideo==null&&videoContainer==null&&(controls==null||!controls.isEditing())&&hasWindowFocus();
         if(gamepad!=null&&allowLaunchers&&gamepad.key(event,gamepadInGame(),true))return true;
         return super.dispatchKeyEvent(event);
     }
@@ -1107,7 +1112,7 @@ public final class RpgModernActivity extends Activity {
         return true;
     }
     private void hideScene(){
-        if(hiddenSceneCover!=null||overlay==null||web==null||closing||nativeVideo!=null||videoContainer!=null)return;
+        if(hiddenSceneCover!=null||overlay==null||web==null||closing||activityPaused||nativeVideo!=null||videoContainer!=null||controls==null||controls.isEditing())return;
         controlsBeforeHide=gameControlsVisible();
         closeDrawer();releaseKeys();setGameControls(false);
         controls.showLaunchers(false);
@@ -1117,7 +1122,7 @@ public final class RpgModernActivity extends Activity {
         View cover=new View(this);cover.setBackgroundColor(Color.TRANSPARENT);
         cover.setContentDescription("Toque para mostrar a interface");
         cover.setClickable(true);cover.setOnClickListener(v->showScene());
-        hiddenSceneCover=cover;overlay.addView(cover,new FrameLayout.LayoutParams(-1,-1));
+        hiddenSceneCover=cover;overlay.addView(cover,new FrameLayout.LayoutParams(-1,-1));cover.bringToFront();
     }
     private void showScene(){
         if(hiddenSceneCover==null)return;
@@ -1182,6 +1187,7 @@ public final class RpgModernActivity extends Activity {
     private void options(){
         releaseKeys();
         if(slotsBusy)return;
+        showScene();
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
         drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();renderHomeMenu();
     }
@@ -1323,7 +1329,7 @@ public final class RpgModernActivity extends Activity {
     private void restoreInputMode(){if(web!=null)web.evaluateJavascript("(function(){var f=window.__forjaSuppressedInput;if(!f)return;if(f.old===null)f.field.removeAttribute('inputmode');else f.field.setAttribute('inputmode',f.old);delete window.__forjaSuppressedInput;})()",null);}
     private void showKeyboard(){if(keyboard!=null){keyboard.dismiss();return;}showGameKeyboard(false);}
     private void showGameKeyboard(boolean automatic){
-        if(keyboard!=null||web==null)return;
+        if(keyboard!=null||web==null||hiddenSceneCover!=null)return;
         automaticKeyboard=automatic;hideAndroidKeyboard();
         if(automatic)web.evaluateJavascript("(function(){var f=window.__forjaInputFocus,e=document.activeElement;if(!f||f.field!==e||!e)return;window.__forjaSuppressedInput={field:e,old:e.getAttribute('inputmode')};e.setAttribute('inputmode','none');})()",null);
         keyboard=new ForjaCompactKeyboard(this,overlay,text->{
