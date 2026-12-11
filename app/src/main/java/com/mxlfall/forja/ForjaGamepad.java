@@ -263,7 +263,13 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     }
     void showMapping(Activity activity){
         clear();
-        if(exclusive){android.widget.Toast.makeText(activity,"Desative o perfil universal para alterar o jogo.",android.widget.Toast.LENGTH_SHORT).show();return;}
+        if(exclusive){
+            new AlertDialog.Builder(activity).setTitle("Mapeamento • perfil universal")
+                .setMessage("O perfil universal está ativo. Você pode consultar os mapeamentos aplicados sem modificar o perfil ou os ajustes individuais do jogo.")
+                .setPositiveButton("Ver mapeamentos",(d,i)->showSavedMappings(activity))
+                .setNegativeButton("Fechar",null).show();
+            return;
+        }
         new AlertDialog.Builder(activity).setTitle("Mapeamento • este jogo")
             .setItems(new String[]{"Mapear botão ou combinação","Mapear função Forja","Ver mapeamentos salvos","Restaurar mapeamento padrão"},(dialog,which)->{
                 if(which==0)chooseCommands(activity);
@@ -271,6 +277,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
                 else if(which==2)showSavedMappings(activity);
                 else new AlertDialog.Builder(activity).setMessage("Remover os mapeamentos personalizados deste jogo?")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
+                        if(exclusive)return;
                         clear();profile.edit().clear().apply();bindings.clear();
                     }).show();
             }).setNegativeButton("Fechar",null).show();
@@ -287,10 +294,10 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         java.util.List<String> keys=new java.util.ArrayList<>();for(String key:saved.keySet())if(key.startsWith(PAD_PREFIX))keys.add(key);
         if(keys.isEmpty()){new AlertDialog.Builder(activity).setTitle("Mapeamentos salvos").setMessage("Nenhum mapeamento personalizado.").setPositiveButton("Fechar",null).show();return;}
         String[] labels=new String[keys.size()];
-        for(int i=0;i<keys.size();i++){String key=keys.get(i);String name=ForjaProfileRules.controlName(saved.get(NAME_PREFIX+key.substring(PAD_PREFIX.length())));labels[i]=physicalLabel(key)+(name.isEmpty()?"":" • "+name);if(!profile.contains(key.substring(PAD_PREFIX.length())))labels[i]+=" • herdado";}
+        for(int i=0;i<keys.size();i++){String key=keys.get(i);String name=ForjaProfileRules.controlName(saved.get(NAME_PREFIX+key.substring(PAD_PREFIX.length())));labels[i]=physicalLabel(key)+(name.isEmpty()?"":" • "+name);if(exclusive)labels[i]+=" • universal";else if(!profile.contains(key.substring(PAD_PREFIX.length())))labels[i]+=" • herdado";}
         ForjaButtonArt art=new ForjaButtonArt(activity);
-        new AlertDialog.Builder(activity).setTitle("Mapeamentos salvos")
-            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->null,i->ForjaControlPreviews.comboLine(activity,art,engine,saved.get(keys.get(i)),null,physicalLabel(keys.get(i)),gold)),(dialog,i)->editSavedMapping(activity,keys.get(i).substring(PAD_PREFIX.length()),saved.get(keys.get(i))))
+        new AlertDialog.Builder(activity).setTitle(exclusive?"Mapeamentos universais • consulta":"Mapeamentos salvos")
+            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->null,i->ForjaControlPreviews.comboLine(activity,art,engine,saved.get(keys.get(i)),null,physicalLabel(keys.get(i)),gold)),(dialog,i)->{if(exclusive)showSavedMappings(activity);else editSavedMapping(activity,keys.get(i).substring(PAD_PREFIX.length()),saved.get(keys.get(i)));})
             .setNegativeButton("Fechar",null).show();
     }
     private void editSavedMapping(Activity activity,String id,String value){
