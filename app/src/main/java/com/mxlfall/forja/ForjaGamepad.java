@@ -89,7 +89,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     void clear(){timed.cancelAll();state.releasePrefix("device:");directions.clear();pendingLaunchers.clear();}
     @Override public void onInputDeviceAdded(int id){}
     @Override public void onInputDeviceRemoved(int id){forget(id);}
-    @Override public void onInputDeviceChanged(int id){forget(id);}
+    @Override public void onInputDeviceChanged(int id){forget(id);bindings.clear();}
     private static String prefix(int id){return "device:"+id+":";}
     private void forget(int id){
         String p=prefix(id);
@@ -331,7 +331,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         }));dialog.show();
     }
     private void chooseLauncher(Activity activity){
-        if(openForja==null||captureScene==null)return;
+        if(exclusive||activity.isFinishing()||activity.isDestroyed()||openForja==null||captureScene==null)return;
         java.util.ArrayList<String> labels=new java.util.ArrayList<>(java.util.Arrays.asList("Forja • abrir / fechar menu","Captura de tela"));
         java.util.ArrayList<Integer> codes=new java.util.ArrayList<>(java.util.Arrays.asList(OPEN_FORJA,CAPTURE_SCENE));
         java.util.ArrayList<android.view.View> previews=new java.util.ArrayList<>(java.util.Arrays.asList(forjaPreview,capturePreview));
@@ -360,10 +360,16 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private void chooseHeldCommands(Activity activity){
         final boolean[] selected=new boolean[COMMANDS.length];
         ForjaButtonArt previewArt=new ForjaButtonArt(activity);
-        new AlertDialog.Builder(activity).setTitle("Comandos do jogo")
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Comandos do jogo")
             .setView(ForjaControlPreviews.comboChoices(activity,LABELS,selected,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,previewArt,i,engine),gold),previewArt,engine,null,"Botão físico a escolher",gold))
-            .setPositiveButton("Capturar botão",(d,w)->capture(activity,selected))
-            .setNegativeButton("Cancelar",null).show();
+            .setPositiveButton("Capturar botão",null)
+            .setNeutralButton("Desativar botão",(d,w)->captureValue(activity,"","O botão escolhido ficará desativado neste jogo."))
+            .setNegativeButton("Cancelar",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            boolean any=false;for(boolean chosen:selected)if(chosen){any=true;break;}
+            if(!any){android.widget.Toast.makeText(activity,"Selecione pelo menos um comando.",android.widget.Toast.LENGTH_SHORT).show();return;}
+            dialog.dismiss();capture(activity,selected);
+        }));dialog.show();
     }
     private void capture(Activity activity,boolean[] selected){
         StringBuilder value=new StringBuilder();
@@ -373,6 +379,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         captureValue(activity,value.toString(),value.length()==0?"Nenhum comando selecionado: o botão ficará desativado.":"O botão executará os comandos selecionados juntos.");
     }
     private void captureValue(Activity activity,String value,String description){
+        if(exclusive||activity.isFinishing()||activity.isDestroyed())return;
         final String mapping=semantic(value);
         final ForjaButtonArt previewArt=new ForjaButtonArt(activity);
         final android.widget.LinearLayout content=new android.widget.LinearLayout(activity);content.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -393,7 +400,8 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
                 summary.removeAllViews();summary.addView(ForjaControlPreviews.comboLine(activity,previewArt,engine,mapping,null,physicalLabel(captured[0]),gold));
             }else if(event.getAction()==KeyEvent.ACTION_UP&&captured[0]!=null&&
                 deviceId[0]==event.getDeviceId()&&keyCode[0]==key){
-                profile.edit().putString(captured[0],value).apply();bindings.clear();clear();capture.dismiss();
+                if(exclusive||activity.isFinishing()||activity.isDestroyed()){capture.dismiss();return true;}
+                storeSavedMapping(captured[0],value);capture.dismiss();
                 android.widget.Toast.makeText(activity,"Mapeamento salvo para este jogo.",android.widget.Toast.LENGTH_SHORT).show();
             }
             return true;
