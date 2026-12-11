@@ -141,6 +141,10 @@ public final class ForjaProfileRulesTest {
         Map<String,String> timedExtras=map(first,sequence);
         eq(sequence,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RGSS,timedExtras).get(first));
         eq(0,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,timedExtras).size());
+        eq("Golpe especial",ForjaProfileRules.controlName("  Golpe especial  "));
+        eq("",ForjaProfileRules.controlName("bad\nname"));
+        eq("",ForjaProfileRules.controlName(null));
+        eq("",ForjaProfileRules.controlName(new String(new char[65]).replace('\0','a')));
         System.out.println("ForjaProfileRules: OK");
     }
 }

@@ -819,13 +819,21 @@ public final class RpgModernActivity extends Activity {
         int count=0;for(String id:keyViews.keySet())if(extraId(id))count++;
         return count;
     }
+    private String customTouchName(String id){
+        String key=ForjaProfileRules.TOUCH_NAME_PREFIX+id,value=inheritedButtons.get(key);
+        return ForjaProfileRules.controlName(!universalControls&&controlPrefs!=null?controlPrefs.getString(key,value):value);
+    }
+    private String touchDisplayName(String id){
+        String name=customTouchName(id);View v=keyViews.get(id);
+        return name.isEmpty()?(v==null?id:String.valueOf(v.getContentDescription())):name;
+    }
     private void manageTouchButtons(){
         if(!canEditGameControls())return;
         List<String> ids=new ArrayList<>(keyViews.keySet());
         List<String> labels=new ArrayList<>();labels.add("Adicionar comando do jogo");labels.add("Captura de tela • "+(captureEnabled()?"visível":"oculta"));labels.add("Funções da Forja");
-        for(String id:ids)labels.add(String.valueOf(keyViews.get(id).getContentDescription())+" • "+commandLabel(buttonDefinition(id)));
+        for(String id:ids)labels.add(touchDisplayName(id)+" • "+commandLabel(buttonDefinition(id)));
         new AlertDialog.Builder(this).setTitle("Gerenciar botões")
-            .setAdapter(ForjaControlPreviews.mappingRows(this,labels.toArray(new String[0]),i->i==0||i==2?null:ForjaControlPreviews.view(i==1?cameraControl:keyViews.get(ids.get(i-3))),i->{if(i<3)return null;String id=ids.get(i-3);View target=keyViews.get(id);return ForjaControlPreviews.comboLine(this,buttonArt,ForjaProfileRules.CommandEngine.RPG_MODERN,buttonDefinition(id),ForjaControlPreviews.view(target),String.valueOf(target.getContentDescription()),goldColor());}),(d,i)->{
+            .setAdapter(ForjaControlPreviews.mappingRows(this,labels.toArray(new String[0]),i->i==0||i==2?null:ForjaControlPreviews.view(i==1?cameraControl:keyViews.get(ids.get(i-3))),i->{if(i<3)return null;String id=ids.get(i-3);View target=keyViews.get(id);return ForjaControlPreviews.comboLine(this,buttonArt,ForjaProfileRules.CommandEngine.RPG_MODERN,buttonDefinition(id),ForjaControlPreviews.view(target),touchDisplayName(id),goldColor());}),(d,i)->{
                 if(i==0)chooseTouchCommands(null);else if(i==1)chooseCaptureVisibility();else if(i==2)chooseToolButtons();else touchButtonOptions(ids.get(i-3));
             }).setNegativeButton("Fechar",null).show();
     }
@@ -845,6 +853,8 @@ public final class RpgModernActivity extends Activity {
         boolean extra=extraId(id),removed="off".equals(buttonDefinition(id));
         List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
         labels.add("Configurar comandos");actions.add(()->chooseTouchCommands(id));
+        labels.add("Renomear");actions.add(()->ForjaControlPreviews.editControlName(this,customTouchName(id),name->{if(canEditGameControls()&&controlPrefs!=null)controlPrefs.edit().putString(ForjaProfileRules.TOUCH_NAME_PREFIX+id,name).apply();}));
+        labels.add("Escolher aparência");actions.add(()->chooseSkinCategory(id));
         if(!removed){
             labels.add("Duplicar");actions.add(()->duplicateTouchButton(id));
             labels.add("Remover");actions.add(()->new AlertDialog.Builder(this).setTitle("Remover botão?")
@@ -899,6 +909,7 @@ public final class RpgModernActivity extends Activity {
         if("off".equals(value))return;
         String id=newExtraId();
         android.content.SharedPreferences.Editor editor=controlPrefs.edit().putString(BUTTON_PREFIX+id,value);
+        editor.putString(ForjaProfileRules.TOUCH_NAME_PREFIX+id,customTouchName(source));
         String skin=currentSkins.get(source);
         if(skin!=null&&!skin.isEmpty())editor.putString("skin.v1."+id,skin);
         Map<String,String> layout=controls.snapshot();
@@ -1037,6 +1048,7 @@ public final class RpgModernActivity extends Activity {
         values.put("joystick",Boolean.toString(usingVirtualStick()));
         values.put("joystick.model",Integer.toString(virtualStick==null?1:virtualStick.model()));
         for(Map.Entry<String,String> e:currentSkins.entrySet())values.put("skin.v1."+e.getKey(),e.getValue());
+        for(String id:keyViews.keySet())values.put(ForjaProfileRules.TOUCH_NAME_PREFIX+id,customTouchName(id));
         for(String id:baseCommands.keySet())values.put(BUTTON_PREFIX+id,buttonDefinition(id));
         for(Map.Entry<String,String> e:currentButtons.entrySet())if(extraId(e.getKey()))values.put(BUTTON_PREFIX+e.getKey(),e.getValue());
         if(gamepad!=null)values.putAll(gamepad.snapshot());

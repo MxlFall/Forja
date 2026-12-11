@@ -27,6 +27,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private final InputManager manager;
     private final SharedPreferences profile;
     private static final String PAD_PREFIX="pad.v1.";
+    private static final String NAME_PREFIX=ForjaProfileRules.PAD_NAME_PREFIX;
     private final String[] ACTIONS;
     private Map<String,String> inherited=new HashMap<>();
     private boolean exclusive;
@@ -132,13 +133,14 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(Integer.toString(QUICK_SAVE).equals(value))return "forja.quick_save";
         if(Integer.toString(QUICK_LOAD).equals(value))return "forja.quick_load";
         for(int i=0;i<ForjaProfileRules.OPTIONAL_TOOLS.length;i++)if(Integer.toString(-10100-i).equals(value))return "forja."+ForjaProfileRules.OPTIONAL_TOOLS[i];
-        for(String token:value.split(",")){
+        for(String token:value.split(",",-1)){
             try{
-                int code=Integer.parseInt(token);
+                int code=Integer.parseInt(token);boolean found=false;
                 for(int i=0;i<COMMANDS.length;i++)if(COMMANDS[i]==code){
-                    if(out.length()>0)out.append(',');out.append(ACTIONS[i]);break;
+                    if(out.length()>0)out.append(',');out.append(ACTIONS[i]);found=true;break;
                 }
-            }catch(NumberFormatException ignored){}
+                if(!found)return "unsupported.v1:"+value;
+            }catch(NumberFormatException ignored){return value.startsWith("unsupported.v1:")?value:"unsupported.v1:"+value;}
         }
         return out.toString();
     }
@@ -167,12 +169,12 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         clear();bindings.clear();this.exclusive=exclusive;
         inherited=new HashMap<>();
         for(Map.Entry<String,String> e:settings.entrySet())
-            if(e.getKey().startsWith(PAD_PREFIX))inherited.put(e.getKey(),e.getValue());
+            if(e.getKey().startsWith(PAD_PREFIX)||e.getKey().startsWith(NAME_PREFIX))inherited.put(e.getKey(),e.getValue());
     }
     Map<String,String> snapshot(){
         Map<String,String> result=new HashMap<>(inherited);
         if(!exclusive)for(Map.Entry<String,?> e:profile.getAll().entrySet())
-            if(e.getValue() instanceof String)result.put(PAD_PREFIX+e.getKey(),semantic((String)e.getValue()));
+            if(e.getValue() instanceof String){String key=e.getKey();if(key.startsWith(NAME_PREFIX))result.put(key,ForjaProfileRules.controlName((String)e.getValue()));else result.put(PAD_PREFIX+key,semantic((String)e.getValue()));}
         return result;
     }
     private String effectiveValue(String id){
@@ -281,13 +283,50 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private void showSavedMappings(Activity activity){
         Map<String,String> saved=new java.util.TreeMap<>(snapshot());
         if(saved.isEmpty()){new AlertDialog.Builder(activity).setTitle("Mapeamentos salvos").setMessage("Nenhum mapeamento personalizado. Os comandos padrão estão ativos.").setPositiveButton("Fechar",null).show();return;}
-        java.util.List<String> keys=new java.util.ArrayList<>(saved.keySet());
+        java.util.List<String> keys=new java.util.ArrayList<>();for(String key:saved.keySet())if(key.startsWith(PAD_PREFIX))keys.add(key);
+        if(keys.isEmpty()){new AlertDialog.Builder(activity).setTitle("Mapeamentos salvos").setMessage("Nenhum mapeamento personalizado.").setPositiveButton("Fechar",null).show();return;}
         String[] labels=new String[keys.size()];
-        for(int i=0;i<keys.size();i++)labels[i]=physicalLabel(keys.get(i))+" • "+saved.get(keys.get(i));
+        for(int i=0;i<keys.size();i++){String key=keys.get(i);String name=ForjaProfileRules.controlName(saved.get(NAME_PREFIX+key.substring(PAD_PREFIX.length())));labels[i]=physicalLabel(key)+(name.isEmpty()?"":" • "+name);if(!profile.contains(key.substring(PAD_PREFIX.length())))labels[i]+=" • herdado";}
         ForjaButtonArt art=new ForjaButtonArt(activity);
         new AlertDialog.Builder(activity).setTitle("Mapeamentos salvos")
-            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->null,i->ForjaControlPreviews.comboLine(activity,art,engine,saved.get(keys.get(i)),null,physicalLabel(keys.get(i)),gold)),(dialog,i)->{})
+            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->null,i->ForjaControlPreviews.comboLine(activity,art,engine,saved.get(keys.get(i)),null,physicalLabel(keys.get(i)),gold)),(dialog,i)->editSavedMapping(activity,keys.get(i).substring(PAD_PREFIX.length()),saved.get(keys.get(i))))
             .setNegativeButton("Fechar",null).show();
+    }
+    private void editSavedMapping(Activity activity,String id,String value){
+        if(exclusive||activity.isFinishing()||activity.isDestroyed())return;
+        java.util.List<String> labels=new java.util.ArrayList<>();java.util.List<Runnable> actions=new java.util.ArrayList<>();
+        labels.add("Editar comandos simultâneos");actions.add(()->editSavedHeld(activity,id,value));
+        if(engine!=ForjaProfileRules.CommandEngine.RENPY){labels.add("Editar sequência / combo misto");actions.add(()->ForjaControlPreviews.editTimedCombo(activity,new ForjaButtonArt(activity),engine,value,null,physicalLabel(id),gold,result->storeSavedMapping(id,result)));}
+        labels.add("Renomear");actions.add(()->{
+            String current=profile.getString(NAME_PREFIX+id,inherited.get(NAME_PREFIX+id));
+            ForjaControlPreviews.editControlName(activity,ForjaProfileRules.controlName(current),name->{if(!exclusive)profile.edit().putString(NAME_PREFIX+id,name).apply();});
+        });
+        labels.add("Desativar botão");actions.add(()->storeSavedMapping(id,""));
+        labels.add("Restaurar mapeamento herdado / padrão");actions.add(()->{if(!exclusive){clear();profile.edit().remove(id).remove(NAME_PREFIX+id).apply();bindings.clear();}});
+        new AlertDialog.Builder(activity).setTitle(physicalLabel(id)).setItems(labels.toArray(new String[0]),(dialog,i)->actions.get(i).run()).setNegativeButton("Voltar",(dialog,i)->showSavedMappings(activity)).show();
+    }
+    private void storeSavedMapping(String id,String value){
+        if(exclusive||value==null)return;
+        if(ForjaProfileRules.timedComboValue(value)&&ForjaProfileRules.resolveTimedCombo(engine,value,COMMANDS)==null)return;
+        clear();profile.edit().putString(id,value).apply();bindings.clear();
+    }
+    private void editSavedHeld(Activity activity,String id,String value){
+        if(exclusive)return;
+        final boolean[] checked=new boolean[ACTIONS.length];
+        java.util.List<String> current=java.util.Arrays.asList(value.split(","));
+        for(int i=0;i<ACTIONS.length;i++)checked[i]=current.contains(ACTIONS[i]);
+        ForjaButtonArt art=new ForjaButtonArt(activity);
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Comandos • "+physicalLabel(id))
+            .setView(ForjaControlPreviews.comboChoices(activity,LABELS,checked,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,art,i,engine),gold),art,engine,null,physicalLabel(id),gold))
+            .setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            java.util.List<String> selected=new java.util.ArrayList<>();
+            for(int i=0;i<checked.length;i++)if(checked[i])selected.add(ACTIONS[i]);
+            if(selected.isEmpty()){android.widget.Toast.makeText(activity,"Selecione ao menos um comando ou use Desativar botão.",android.widget.Toast.LENGTH_SHORT).show();return;}
+            String numeric=digital(android.text.TextUtils.join(",",selected));
+            if(numeric==null||numeric.isEmpty())return;
+            dialog.dismiss();storeSavedMapping(id,numeric);
+        }));dialog.show();
     }
     private void chooseLauncher(Activity activity){
         if(openForja==null||captureScene==null)return;

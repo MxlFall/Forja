@@ -279,6 +279,15 @@ public final class ForjaProfileRules {
             ||requested.equals(defaultTouchAction(id));
     }
 
+    public static final String TOUCH_NAME_PREFIX="button.name.v1.", PAD_NAME_PREFIX="pad.name.v1.";
+    /** Cosmetic names are never interpreted as commands. Empty resets the name. */
+    public static String controlName(String value){
+        if(value==null)return "";
+        String clean=value.trim();
+        if(clean.length()>64)return "";
+        for(int i=0;i<clean.length();i++)if(Character.isISOControl(clean.charAt(i)))return "";
+        return clean;
+    }
     private static String validateName(String name){
         if(name==null||name.trim().isEmpty()||name.trim().length()>80)
             throw new IllegalArgumentException("Invalid profile name");

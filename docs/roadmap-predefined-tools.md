@@ -60,3 +60,6 @@ O adaptador WebView aceita seq.v1 nos botões de jogo existentes e extras, usand
 
 ### Editor visual de sequências
 Editor compartilhado para RGSS/MV/MZ, botões virtuais e mapeamento físico. Escolha simultâneo ou sequência/mista; adicionar, editar, repetir, remover e reordenar grupos; retenção e intervalo em ms; prévia visual e contagem; validação integral antes de salvar. Cancelar não grava o rascunho. Ren'Py não oferece sequências temporizadas. A edição direta de uma sequência física já salva ainda deve ser acrescentada, bem como nomes personalizados, revisão visual e testes em dispositivo.
+
+### Edição e identificação de combos salvos
+Mapeamentos físicos existentes podem ser alterados sem capturar novamente o botão, inclusive sequências, desativação e restauração da herança. Nomes opcionais (até 64 caracteres) separados da função e guardados no perfil; opções de nome e aparência acessíveis no menu dos botões virtuais RGSS/MV/MZ. Combinações numéricas antigas inválidas são preservadas como incompatíveis, sem exportar uma parte como se fosse funcional. Teste de desenvolvimento e verificação visual em dispositivo necessários.

@@ -75,7 +75,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
                 for(Map.Entry<String,String> e:currentSkins.entrySet())values.put(SKIN+e.getKey(),e.getValue());
                 if(stick!=null){values.put("joystick",Boolean.toString(joystick));values.put("joystick.model",Integer.toString(stick.model()));}
                 if(comboInput!=null)for(Map.Entry<String,String> item:extraDefinitions().entrySet())values.put(BUTTON+item.getKey(),item.getValue());
-                for(String key:buttons.keySet())values.put(BUTTON+key,snapshotDefinition(key));
+                for(String key:buttons.keySet()){values.put(BUTTON+key,snapshotDefinition(key));if(comboButtons.contains(key))values.put(ForjaProfileRules.TOUCH_NAME_PREFIX+key,customName(key));}
                 if(gamepad!=null)values.putAll(gamepad.snapshot());
                 return values;
             }
@@ -240,13 +240,27 @@ public final class ForjaEngineOverlay extends FrameLayout {
         if(!editable()||comboButtons.isEmpty())return;
         List<String> ids=new ArrayList<>(comboButtons);
         String[] labels=new String[ids.size()+1];labels[0]="Adicionar botão personalizado";
-        for(int i=0;i<ids.size();i++){String id=ids.get(i);labels[i+1]=buttonLabels.get(id)+" • "+comboLabel(snapshotDefinition(id));}
+        for(int i=0;i<ids.size();i++){String id=ids.get(i);labels[i+1]=displayName(id)+" • "+comboLabel(snapshotDefinition(id));}
         new AlertDialog.Builder(activity).setTitle("Mapear botões virtuais")
-            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->i==0?null:ForjaControlPreviews.view(buttons.get(ids.get(i-1))),i->{if(i==0)return null;String id=ids.get(i-1);return ForjaControlPreviews.comboLine(activity,art,commandEngine,snapshotDefinition(id),ForjaControlPreviews.view(buttons.get(id)),buttonLabels.get(id),goldColor());}),(dialog,i)->{
+            .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->i==0?null:ForjaControlPreviews.view(buttons.get(ids.get(i-1))),i->{if(i==0)return null;String id=ids.get(i-1);return ForjaControlPreviews.comboLine(activity,art,commandEngine,snapshotDefinition(id),ForjaControlPreviews.view(buttons.get(id)),displayName(id),goldColor());}),(dialog,i)->{
                 if(i==0){if(ForjaProfileRules.extraTouchCommands(commandEngine,extraDefinitions()).size()>=ForjaProfileRules.MAX_EXTRA_BUTTONS){Toast.makeText(activity,"Limite de 12 botões extras.",Toast.LENGTH_SHORT).show();return;}chooseTouchCombo(null);}
-                else chooseTouchCombo(ids.get(i-1));
+                else showTouchOptions(ids.get(i-1));
             })
             .setNegativeButton("Fechar",null).show();
+    }
+    private String customName(String id){
+        String key=ForjaProfileRules.TOUCH_NAME_PREFIX+id,value=inherited.get(key);
+        return ForjaProfileRules.controlName(universal?value:prefs.getString(key,value));
+    }
+    private String displayName(String id){String name=customName(id);return name.isEmpty()?buttonLabels.get(id):name;}
+    private void showTouchOptions(String id){
+        if(!editable()||!comboButtons.contains(id))return;
+        List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+        labels.add("Configurar comandos");actions.add(()->chooseTouchCombo(id));
+        labels.add("Renomear");actions.add(()->ForjaControlPreviews.editControlName(activity,customName(id),name->{if(editable())prefs.edit().putString(ForjaProfileRules.TOUCH_NAME_PREFIX+id,name).apply();}));
+        labels.add("Escolher aparência");actions.add(()->chooseCategory(id));
+        labels.add("Remover botão");actions.add(()->new AlertDialog.Builder(activity).setTitle("Remover botão?").setPositiveButton("Remover",(d,i)->saveCombo(id,"off")).setNegativeButton("Cancelar",null).show());
+        new AlertDialog.Builder(activity).setTitle(displayName(id)).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("Voltar",(d,i)->showTouchCombos()).show();
     }
     private String comboLabel(String value){
         if("off".equals(value))return "Desativado";

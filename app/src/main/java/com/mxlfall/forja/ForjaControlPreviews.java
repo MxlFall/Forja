@@ -188,6 +188,18 @@ final class ForjaControlPreviews {
         }));
         dialog.show();
     }
+    static void editControlName(android.app.Activity c,String current,java.util.function.Consumer<String> saved){
+        EditText field=new EditText(c);field.setSingleLine(true);field.setHint("Nome personalizado (opcional)");
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});field.setText(current);
+        LinearLayout body=new LinearLayout(c);body.setPadding(dp(c,16),dp(c,8),dp(c,16),0);body.addView(field,new LinearLayout.LayoutParams(-1,-2));
+        AlertDialog dialog=new AlertDialog.Builder(c).setTitle("Nome do botão / combo").setView(body)
+            .setPositiveButton("Salvar",null).setNeutralButton("Padrão",(d,i)->saved.accept("")).setNegativeButton("Cancelar",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String raw=field.getText().toString(),name=ForjaProfileRules.controlName(raw);
+            if(!raw.trim().isEmpty()&&name.isEmpty()){field.setError("Nome inválido");return;}
+            dialog.dismiss();saved.accept(name);
+        }));dialog.show();
+    }
     private static EditText numberField(Context c,String hint,String value){
         EditText field=new EditText(c);field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);field.setHint(hint);field.setText(value);field.setContentDescription(hint);return field;
     }
