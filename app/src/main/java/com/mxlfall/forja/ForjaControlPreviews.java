@@ -32,7 +32,22 @@ final class ForjaControlPreviews {
         if(v.getWidth()<=0||v.getHeight()<=0){
             if(v.getTag() instanceof Bitmap)return (Bitmap)v.getTag();
             // Disabled optional controls still need their actual artwork in mapping lists.
-            if(v instanceof ImageView){android.graphics.drawable.Drawable d=((ImageView)v).getDrawable();if(d!=null){Bitmap b=Bitmap.createBitmap(96,64,Bitmap.Config.ARGB_8888);android.graphics.Rect old=new android.graphics.Rect(d.getBounds());d.setBounds(0,0,96,64);d.draw(new Canvas(b));d.setBounds(old);return b;}}
+            if(v instanceof ImageView){
+                ImageView image=(ImageView)v;
+                android.graphics.drawable.Drawable d=image.getDrawable();
+                if(d!=null){
+                    android.graphics.Rect old=new android.graphics.Rect(d.getBounds());
+                    int w=d.getIntrinsicWidth(),h=d.getIntrinsicHeight();
+                    if(w<=0||h<=0){w=old.width();h=old.height();}
+                    if(w<=0||h<=0){w=96;h=96;}
+                    float scale=Math.min(1f,96f/Math.max(w,h));
+                    int bw=Math.max(1,Math.round(w*scale)),bh=Math.max(1,Math.round(h*scale));
+                    Bitmap b=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);
+                    try{d.setBounds(0,0,bw,bh);d.draw(new Canvas(b));return b;}
+                    catch(RuntimeException ex){return null;}
+                    finally{d.setBounds(old);}
+                }
+            }
             return null;
         }
         try{
@@ -110,8 +125,15 @@ final class ForjaControlPreviews {
     private static int dp(Context c,float n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
     private static void token(Context c,LinearLayout line,Bitmap image,String label,boolean gold){
         if(image!=null){
-            ImageView v=new ImageView(c);v.setImageBitmap(image);v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setContentDescription(label);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(c,32),dp(c,32));params.setMargins(dp(c,3),0,dp(c,3),0);line.addView(v,params);
+            // Keep visible labels as well as the artwork: similar icons can
+            // represent distinct commands, particularly on RPG Maker engines.
+            LinearLayout item=new LinearLayout(c);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView v=new ImageView(c);v.setImageBitmap(image);v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            item.addView(v,new LinearLayout.LayoutParams(dp(c,32),dp(c,32)));
+            TextView name=new TextView(c);name.setText(label);name.setTextSize(12);name.setTextColor(gold?GOLD:0xffeeeeee);
+            name.setGravity(Gravity.CENTER);name.setMaxWidth(dp(c,96));item.addView(name,new LinearLayout.LayoutParams(-2,-2));
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,-2);params.setMargins(dp(c,3),0,dp(c,3),0);line.addView(item,params);
         }else{
             TextView v=new TextView(c);v.setText(label);v.setTextSize(12);v.setTextColor(gold?GOLD:0xffeeeeee);v.setPadding(dp(c,4),0,dp(c,4),0);line.addView(v,new LinearLayout.LayoutParams(-2,-2));
         }
