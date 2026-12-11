@@ -645,6 +645,11 @@ public final class RpgModernActivity extends Activity {
         Button b=new Button(this);b.setText(text);b.setContentDescription(text);b.setAllCaps(false);return b;
     }
     private final ForjaInputState inputState=new ForjaInputState(this::send);
+    private final android.os.Handler touchComboClock=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final ForjaInputState.TimedCombos touchTimed=new ForjaInputState.TimedCombos(inputState,new ForjaInputState.TimedCombos.Scheduler(){
+        public void post(Runnable task,int delayMs){if(!touchComboClock.postDelayed(task,delayMs))throw new IllegalStateException("Combo scheduler unavailable");}
+        public void remove(Runnable task){touchComboClock.removeCallbacks(task);}
+    });
     private final java.util.Map<View,java.util.Set<Integer>> touchPointers=new java.util.LinkedHashMap<>();
     private void pulse(View view,boolean active){
         view.animate().cancel();
@@ -662,16 +667,28 @@ public final class RpgModernActivity extends Activity {
             int action=event.getActionMasked();
             if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
                 int id=event.getPointerId(event.getActionIndex());
-                if(pointers.add(id)){inputState.replace(prefix+id,commandsFor(controlId));pulse(v,true);}
+                if(!gamepadInGame()||!gameControlsShown||!hasWindowFocus()||slotsBusy)return true;
+                if(pointers.add(id)){
+                    String value=buttonDefinition(controlId);
+                    if(ForjaProfileRules.timedComboValue(value)){
+                        ForjaProfileRules.TimedComboPlan plan=ForjaProfileRules.resolveTimedCombo(ForjaProfileRules.CommandEngine.RPG_MODERN,value,TOUCH_KEYS);
+                        if(plan!=null)touchTimed.start(prefix,plan.keys,plan.holds,plan.gaps);
+                    }else inputState.replace(prefix+id,commandsFor(controlId));
+                    pulse(v,true);
+                }
             }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
                 int id=event.getPointerId(event.getActionIndex());
                 if(pointers.remove(id))inputState.release(prefix+id);
                 if(pointers.isEmpty())pulse(v,false);
                 if(action==MotionEvent.ACTION_UP)v.performClick();
             }else if(action==MotionEvent.ACTION_CANCEL){
-                pointers.clear();inputState.releasePrefix(prefix);pulse(v,false);
+                touchTimed.cancel(prefix);pointers.clear();inputState.releasePrefix(prefix);pulse(v,false);
             }
             return true;
+        });
+        b.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){}
+            public void onViewDetachedFromWindow(View v){touchTimed.cancel(prefix);pointers.clear();inputState.releasePrefix(prefix);}
         });
         return b;
     }
@@ -690,6 +707,7 @@ public final class RpgModernActivity extends Activity {
         web.evaluateJavascript("(function(){var e=new KeyboardEvent('"+(down?"keydown":"keyup")+"',{key:'"+key+"',code:'"+physical+"',bubbles:true,cancelable:true});try{Object.defineProperty(e,'keyCode',{get:function(){return "+code+";}});Object.defineProperty(e,'which',{get:function(){return "+code+";}});}catch(x){}document.dispatchEvent(e);})();",null);
     }
     private void releaseKeys(){
+        touchTimed.cancelAll();
         if(virtualStick!=null)virtualStick.reset();
         if(gamepad!=null)gamepad.clear();
         inputState.releaseAll();
@@ -732,7 +750,7 @@ public final class RpgModernActivity extends Activity {
     private static String normalizeCommands(String value){
         if("off".equals(value))return value;
         if(value==null)return null;
-        String normalized=ForjaProfileRules.normalizeGameCommands(ForjaProfileRules.CommandEngine.RPG_MODERN,value);
+        String normalized=ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RPG_MODERN,value);
         return normalized==null||normalized.isEmpty()?null:normalized;
     }
     private static String defaultAction(int key){
@@ -746,14 +764,11 @@ public final class RpgModernActivity extends Activity {
     }
     private int[] commandsFor(String id){
         String value=buttonDefinition(id);
-        if("off".equals(value))return new int[0];
-        String[] actions=value.split(",");
-        int[] result=new int[actions.length];
-        for(int i=0;i<actions.length;i++)result[i]=TOUCH_KEYS[actionIndex(actions[i])];
-        return result;
+        return ForjaProfileRules.gameCommandCodes(ForjaProfileRules.CommandEngine.RPG_MODERN,value,TOUCH_KEYS);
     }
     private String commandLabel(String value){
         if("off".equals(value))return "Removido";
+        if(ForjaProfileRules.timedComboValue(value)){List<ForjaProfileRules.ComboStep> steps=ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RPG_MODERN,value);return steps==null?"Incompatível":"Sequência • "+steps.size()+" etapas";}
         List<String> labels=new ArrayList<>();
         for(String action:value.split(",")){
             int i=actionIndex(action);if(i>=0)labels.add(TOUCH_LABELS[i]);
@@ -789,10 +804,11 @@ public final class RpgModernActivity extends Activity {
         if(incompatible&&!warnedIncompatibleButtons)Toast.makeText(this,"Combinações incompatíveis foram desativadas neste motor. O perfil original foi preservado.",Toast.LENGTH_LONG).show();
         warnedIncompatibleButtons=incompatible;
         int count=0;
-        for(Map.Entry<String,String> e:currentButtons.entrySet()){
+        for(Map.Entry<String,String> e:new java.util.TreeMap<>(currentButtons).entrySet()){
             String id=e.getKey(),value=e.getValue();
             if(!extraId(id)||"off".equals(value)||count>=MAX_EXTRA_BUTTONS)continue;
-            int first=actionIndex(value.split(",")[0]);
+            int first=actionIndex(ForjaProfileRules.firstBindingCommand(ForjaProfileRules.CommandEngine.RPG_MODERN,value));
+            if(first<0)continue;
             int index=count++;
             addKey(id,"Extra "+(index+1)+" • "+commandLabel(value),TOUCH_ART[first],TOUCH_KEYS[first],
                 38,32,true,75+(index%3)*42,12+(index/3)*36);
@@ -848,6 +864,7 @@ public final class RpgModernActivity extends Activity {
     private String newExtraId(){return "extra_"+UUID.randomUUID().toString().replace("-","");}
     private void chooseTouchCommands(String id){
         if(!canEditGameControls()||(id==null&&!canAddExtra()))return;
+        if(id!=null&&ForjaProfileRules.timedComboValue(buttonDefinition(id))){new AlertDialog.Builder(this).setTitle("Combo temporizado").setMessage("Este botão usa uma sequência. O editor de sequências ainda está em preparação. A definição existente foi preservada.").setPositiveButton("Fechar",null).show();return;}
         boolean[] selected=new boolean[TOUCH_ACTIONS.length];
         String current=id==null?"confirm":buttonDefinition(id);
         for(String a:current.split(",")){int i=actionIndex(a);if(i>=0)selected[i]=true;}
@@ -1090,7 +1107,7 @@ public final class RpgModernActivity extends Activity {
     private void setGameControls(boolean visible){
         releaseKeys();gameControlsShown=visible;refreshControlVisibility();
     }
-    private void refreshControlVisibility(){if(controls!=null)controls.showGameplay(gameControlsShown&&(drawerContainer==null||drawerContainer.getVisibility()!=View.VISIBLE));}
+    private void refreshControlVisibility(){if(controls!=null){boolean show=gameControlsShown&&(drawerContainer==null||drawerContainer.getVisibility()!=View.VISIBLE);if(!show)touchTimed.cancelAll();controls.showGameplay(show);}}
     private void editControlLayout(){
         if(controls==null||controls.isEditing()||nativeVideo!=null||videoContainer!=null||!canEditGameControls())return;
         closeDrawer();releaseKeys();controlsBeforeEdit=gameControlsVisible();setGameControls(true);
@@ -1184,7 +1201,7 @@ public final class RpgModernActivity extends Activity {
     }
     private void requestSlots(String action,int id,String revision,String name){
         if(web==null||slotsBusy)return;
-        slotsBusy=true;drawer.removeAllViews();drawerItem("Aguarde o motor do jogo...",()->{});
+        releaseKeys();slotsBusy=true;drawer.removeAllViews();drawerItem("Aguarde o motor do jogo...",()->{});
         String expression="window.ForjaNativeSlots?window.ForjaNativeSlots.start("+org.json.JSONObject.quote(action)+","+id+","+org.json.JSONObject.quote(revision)+","+org.json.JSONObject.quote(name)+"):false";
         web.evaluateJavascript(expression,value->{
             if(!"true".equals(value)){slotsBusy=false;slotError("Motor de saves não disponível nesta tela.");return;}

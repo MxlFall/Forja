@@ -54,3 +54,6 @@ O adaptador de gamepad agora reconhece definições seq.v1, valida todos os coma
 
 ### Disparo virtual inicial RGSS
 O overlay RGSS agora aceita definições temporizadas válidas nos botões de jogo, inclusive extras, inicia a execução uma vez por toque e cancela em perda de foco, pausa, edição, troca de perfil, ocultação ou remoção. A prévia compartilhada diferencia grupos simultâneos e passos com setas e tempos. Definições existentes não são convertidas pelo editor de comandos simultâneos. Editor de sequências e disparo virtual MV/MZ permanecem pendentes; sem afirmação de teste em dispositivo.
+
+### Disparo virtual MV/MZ
+O adaptador WebView aceita seq.v1 nos botões de jogo existentes e extras, usando o mesmo executor temporizado e validação integral. O toque inicia uma sequência única por botão; ocultação, cancelamento de toque, remoção, perda de foco, pausa, perfil, editor e operações de slots cancelam a execução. A seleção de comandos simultâneos não substitui silenciosamente sequências salvas. A temporização Android/JavaScript não garante precisão por frame. Editor visual de sequências e testes de jogo real pendentes.
