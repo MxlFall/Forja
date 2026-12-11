@@ -102,6 +102,7 @@ final class ForjaRpgSharedControls {
     }
     boolean dismissKeyboard(){if(keyboard==null)return false;keyboard.dismiss();return true;}
     void resumeKeyboard(){suspended=false;autoAttempted=false;overlay.post(this::maybeOpenKeyboard);}
+    void onFocusRegained(){if(!suspended)overlay.post(this::maybeOpenKeyboard);}
     void suspend(){suspended=true;dismissKeyboard();releaseAll();restoreHiddenControls();editor.finish(false);closeDrawer();}
     void releaseInput(){releaseAll();}
     void dispose(){suspended=true;dismissKeyboard();releaseAll();restoreHiddenControls();editor.stopGamepad();}
