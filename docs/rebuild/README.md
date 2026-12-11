@@ -54,3 +54,6 @@ O guia integral V29 em `FORJA_V29_REFERENCIA.md` descreve a interface. A decisã
 ## Rodada 6 — perfis independentes
 - Criação de perfis universais e específicos dos seis adaptadores VN/RPG Maker sem iniciar jogo; edição de cor (branco/dourado), teclado Android/Forja automático/manual e tamanho pequeno/médio, com rascunho e cancelamento. Opções de herança removem apenas as chaves editadas; mapeamentos, combos e layouts existentes são mantidos. Preferências gerais e por motor usam o mesmo armazenamento transacional. Escrita verifica o estado esperado para evitar sobrescrita de edições concorrentes dos motores.
 - Motor RPG Maker já aceita sequências de até 16 etapas e 32 ações nas regras existentes; Ren'Py usa eventos discretos e não suporta as mesmas combinações temporizadas. Não foi estendido nesta rodada. Editor completo independente de layout e mapeamento, vinculação de perfis aos jogos fora da execução, integração dos menus e testes continuam pendentes.
+
+## Rodada 7 — painel de slots
+- Ren'Py, MV/MZ e RGSS exibem slot rápido e slots 1–6, com duas ações simultâneas lado a lado, sem alternar aba de modo; miniaturas, nomes, datas, opções e confirmações foram mantidos. RGSS continua explicitamente a recuperar cópias de saves (não carrega estado da VM em execução); nenhuma mudança no formato ou no mecanismo de armazenamento. Testes Android pendentes.

@@ -68,34 +68,22 @@ public final class RpgClassicSlotsPanel {
     private void render(){
         drawer.removeAllViews();note("Cópias de saves RGSS");
         note("Salve primeiro pelo menu do jogo. A miniatura mostra a cena atual; a cópia contém os saves já gravados.");
-        LinearLayout tabs=new LinearLayout(host);
-        for(String m:new String[]{"save","load"}){
-            Button b=button(m.equals("save")?"Salvar":"Recuperar",()->{mode=m;render();});
-            if(m.equals(mode))b.setBackgroundColor(0xff55452f);tabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));
-        }
-        drawer.addView(tabs);
-        LinearLayout pair=null;
         if(slots!=null)for(int n:new int[]{7,1,2,3,4,5,6}){
             RpgClassicSlots.Slot s=slots[n-1];
+            LinearLayout cell=new LinearLayout(host);cell.setOrientation(LinearLayout.VERTICAL);cell.setBackgroundColor(0xff292929);
             LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
             ImageView preview=new ImageView(host);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setBackgroundColor(0xff151515);
             try{File file=model.preview(s);if(file!=null){android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),bounds);if(bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=320&&bounds.outHeight<=240)preview.setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.getPath()));}}catch(Exception ignored){}
             line.addView(preview,new LinearLayout.LayoutParams(dp(56),dp(38)));
-            Button b=button(label(s),()->{
-                if(mode.equals("save")&&(s.number==RpgClassicSlots.QUICK||!s.occupied()))saveWithPreview(s);
-                else if(s.occupied())confirm(mode,s);
-            });
-            b.setContentDescription(s.number==RpgClassicSlots.QUICK?"Slot rápido":"Slot "+String.format(Locale.ROOT,"%02d",s.number));
-            b.setEnabled(mode.equals("save")||s.occupied());line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
-            if(s.occupied()){Button more=button("⋮",()->extras(s));more.setContentDescription("Opções do slot "+s.number);line.addView(more,new LinearLayout.LayoutParams(dp(32),-2));b.setOnLongClickListener(v->{extras(s);return true;});}
-            if(n==7)drawer.addView(line);
-            else{
-                line.setOrientation(LinearLayout.VERTICAL);line.setGravity(Gravity.CENTER_HORIZONTAL);
-                preview.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
-                b.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
-                if(n%2==1){pair=new LinearLayout(host);drawer.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
-                LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);cell.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(line,cell);
-            }
+            TextView info=new TextView(host);info.setText(label(s));info.setTextSize(12);info.setTextColor(0xffe8dfcd);info.setPadding(dp(4),0,0,0);line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+            if(s.occupied()){Button more=button("⋮",()->extras(s));more.setContentDescription("Opções do slot "+s.number);line.addView(more,new LinearLayout.LayoutParams(dp(32),dp(36)));}
+            cell.addView(line,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout actions=new LinearLayout(host);
+            Button save=button("Salvar",()->{if(s.number==RpgClassicSlots.QUICK||!s.occupied())saveWithPreview(s);else confirm("save",s);});
+            Button load=button("Recuperar",()->confirm("load",s));load.setEnabled(s.occupied());load.setAlpha(s.occupied()?1f:.45f);
+            save.setContentDescription("Salvar cópia do slot "+s.number);load.setContentDescription("Recuperar cópia do slot "+s.number);
+            for(Button b:new Button[]{save,load}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(32),1);lp.setMargins(dp(2),0,dp(2),0);actions.addView(b,lp);}
+            cell.addView(actions,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams block=new LinearLayout.LayoutParams(-1,-2);block.setMargins(0,0,0,dp(4));drawer.addView(cell,block);
         }
         item("Voltar ao Forja",back);
     }

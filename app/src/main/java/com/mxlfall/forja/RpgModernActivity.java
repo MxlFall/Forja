@@ -1285,32 +1285,20 @@ public final class RpgModernActivity extends Activity {
     private void renderNativeSlots(){
         drawer.removeAllViews();
         drawerItem("Slots do jogo",()->{});
-        LinearLayout tabs=row();
-        for(String mode:new String[]{"save","load"}){
-            Button b=new Button(this);b.setText(mode.equals("save")?"Salvar":"Carregar");b.setTextSize(12);b.setAllCaps(false);b.setTextColor(0xffd7b66d);b.setBackgroundColor(mode.equals(slotsMode)?0xff55452f:0xff292929);
-            tabs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1));b.setOnClickListener(v->{slotsMode=mode;renderNativeSlots();});
-        }
-        drawer.addView(tabs,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout pair=null;
         for(int number:new int[]{7,1,2,3,4,5,6}){
             org.json.JSONObject slot=null;for(int i=0;i<nativeSlots.length();i++){org.json.JSONObject candidate=nativeSlots.optJSONObject(i);if(candidate!=null&&candidate.optInt("id")==number){slot=candidate;break;}}
             if(slot==null)continue;
-            final org.json.JSONObject selectedSlot=slot;
-            int id=slot.optInt("id");boolean filled=slot.optBoolean("occupied");
-            LinearLayout card=slotCard(slot);
-            card.setOnClickListener(v->{if(id==7&&slotsMode.equals("save"))requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(slotsMode,selectedSlot);else if(slotsMode.equals("save"))requestSlots("save",id,"-","");});
-            if(filled){
-                Button more=new Button(this);more.setText("⋮");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setBackgroundColor(0xff292929);
-                card.addView(more,new LinearLayout.LayoutParams(dp(28),dp(35)));more.setOnClickListener(v->nativeSlotExtras(selectedSlot));
-            }else if(slotsMode.equals("load"))card.setAlpha(.45f);
-            if(id==7)drawer.addView(card,new LinearLayout.LayoutParams(-1,-2));
-            else{
-                card.setOrientation(LinearLayout.VERTICAL);card.setGravity(Gravity.CENTER_HORIZONTAL);
-                card.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(-1,dp(44)));
-                card.getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
-                if(pair==null||id%2==1){pair=row();drawer.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
-                LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);cell.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(card,cell);
+            final org.json.JSONObject selectedSlot=slot;int id=slot.optInt("id");boolean filled=slot.optBoolean("occupied");
+            LinearLayout cell=column();cell.setBackgroundColor(0xff292929);
+            LinearLayout info=slotCard(slot);
+            if(filled){Button more=new Button(this);more.setText("⋮");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setBackgroundColor(0xff292929);more.setContentDescription("Opções do slot "+id);info.addView(more,new LinearLayout.LayoutParams(dp(28),dp(35)));more.setOnClickListener(v->nativeSlotExtras(selectedSlot));}
+            cell.addView(info,new LinearLayout.LayoutParams(-1,-2));LinearLayout actions=row();
+            for(String action:new String[]{"save","load"}){
+                boolean save=action.equals("save");Button button=new Button(this);button.setAllCaps(false);button.setTextSize(12);button.setMinHeight(0);button.setMinimumHeight(0);button.setPadding(0,0,0,0);button.setText(save?"Salvar":"Carregar");button.setTextColor(0xffd7b66d);button.setBackgroundColor(0xff353535);button.setEnabled(save||filled);button.setAlpha(button.isEnabled()?1f:.45f);button.setContentDescription((save?"Salvar ":"Carregar ")+(id==7?"slot rápido":"slot "+id));
+                button.setOnClickListener(v->{if(save&&id==7)requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(action,selectedSlot);else if(save)requestSlots("save",id,"-","");});
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(32),1);lp.setMargins(dp(2),0,dp(2),0);actions.addView(button,lp);
             }
+            cell.addView(actions,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams block=new LinearLayout.LayoutParams(-1,-2);block.setMargins(0,0,0,dp(4));drawer.addView(cell,block);
         }
         drawerItem("Voltar",()->{closeDrawer();options();});
     }
