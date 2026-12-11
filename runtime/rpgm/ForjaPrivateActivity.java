@@ -79,7 +79,7 @@ public final class MainActivity extends SDLActivity {
     @Override protected boolean forjaUseInternalKeyboard(){return forjaControls!=null&&forjaControls.useAutomaticKeyboard();}
     @Override protected boolean forjaInternalKeyboardVisible(){return forjaControls!=null&&forjaControls.keyboardVisible();}
     @Override protected void forjaTextInputChanged(boolean active){if(forjaControls!=null)forjaControls.textInputChanged(active);}
-    @Override public void onBackPressed(){if(forjaControls!=null&&(forjaControls.dismissKeyboard()||forjaControls.restoreHiddenControls()))return;super.onBackPressed();}
+    @Override public void onBackPressed(){if(forjaControls!=null&&(forjaControls.dismissKeyboard()||forjaControls.restoreHiddenControls()||forjaControls.backDrawer()))return;super.onBackPressed();}
     @Override protected void onResume(){super.onResume();if(forjaControls!=null)forjaControls.resumeKeyboard();}
     @Override protected void onPause(){
         if(forjaControls!=null)forjaControls.suspend();

@@ -20,6 +20,7 @@ final class ForjaRpgSharedControls {
     private final ForjaEngineOverlay editor;
     private final ScrollView drawerScroll;
     private Runnable panelClose;
+    private String drawerPage="home";
     private ForjaCompactKeyboard keyboard;
     private boolean textActive,automaticKeyboard,autoAttempted,suspended;
     private final ForjaInputState input=new ForjaInputState((code,down)->{if(down)SDLActivity.onNativeKeyDown(code);else SDLActivity.onNativeKeyUp(code);});
@@ -301,13 +302,20 @@ final class ForjaRpgSharedControls {
         }catch(Exception e){closeDrawer();Toast.makeText(activity,"Slots indisponíveis nesta sessão.",Toast.LENGTH_SHORT).show();}
     }
     private void confirmQuit(){
-        closePanel();drawer.removeAllViews();item("Encerrar o jogo? Salve primeiro.",()->{});
+        drawerPage="quit";closePanel();drawer.removeAllViews();item("Encerrar o jogo? Salve primeiro.",()->{});
         item("Confirmar",()->MainActivity.nativeRequestQuit());item("Cancelar",()->renderHome());
     }
     private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}}
-    private void closeDrawer(){closePanel();drawerScroll.setVisibility(View.GONE);refreshVisibility();}
+    private void closeDrawer(){closePanel();drawerPage="home";drawerScroll.setVisibility(View.GONE);refreshVisibility();}
+    boolean backDrawer(){
+        if(drawerScroll.getVisibility()!=View.VISIBLE)return false;
+        if("controls".equals(drawerPage)){renderGameSettings();return true;}
+        if("game".equals(drawerPage)||"console".equals(drawerPage)||"quit".equals(drawerPage)){renderHome();return true;}
+        if(panelClose!=null){renderHome();return true;}
+        closeDrawer();return true;
+    }
     private void renderSettings(){
-        closePanel();drawer.removeAllViews();
+        drawerPage="console";closePanel();drawer.removeAllViews();
         item("Desempenho • XP/VX/Ace",android.R.drawable.ic_menu_preferences,()->{closeDrawer();com.mxlfall.forja.RpgClassicPerformance.editGeneral(activity);});
         item("Padrão dos controles • sistema",android.R.drawable.ic_menu_manage,()->{closeDrawer();editor.showControlDefaults(false);});
         item("Padrão geral dos controles",android.R.drawable.ic_menu_manage,()->{closeDrawer();editor.showControlDefaults(true);});
@@ -315,15 +323,14 @@ final class ForjaRpgSharedControls {
         item("Voltar",android.R.drawable.ic_media_previous,()->renderHome());drawerScroll.scrollTo(0,0);
     }
     private void renderGameSettings(){
-        closePanel();drawer.removeAllViews();
+        drawerPage="game";closePanel();drawer.removeAllViews();
         item("Controles  ›",android.R.drawable.ic_menu_manage,()->renderControls());
         item("Desempenho",android.R.drawable.ic_menu_preferences,()->{closeDrawer();com.mxlfall.forja.RpgClassicPerformance.editGame(activity,activity.getIntent().getStringExtra("forja_rgss_title"),activity.getIntent().getStringExtra("forja_rgss_uri"));});
         item("Voltar",android.R.drawable.ic_media_previous,()->renderHome());
         drawerScroll.scrollTo(0,0);
     }
     private void renderControls(){
-        closePanel();drawer.removeAllViews();
-        item("Ocultar controles temporariamente",android.R.drawable.ic_menu_view,this::hideControlsTemporarily);
+        drawerPage="controls";closePanel();drawer.removeAllViews();
         item("Ocultar / mostrar controles",android.R.drawable.ic_menu_view,()->{
             releaseAll();controlVisible=!controlVisible;closeDrawer();
         });
@@ -339,13 +346,14 @@ final class ForjaRpgSharedControls {
         drawerScroll.scrollTo(0,0);
     }
     private void renderHome(){
-        closePanel();drawer.removeAllViews();
+        drawerPage="home";closePanel();drawer.removeAllViews();
+        item("Continuar jogo",android.R.drawable.ic_media_play,this::closeDrawer);
+        item("Ocultar interface",android.R.drawable.ic_menu_view,this::hideControlsTemporarily);
+        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,()->openSlotPanel(""));
         item("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,()->renderGameSettings());
         item("Configurações • RPG Maker  ›",android.R.drawable.ic_menu_preferences,()->renderSettings());
         item("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard(false);});
-        item("Salvar / recuperar slots",android.R.drawable.ic_menu_save,()->openSlotPanel(""));
         item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,this::confirmQuit);
-        item("Fechar",android.R.drawable.ic_menu_close_clear_cancel,()->closeDrawer());
         drawerScroll.scrollTo(0,0);
     }
 }

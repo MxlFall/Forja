@@ -338,8 +338,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
     }
     private void renderMenu(){
         renderedSlots=slotSignature();
-        menu.removeAllViews();menu.addView(title("FORJA"));
+        menu.removeAllViews();
         if(!mode.isEmpty()){
+            menu.addView(title("Salvar / carregar slots"));
             JSONArray slots=state.optJSONArray("slots");
             for(int i:new int[]{7,1,2,3,4,5,6}){
                 final int n=i;final JSONObject s=slots==null?null:slots.optJSONObject(n-1);
@@ -384,7 +385,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         item("Perfis de controle",android.R.drawable.ic_menu_agenda,true,()->{
             closeKeyboard();opened=false;updateVisibility();controlEditor.showProfiles();
         });
-            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="game_settings";renderMenu();});
+            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="game_settings";renderMenu();drawer.scrollTo(0,0);});
             return;
         }
         if("settings".equals(menuPage)||"system_settings".equals(menuPage)){
@@ -393,22 +394,24 @@ public final class ForjaEdgeControls extends RelativeLayout {
             item("Padrão dos controles • Visual Novel",android.R.drawable.ic_menu_manage,true,()->{opened=false;updateVisibility();controlEditor.showControlDefaults(false);});
             item("Padrão geral dos controles",android.R.drawable.ic_menu_manage,true,()->{opened=false;updateVisibility();controlEditor.showControlDefaults(true);});
             item("Perfis de controle",android.R.drawable.ic_menu_agenda,true,()->{opened=false;updateVisibility();controlEditor.showProfiles();});
-            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();});
+            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();drawer.scrollTo(0,0);});
             return;
         }
         if("game_settings".equals(menuPage)){
             menu.addView(title("Configurações do jogo"));
-            item("Controles  ›",android.R.drawable.ic_menu_manage,true,()->{menuPage="controls";renderMenu();});
+            item("Controles  ›",android.R.drawable.ic_menu_manage,true,()->{menuPage="controls";renderMenu();drawer.scrollTo(0,0);});
             item(state.optBoolean("hasConfig")?"Desempenho do jogo":"Criar configuração • desempenho",android.R.drawable.ic_menu_preferences,state.optBoolean("gameConfig"),()->closeAndSend("config_game"));
-            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();});return;
+            item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();drawer.scrollTo(0,0);});return;
         }
-        item("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="game_settings";renderMenu();});
-        item("Configurações • Visual Novel  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="system_settings";renderMenu();});
-        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();});
+        menu.addView(title("FORJA"));
+        item("Continuar jogo",android.R.drawable.ic_media_play,true,()->{opened=false;updateVisibility();});
+        item("Ocultar interface",android.R.drawable.ic_menu_view,true,()->closeAndSend("hide_interface"));
+        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();drawer.scrollTo(0,0);});
+        item("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="game_settings";renderMenu();drawer.scrollTo(0,0);});
+        item("Configurações • Visual Novel  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="system_settings";renderMenu();drawer.scrollTo(0,0);});
         item("Teclado Forja",android.R.drawable.ic_menu_edit,true,()->gameKeyboard());
         item("Extrair textos para tradução",android.R.drawable.ic_menu_share,true,()->closeAndSend("extract_texts"));
         item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,true,()->closeAndSend("quit"));
-        item("Fechar",true,()->{opened=false;updateVisibility();});
         menu.addView(title("Ren’Py "+state.optString("version","")));
     }
     private final class IconButton extends View {

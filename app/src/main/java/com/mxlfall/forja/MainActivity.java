@@ -934,17 +934,17 @@ public class MainActivity extends Activity {
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
         if(translationPanel!=null&&translationPanel.isShowing())return;
         LinearLayout form=column();form.setPadding(dp(14),dp(8),dp(14),dp(12));
-        LinearLayout header=row();TextView title=text("Forja • Traduções",19,gold);header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        LinearLayout header=row();TextView title=text("Central de tradução",16,gold);header.addView(title,new LinearLayout.LayoutParams(0,dp(40),1));
         TextView close=action("×",()->{if(translationBusy){translationMessage("Operação em andamento.");return;}if(translationPanel!=null)translationPanel.dismiss();});
-        close.setTextSize(24);close.setContentDescription("Fechar");header.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));form.addView(header);
+        close.setTextSize(24);close.setContentDescription("Fechar");header.addView(close,new LinearLayout.LayoutParams(dp(40),dp(40)));form.addView(header);
         form.addView(text(g.name,15,fg));line(form);
         translationToggle=translationButton(form,"Ativar tradução",android.R.drawable.ic_menu_preferences,()->{
             if(translationBusy)return;
             try{java.io.File dir=ForjaTranslations.folder(this,g);ForjaTranslations.enable(dir,!ForjaTranslations.enabled(dir));updateTranslationPanel(g);translationStatus.append("\nAplicado na próxima abertura.");}
             catch(Exception e){translationMessage(e.getMessage());}
         });
-        form.addView(item("EXPORTAR • ZIP / PT-BR",gold,8));
-        translationButton(form,"Exportar tradução",android.R.drawable.ic_menu_share,()->chooseTranslationExport(g));
+        form.addView(item("TRADUÇÃO POR IA EXTERNA • PT-BR",gold,8));
+        translationButton(form,"Exportar textos em ZIP",android.R.drawable.ic_menu_share,()->chooseTranslationExport(g));
         translationButton(form,"Exportar correção do traduzido",android.R.drawable.ic_menu_edit,()->chooseExportDestination(g,ForjaTranslationStudio.REVIEW));
         translationButton(form,"Copiar comando",android.R.drawable.ic_menu_edit,()->{
             if(translationBusy)return;
@@ -959,7 +959,7 @@ public class MainActivity extends Activity {
         });
         line(form);
         form.addView(item("TRADUÇÃO LOCAL",gold,8));
-        translationButton(form,"Central local • modelos, revisão e histórico",android.R.drawable.ic_menu_manage,()->{
+        translationButton(form,"Tradução offline, revisão e histórico",android.R.drawable.ic_menu_manage,()->{
             if(translationBusy||ForjaTranslationCenter.working())return;
             studioAfterExtract=true;prepareExport(g,false);
         });

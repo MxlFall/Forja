@@ -40,6 +40,7 @@ public final class RpgModernActivity extends Activity {
     private boolean gameControlsShown;
     private boolean controlsBeforeEdit;
     private ScrollView drawerContainer;
+    private String drawerPage="home";
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
     private boolean automaticKeyboard;
@@ -1177,7 +1178,7 @@ public final class RpgModernActivity extends Activity {
         if(icon!=0){android.graphics.drawable.Drawable d=getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));button.setCompoundDrawables(d,null,null,null);button.setCompoundDrawablePadding(dp(7));}}
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
     }
-    private void closeDrawer(){quickLoadPending=false;slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
+    private void closeDrawer(){drawerPage="home";quickLoadPending=false;slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
     private void options(){
         releaseKeys();
         if(slotsBusy)return;
@@ -1185,8 +1186,12 @@ public final class RpgModernActivity extends Activity {
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
         drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();renderHomeMenu();
     }
+    private void beginDrawerPage(String page,String title){
+        drawerPage=page;drawer.removeAllViews();drawerContainer.scrollTo(0,0);
+        TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(13);heading.setTextColor(0xffd4b66c);heading.setPadding(dp(6),dp(4),dp(6),dp(4));drawer.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+    }
     private void renderSettingsMenu(){
-        drawer.removeAllViews();
+        beginDrawerPage("console","Configurações • RPG Maker");
         drawerItem("Desempenho • MV/MZ",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernPerformance.editGeneral(this);});
         drawerItem("Padrão dos controles • sistema",android.R.drawable.ic_menu_manage,()->{closeDrawer();if(profileMenu!=null)profileMenu.showDefaults(false);});
         drawerItem("Padrão geral dos controles",android.R.drawable.ic_menu_manage,()->{closeDrawer();if(profileMenu!=null)profileMenu.showDefaults(true);});
@@ -1194,7 +1199,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderHomeMenu());
     }
     private void renderGameSettingsMenu(){
-        drawer.removeAllViews();
+        beginDrawerPage("game","Configurações do jogo");
         drawerItem("Controles  ›",android.R.drawable.ic_menu_manage,()->renderControlsMenu());
         drawerItem("Desempenho",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernPerformance.editGame(this,currentGame);});
         drawerItem("Compatibilidade MV/MZ",android.R.drawable.ic_menu_preferences,()->{closeDrawer();RpgModernConfig.edit(this,currentGame);});
@@ -1202,7 +1207,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderHomeMenu());
     }
     private void renderControlsMenu(){
-        drawer.removeAllViews();
+        beginDrawerPage("controls","Controles");
         drawerItem(gameControlsVisible()?"Ocultar controles":"Mostrar controles",android.R.drawable.ic_menu_view,()->{setGameControls(!gameControlsVisible());closeDrawer();});
         drawerItem(universalControls?"Perfis de controle • universal ativo":"Perfis de controle",android.R.drawable.ic_menu_agenda,()->{closeDrawer();releaseKeys();if(profileMenu!=null)profileMenu.show();});
         drawerItem("Editar layout dos controles",android.R.drawable.ic_menu_crop,()->editControlLayout());
@@ -1221,19 +1226,18 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderGameSettingsMenu());
     }
     private void renderHomeMenu(){
-        drawer.removeAllViews();
-        drawerItem("Forja • "+files.engine,0,()->closeDrawer());
+        beginDrawerPage("home","Forja • "+files.engine);
+        drawerItem("Continuar jogo",android.R.drawable.ic_media_play,()->closeDrawer());
         drawerItem("Ocultar interface",android.R.drawable.ic_menu_view,()->hideScene());
+        drawerItem("Salvar / carregar slots",android.R.drawable.ic_menu_save,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,()->renderGameSettingsMenu());
         drawerItem("Configurações • RPG Maker  ›",android.R.drawable.ic_menu_preferences,()->renderSettingsMenu());
-        drawerItem("Salvar / carregar slots",android.R.drawable.ic_menu_save,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
         drawerItem("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard();});
         drawerItem("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,()->quit());
-        drawerItem("Fechar",()->closeDrawer());
     }
     private void requestSlots(String action,int id,String revision,String name){
         if(web==null||slotsBusy)return;
-        releaseKeys();slotsBusy=true;drawer.removeAllViews();drawerItem("Aguarde o motor do jogo...",()->{});
+        releaseKeys();slotsBusy=true;drawerPage="slots";drawer.removeAllViews();drawerItem("Aguarde o motor do jogo...",()->{});
         String expression="window.ForjaNativeSlots?window.ForjaNativeSlots.start("+org.json.JSONObject.quote(action)+","+id+","+org.json.JSONObject.quote(revision)+","+org.json.JSONObject.quote(name)+"):false";
         web.evaluateJavascript(expression,value->{
             if(!"true".equals(value)){slotsBusy=false;slotError("Motor de saves não disponível nesta tela.");return;}
@@ -1283,8 +1287,7 @@ public final class RpgModernActivity extends Activity {
         card.addView(label,new LinearLayout.LayoutParams(0,-2,1));return card;
     }
     private void renderNativeSlots(){
-        drawer.removeAllViews();
-        drawerItem("Slots do jogo",()->{});
+        beginDrawerPage("slots","Salvar / carregar slots");
         for(int number:new int[]{7,1,2,3,4,5,6}){
             org.json.JSONObject slot=null;for(int i=0;i<nativeSlots.length();i++){org.json.JSONObject candidate=nativeSlots.optJSONObject(i);if(candidate!=null&&candidate.optInt("id")==number){slot=candidate;break;}}
             if(slot==null)continue;
@@ -1303,19 +1306,19 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Voltar",()->{closeDrawer();options();});
     }
     private void confirmNativeSlot(String action,org.json.JSONObject slot){
-        drawer.removeAllViews();drawer.addView(slotCard(slot));
+        drawerPage="slotDetail";drawerContainer.scrollTo(0,0);drawer.removeAllViews();drawer.addView(slotCard(slot));
         drawerItem(action.equals("load")?"Carregar? Progresso não salvo será perdido.":action.equals("delete")?"Excluir este save do jogo?":"Substituir este save do jogo?",()->{});
         drawerItem("Confirmar",()->requestSlots(action,slot.optInt("id"),slot.optString("revision"),""));
         drawerItem("Cancelar",()->renderNativeSlots());
     }
     private void nativeSlotExtras(org.json.JSONObject slot){
-        drawer.removeAllViews();drawer.addView(slotCard(slot));
+        drawerPage="slotDetail";drawerContainer.scrollTo(0,0);drawer.removeAllViews();drawer.addView(slotCard(slot));
         if(slot.optInt("id")!=7)drawerItem("Renomear",()->renameNativeSlot(slot));
         drawerItem("Excluir",()->confirmNativeSlot("delete",slot));
         drawerItem("Voltar",()->renderNativeSlots());
     }
     private void renameNativeSlot(org.json.JSONObject slot){
-        drawer.removeAllViews();StringBuilder name=new StringBuilder(slot.optString("name",""));
+        drawerPage="slotDetail";drawerContainer.scrollTo(0,0);drawer.removeAllViews();StringBuilder name=new StringBuilder(slot.optString("name",""));
         TextView label=new TextView(this);label.setTextColor(0xffd7b66d);label.setText(name.toString());drawer.addView(label);
         Runnable save=()->{if(keyboard!=null)keyboard.dismiss();requestSlots("rename",slot.optInt("id"),slot.optString("revision"),name.toString().trim());};
         drawerItem("Salvar nome",save);drawerItem("Cancelar",()->{if(keyboard!=null)keyboard.dismiss();renderNativeSlots();});
@@ -1359,11 +1362,26 @@ public final class RpgModernActivity extends Activity {
     private void quit(){
         if(slotsBusy)return;
         releaseKeys();
-        drawer.removeAllViews();drawerContainer.setVisibility(View.VISIBLE);
+        beginDrawerPage("quit","Sair do jogo");drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
         drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
     }
-    @Override public void onBackPressed(){if(keyboard!=null){keyboard.dismiss();return;}if(hiddenSceneCover!=null){showScene();return;}if(controls!=null&&controls.isEditing()){finishControlLayout(false);return;}if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();}
+    @Override public void onBackPressed(){
+        if(keyboard!=null){keyboard.dismiss();return;}
+        if(hiddenSceneCover!=null){showScene();return;}
+        if(controls!=null&&controls.isEditing()){finishControlLayout(false);return;}
+        if(drawerContainer!=null&&drawerContainer.getVisibility()==View.VISIBLE){
+            if(slotsBusy)return;
+            switch(drawerPage){
+                case "controls":renderGameSettingsMenu();break;
+                case "slotDetail":renderNativeSlots();break;
+                case "slots":slotsOpen=false;quickLoadPending=false;renderHomeMenu();break;
+                case "game":case "console":renderHomeMenu();break;
+                default:closeDrawer();
+            }return;
+        }
+        if(nativeVideo!=null){quit();return;}if(videoContainer!=null){hideGameVideo();return;}quit();
+    }
     @Override protected void onPause(){autoKeyboardHandler.removeCallbacks(autoKeyboardTick);if(automaticKeyboard&&keyboard!=null)keyboard.dismiss();showScene();finishControlLayout(false);activityPaused=true;if(gamepad!=null)gamepad.stop();releaseKeys();if(nativeVideo!=null){nativePaused=true;if(nativePrepared)nativeVideo.pause();}if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();activityPaused=false;refreshKeyboardMode();if(gamepad!=null)gamepad.start();nativeLastProgress=android.os.SystemClock.elapsedRealtime();if(web!=null)web.onResume();if(nativeVideo!=null){nativePaused=false;if(nativePrepared)nativeVideo.start();}}
     @Override protected void onDestroy(){
