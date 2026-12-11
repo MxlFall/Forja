@@ -37,3 +37,8 @@ O guia integral V29 em `FORJA_V29_REFERENCIA.md` descreve a interface. A decisã
 - Arquivos: navegação local na raiz .Forja com listagem não recursiva, bloqueio de atalhos que escapem da raiz, propriedades/cópia de caminho; operações de mover/copiar/extrair ainda pendentes. Nenhum arquivo de jogo removido. Validação de compilação e dispositivo pendente.
 
 - Ajuste de navegação: retorno de telas internas usa pilha de seções, inclusive Perfis a partir de Configurações do console; gerenciador de arquivos mantém retorno por pasta e limita a renderização a 120 entradas por página para reduzir a carga em dispositivos antigos.
+
+## Rodada 4 — importação nativa inicial
+- O botão + abre seletor de arquivo/ZIP ou pasta; identificação por cabeçalhos NES, N64 (três ordens de bytes), GB/GBC e GBA, extensão para outros formatos; metadados limitados NDS, Ren'Py options.rpy e RPG Maker System.json/Game.ini/package.json. Não executa scripts para identificar.
+- ZIP extraído em área temporária dentro de - Dados/Cache, limite de 30 mil entradas, 2 GiB por arquivo e 8 GiB no total, validação de caminhos, duplicatas e CRC via ZipInputStream. Exige um candidato reconhecido, confirma destino, cria pasta sem sobrescrever, mantém original. Arquivos individuais podem ser mantidos no local ou copiados. Nenhuma exclusão automática de origem.
+- Pendentes: RAR/7Z, múltiplos jogos no ZIP, metadados PSP/SNES/JAR completos, movimentação de originais, importação de pastas multi-ROM, cancelamento/progresso fino, metadados na varredura manual e testes Android. Formatos ambíguos requerem contexto. Nenhum motor retro novo foi integrado.

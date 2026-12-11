@@ -257,7 +257,7 @@ public class MainActivity extends Activity {
             if(n%gridColumns()==0)r=gridRow();
             boolean vn="Visual Novel".equals(g.system);
             android.graphics.Bitmap image=cover(g);
-            LinearLayout card=tile((g.favorite?"★ ":"")+g.name,globalSearch||system==null?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
+            LinearLayout card=tile((g.favorite?"★ ":"")+g.name+(g.version.isEmpty()?"":" · "+g.version),globalSearch||system==null?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
             card.setOnLongClickListener(v->{gameOptions(g);return true;});
             TextView more=action("⋮",()->gameOptions(g));more.setTextSize(20);more.setPadding(0,0,0,0);more.setBackground(rounded(0xdd222222,6));more.setContentDescription("Opções de "+g.name);if(isList())card.addView(more,new LinearLayout.LayoutParams(dp(36),dp(44)));else ((FrameLayout)card.getChildAt(0)).addView(more,new FrameLayout.LayoutParams(dp(36),dp(40),Gravity.TOP|Gravity.RIGHT));
             addCell(r,card);n++;
@@ -1181,51 +1181,93 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode,permissions,results);
         if(requestCode==91&&RenPyGames.hasStorageAccess(this))toast("Acesso concedido. Use Buscar em pastas para atualizar a biblioteca.");
     }
-    private void chooseImportSystem(){
-        if(scanning){toast("Busca em andamento.");return;}
-        ArrayList<String> names=new ArrayList<>();
-        for(String[] group:Systems.GROUPS)if(family==null||family.equals(group[0]))for(int i=1;i<group.length;i++)names.add(group[i]);
-        new AlertDialog.Builder(this).setTitle("Escolher console").setItems(names.toArray(new String[0]),(d,w)->{system=names.get(w);family=familyFor(system);filter="";globalSearch=false;render();importMenu();}).setNegativeButton("Cancelar",null).show();
-    }
+    private void chooseImportSystem(){importMenu();}
     private void importMenu(){
-        if(scanning){toast("Busca em andamento.");return;}
-        if(system==null)return;
-        final String selected=system;final boolean pc=PcGameValidator.pc(selected);
-        if(pc&&!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
-        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(pc?new String[]{"Selecionar pasta do jogo"}:new String[]{"Selecionar arquivo","Selecionar pasta do jogo"},(d,w)->{
-            pendingSystem=selected;boolean file=w==0&&!pc;
-            Intent i=new Intent(file?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);
-            if(file){i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);}
+        if(scanning){toast("Importação em andamento.");return;}
+        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo ou ZIP","Selecionar pasta do jogo"},(d,w)->{
+            pendingSystem=system;
+            if(w==1&&!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+            Intent i=new Intent(w==0?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);
+            if(w==0){i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);}
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            startActivityForResult(i,file?FILE:FOLDER);
-        }).show();
+            startActivityForResult(i,w==0?FILE:FOLDER);
+        }).setNegativeButton("Cancelar",null).show();
     }
-    private void validateAndAddPc(Uri doc,String target){
-        scanning=true;importStatus="Verificando arquivos-base do jogo...";render();
+    private void imported(Game g){
+        boolean added=add(g);save();selectTab(ForjaLibraryChrome.ALL);
+        toast(added?"Jogo adicionado":"Jogo já cadastrado");
+    }
+    private void importError(String message){
+        scanning=false;render();new AlertDialog.Builder(this).setTitle("Importação não concluída").setMessage(message==null?"Não foi possível reconhecer o jogo.":message).setPositiveButton("OK",null).show();
+    }
+    private void confirmCandidate(ForjaImport.Candidate c,Uri uri,String fileName,java.io.File stage){
+        String info=c.system+"\n"+c.name+(c.version.isEmpty()?"":"\nVersão/revisão: "+c.version);
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Jogo identificado").setMessage(info).setNegativeButton("Cancelar",(d,w)->{if(stage!=null)ForjaZipImport.clean(stage);});
+        if(stage!=null)dialog.setPositiveButton("Extrair para o Forja",(d,w)->finishImport(c,uri,fileName,stage));
+        else{
+            dialog.setPositiveButton("Manter no local",(d,w)->imported(c.game(uri.toString())));
+            if(!PcGameValidator.pc(c.system)&&RenPyGames.hasStorageAccess(this)&&!Arrays.asList("cue","gdi","m3u").contains(ForjaImport.ext(fileName)))dialog.setNeutralButton("Copiar para o Forja",(d,w)->finishImport(c,uri,fileName,null));
+        }
+        AlertDialog a=dialog.create();a.setOnCancelListener(d->{if(stage!=null)ForjaZipImport.clean(stage);});a.show();
+    }
+    private void finishImport(ForjaImport.Candidate c,Uri uri,String name,java.io.File stage){
+        scanning=true;importStatus="Organizando arquivos do jogo...";render();
+        new Thread(()->{try{
+            Game game=stage!=null?ForjaImport.installZip(this,stage,c):ForjaImport.copyRom(this,uri,name,c);
+            runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;imported(game);});
+        }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}
+        finally{if(stage!=null)ForjaZipImport.clean(stage);}},"forja-import-install").start();
+    }
+    private void inspectFile(Uri uri,String name,String target){
+        String ext=ForjaImport.ext(name);
+        if(Arrays.asList("rar","7z","tar","gz").contains(ext)){importError("Formato ainda sem leitor nativo: "+ext.toUpperCase(Locale.ROOT)+". Extraia antes de selecionar a pasta ou ROM.");return;}
+        if("zip".equals(ext)){
+            if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+            new AlertDialog.Builder(this).setTitle("Inspecionar ZIP").setMessage("O conteúdo será extraído em uma área temporária para identificar o jogo. O arquivo original será preservado.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->inspectZip(uri,name)).show();return;
+        }
+        scanning=true;importStatus="Identificando arquivo...";render();
+        new Thread(()->{try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+            if(in==null)throw new java.io.IOException("Arquivo indisponível.");
+            ForjaImport.Candidate c=ForjaImport.rom(name,in,target,null);
+            if(c==null)throw new java.io.IOException("Formato não reconhecido. Para ISO/CHD/BIN ambíguos, abra o console correspondente antes de adicionar.");
+            runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();confirmCandidate(c,uri,name,null);});
+        }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}},"forja-import-inspect").start();
+    }
+    private void inspectZip(Uri uri,String name){
+        scanning=true;importStatus="Extraindo e reconhecendo ZIP...";render();
         new Thread(()->{
-            String failure=null;Game game=null;
+            java.io.File stage=null;boolean handed=false;
             try{
-                java.io.File folder=RenPyGames.resolveExternalFolder(this,doc.toString());
-                if(!PcGameValidator.valid(folder,target))failure=PcGameValidator.requirements(target);
-                else game=new Game(folder.getName(),target,doc.toString());
-            }catch(Exception e){failure=e.getMessage()==null?e.toString():e.getMessage();}
-            final String problem=failure;final Game validated=game;
-            runOnUiThread(()->{
-                if(isFinishing()||isDestroyed())return;
-                scanning=false;
-                boolean added=validated!=null&&add(validated);
-                if(validated!=null)save();
-                render();
-                if(problem!=null)new AlertDialog.Builder(this).setTitle("Pasta não reconhecida").setMessage(problem).setPositiveButton("OK",null).show();
-                else toast(added?"Jogo reconhecido e adicionado":"Jogo já cadastrado");
-            });
-        },"forja-pc-validation").start();
+                stage=ForjaImport.stage(this);
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                    if(in==null)throw new java.io.IOException("ZIP indisponível.");
+                    final java.io.File temp=stage;ForjaZipImport.extract(in,temp,bytes->{if(temp.getUsableSpace()<32L*1024*1024)throw new java.io.IOException("Espaço insuficiente.");});
+                }
+                ArrayList<ForjaImport.Candidate> candidates=new ArrayList<>();ForjaImport.collect(stage,candidates,0,new int[]{0});
+                if(candidates.size()!=1)throw new java.io.IOException(candidates.isEmpty()?"Nenhum jogo reconhecido no ZIP.":"O ZIP contém mais de um jogo. Extraia e adicione separadamente.");
+                ForjaImport.Candidate candidate=candidates.get(0);
+                if(candidate.local.equals(stage)&&candidate.name.equals(stage.getName()))candidate=new ForjaImport.Candidate(candidate.system,ForjaRomMetadata.baseName(name),candidate.version,stage);
+                final ForjaImport.Candidate result=candidate;final java.io.File temp=stage;
+                runOnUiThread(()->{if(isFinishing()||isDestroyed()){ForjaZipImport.clean(temp);return;}scanning=false;render();confirmCandidate(result,uri,name,temp);});
+                handed=true;
+            }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}
+            finally{if(!handed&&stage!=null)ForjaZipImport.clean(stage);}
+        },"forja-zip-inspect").start();
+    }
+    private void validateAndAddPc(Uri uri,String target){
+        scanning=true;importStatus="Verificando arquivos-base...";render();
+        new Thread(()->{try{
+            java.io.File folder=RenPyGames.resolveExternalFolder(this,uri.toString());ForjaImport.Candidate c=ForjaImport.pc(folder);
+            if(c==null)throw new java.io.IOException("Pasta sem os arquivos-base de VN/RPG Maker. Para ROMs, selecione o arquivo ou use Atualizar biblioteca.");
+            runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();confirmCandidate(c,uri,folder.getName(),null);});
+        }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}},"forja-pc-validation").start();
     }
     private void pickScan(){if(scanning){toast("Busca em andamento.");return;}if(PcGameValidator.pc(system)&&!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}pendingSystem=system;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,TREE);}
     private String displayName(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)return c.getString(0);}catch(Exception ignored){}String s=uri.getLastPathSegment();return s==null?"Jogo":s.substring(Math.max(s.lastIndexOf('/'),s.lastIndexOf(':'))+1);}
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==TRANSLATION_EXPORT||req==TRANSLATION_IMPORT){Game g=pendingTranslation;pendingTranslation=null;if(g!=null){ensureTranslationPanel(g);if(result==RESULT_OK&&data!=null&&data.getData()!=null)translationTransfer(g,data.getData(),req==TRANSLATION_EXPORT);else{exportMode=ForjaTranslationStudio.REVIEW;translationMessage("Seleção cancelada.");}}return;}if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();if(req==BUTTONS){importButtons(u);return;}if(req==COVER){Game g=pendingCover;pendingCover=null;importCover(u,g);return;}try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception e){toast("Não foi possível manter acesso ao item.");return;}
         final String target=pendingSystem;
-        if(req==FILE||req==FOLDER){if(target==null)return;Uri doc=req==FOLDER?android.provider.DocumentsContract.buildDocumentUriUsingTree(u,android.provider.DocumentsContract.getTreeDocumentId(u)):u;if(PcGameValidator.pc(target)){if(req!=FOLDER){toast("Selecione a pasta principal do jogo.");return;}validateAndAddPc(doc,target);return;}boolean added=add(new Game(displayName(doc),target,doc.toString()));save();render();toast(added?"Jogo adicionado":"Jogo já cadastrado");}
+        if(req==FILE){inspectFile(u,displayName(u),target);}
+        else if(req==FOLDER){Uri doc=android.provider.DocumentsContract.buildDocumentUriUsingTree(u,android.provider.DocumentsContract.getTreeDocumentId(u));validateAndAddPc(doc,target);}
         else if(req==TREE){scanning=true;importStatus="Buscando jogos...";render();new Thread(()->{GameScanner scan=new GameScanner(this,u);try{scan.scan();}catch(Exception e){scan.errors++;}runOnUiThread(()->{if(isFinishing()||isDestroyed())return;int n=0;for(Game g:scan.found)if((target==null||target.equals(g.system))&&add(g))n++;save();scanning=false;render();new AlertDialog.Builder(this).setTitle("Busca concluída").setMessage(n+" novo(s) jogo(s). "+scan.examined+" itens analisados."+(scan.errors>0?" Pastas inacessíveis: "+scan.errors+".":"")+(scan.limited?" Limite de busca atingido. Selecione uma pasta menor.":"")+"\nPastas de VN/RPG Maker são adicionadas somente quando seus arquivos-base são reconhecidos.").setPositiveButton("OK",null).show();});}).start();}
     }
     @Override public void onBackPressed(){goBack();}
