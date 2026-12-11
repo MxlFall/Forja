@@ -82,7 +82,10 @@ final class ForjaProfileStore {
     Snapshot snapshot()throws IOException{return transaction(false,Snapshot::new);}
     ForjaProfileRules.Profile create(String name,String system,Map<String,String> settings)throws IOException{
         ForjaProfileRules.Profile p=ForjaProfileRules.Profile.create(name,system,settings);
-        return transaction(true,s->{add(s,p);return p;});
+        return transaction(true,s->{
+            if(s.active)throw new IOException("Desative o perfil universal antes de criar um perfil com os controles atuais.");
+            add(s,p);return p;
+        });
     }
     void setDefaults(String system,Map<String,String> settings)throws IOException{
         if(system!=null&&(system.trim().isEmpty()||system.length()>128||system.indexOf('\n')>=0))throw new IllegalArgumentException("Sistema inválido.");
