@@ -864,7 +864,13 @@ public final class RpgModernActivity extends Activity {
     private String newExtraId(){return "extra_"+UUID.randomUUID().toString().replace("-","");}
     private void chooseTouchCommands(String id){
         if(!canEditGameControls()||(id==null&&!canAddExtra()))return;
-        if(id!=null&&ForjaProfileRules.timedComboValue(buttonDefinition(id))){new AlertDialog.Builder(this).setTitle("Combo temporizado").setMessage("Este botão usa uma sequência. O editor de sequências ainda está em preparação. A definição existente foi preservada.").setPositiveButton("Fechar",null).show();return;}
+        String current=id==null?"":buttonDefinition(id);
+        new AlertDialog.Builder(this).setTitle("Tipo de combinação").setItems(new String[]{"Simultânea • pressionar junto","Sequencial / mista • por etapas"},(d,i)->{
+            if(i==0)chooseHeldTouchCommands(id);else ForjaControlPreviews.editTimedCombo(this,buttonArt,ForjaProfileRules.CommandEngine.RPG_MODERN,current,id==null?null:ForjaControlPreviews.view(keyViews.get(id)),id==null?"Novo botão":String.valueOf(keyViews.get(id).getContentDescription()),goldColor(),value->saveTouchDefinition(id==null?newExtraId():id,value));
+        }).setNegativeButton("Cancelar",null).show();
+    }
+    private void chooseHeldTouchCommands(String id){
+        if(!canEditGameControls()||(id==null&&!canAddExtra()))return;
         boolean[] selected=new boolean[TOUCH_ACTIONS.length];
         String current=id==null?"confirm":buttonDefinition(id);
         for(String a:current.split(",")){int i=actionIndex(a);if(i>=0)selected[i]=true;}

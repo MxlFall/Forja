@@ -303,6 +303,12 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             }).setNegativeButton("Cancelar",null).show();
     }
     private void chooseCommands(Activity activity){
+        if(engine==ForjaProfileRules.CommandEngine.RENPY){chooseHeldCommands(activity);return;}
+        new AlertDialog.Builder(activity).setTitle("Tipo de combinação").setItems(new String[]{"Simultânea • pressionar junto","Sequencial / mista • por etapas"},(d,i)->{
+            if(i==0)chooseHeldCommands(activity);else ForjaControlPreviews.editTimedCombo(activity,new ForjaButtonArt(activity),engine,"",null,"Botão físico a escolher",gold,value->captureValue(activity,value,"O botão executará esta sequência."));
+        }).setNegativeButton("Cancelar",null).show();
+    }
+    private void chooseHeldCommands(Activity activity){
         final boolean[] selected=new boolean[COMMANDS.length];
         ForjaButtonArt previewArt=new ForjaButtonArt(activity);
         new AlertDialog.Builder(activity).setTitle("Comandos do jogo")

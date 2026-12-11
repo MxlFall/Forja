@@ -258,7 +258,12 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     private void chooseTouchCombo(String id){
         if(!editable())return;
-        if(id!=null&&ForjaProfileRules.timedComboValue(snapshotDefinition(id))){new AlertDialog.Builder(activity).setTitle("Combo temporizado").setMessage("Este botão usa uma sequência. O editor de sequências ainda está em preparação. A definição existente foi preservada.").setPositiveButton("Fechar",null).show();return;}
+        String current=id==null?"":snapshotDefinition(id);
+        Runnable timed=()->ForjaControlPreviews.editTimedCombo(activity,art,commandEngine,current,id==null?null:ForjaControlPreviews.view(buttons.get(id)),id==null?"Novo botão":buttonLabels.get(id),goldColor(),value->saveCombo(id,value));
+        new AlertDialog.Builder(activity).setTitle("Tipo de combinação").setItems(new String[]{"Simultânea • pressionar junto","Sequencial / mista • por etapas"},(d,i)->{if(i==0)chooseHeldTouchCombo(id);else timed.run();}).setNegativeButton("Cancelar",null).show();
+    }
+    private void chooseHeldTouchCombo(String id){
+        if(!editable())return;
         String[] ids=ForjaProfileRules.commandIds(commandEngine),labels=ForjaProfileRules.commandLabels(commandEngine);
         java.util.Set<String> current=new java.util.HashSet<>(java.util.Arrays.asList((id==null?"confirm":snapshotDefinition(id)).split(",")));
         boolean[] checked=new boolean[ids.length];for(int i=0;i<ids.length;i++)checked[i]=current.contains(ids[i]);

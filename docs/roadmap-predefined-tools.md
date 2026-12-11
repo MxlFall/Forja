@@ -57,3 +57,6 @@ O overlay RGSS agora aceita definições temporizadas válidas nos botões de jo
 
 ### Disparo virtual MV/MZ
 O adaptador WebView aceita seq.v1 nos botões de jogo existentes e extras, usando o mesmo executor temporizado e validação integral. O toque inicia uma sequência única por botão; ocultação, cancelamento de toque, remoção, perda de foco, pausa, perfil, editor e operações de slots cancelam a execução. A seleção de comandos simultâneos não substitui silenciosamente sequências salvas. A temporização Android/JavaScript não garante precisão por frame. Editor visual de sequências e testes de jogo real pendentes.
+
+### Editor visual de sequências
+Editor compartilhado para RGSS/MV/MZ, botões virtuais e mapeamento físico. Escolha simultâneo ou sequência/mista; adicionar, editar, repetir, remover e reordenar grupos; retenção e intervalo em ms; prévia visual e contagem; validação integral antes de salvar. Cancelar não grava o rascunho. Ren'Py não oferece sequências temporizadas. A edição direta de uma sequência física já salva ainda deve ser acrescentada, bem como nomes personalizados, revisão visual e testes em dispositivo.

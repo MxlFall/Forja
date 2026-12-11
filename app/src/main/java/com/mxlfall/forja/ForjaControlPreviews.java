@@ -116,6 +116,81 @@ final class ForjaControlPreviews {
             TextView v=new TextView(c);v.setText(label);v.setTextSize(12);v.setTextColor(gold?GOLD:0xffeeeeee);v.setPadding(dp(c,4),0,dp(c,4),0);line.addView(v,new LinearLayout.LayoutParams(-2,-2));
         }
     }
+    /** A draft is local to this dialog; only a fully validated Save invokes the adapter. */
+    static void editTimedCombo(android.app.Activity c,ForjaButtonArt art,ForjaProfileRules.CommandEngine engine,String existing,Bitmap target,String targetLabel,boolean gold,java.util.function.Consumer<String> saved){
+        if(engine==ForjaProfileRules.CommandEngine.RENPY)return;
+        final String[] ids=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
+        final java.util.List<String> draft=new java.util.ArrayList<>();
+        java.util.List<ForjaProfileRules.ComboStep> loaded=ForjaProfileRules.parseTimedCombo(engine,existing);
+        if(loaded!=null)for(ForjaProfileRules.ComboStep step:loaded)draft.add(step.holdMs+"/"+step.gapMs+"/"+step.commands);
+        else{
+            String first=ForjaProfileRules.normalizeGameCommands(engine,existing);
+            if(first!=null&&!first.isEmpty())draft.add("80/40/"+first);
+        }
+        final LinearLayout body=new LinearLayout(c);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
+        final FrameLayout preview=new FrameLayout(c);body.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        final TextView count=new TextView(c);body.addView(count);
+        ScrollView scroll=new ScrollView(c);final LinearLayout steps=new LinearLayout(c);steps.setOrientation(LinearLayout.VERTICAL);scroll.addView(steps);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        Button add=new Button(c);add.setText("+ Adicionar etapa");add.setAllCaps(false);body.addView(add);
+        final Runnable[] refresh={null};
+        final java.util.function.IntConsumer edit=index->{
+            String[] old=index<0?new String[]{"80","40","confirm"}:draft.get(index).split("/",-1);
+            boolean[] checked=new boolean[ids.length];
+            java.util.List<String> selected=java.util.Arrays.asList(old[2].split(","));
+            for(int i=0;i<ids.length;i++)checked[i]=selected.contains(ids[i]);
+            LinearLayout fields=new LinearLayout(c);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(c,8),0,dp(c,8),0);
+            LinearLayout timing=new LinearLayout(c);
+            EditText hold=numberField(c,"Pressionar (ms)",old[0]),gap=numberField(c,"Intervalo (ms)",old[1]);
+            timing.addView(hold,new LinearLayout.LayoutParams(0,-2,1));timing.addView(gap,new LinearLayout.LayoutParams(0,-2,1));fields.addView(timing);
+            fields.addView(choices(c,labels,checked,i->tinted(command(c,art,i,engine),gold)),new LinearLayout.LayoutParams(-1,0,1));
+            AlertDialog stepDialog=new AlertDialog.Builder(c).setTitle(index<0?"Nova etapa":"Editar etapa "+(index+1)).setView(fields).setPositiveButton("Aplicar",null).setNegativeButton("Cancelar",null).create();
+            stepDialog.setOnShowListener(dialog->stepDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                java.util.List<String> chosen=new java.util.ArrayList<>();
+                for(int i=0;i<ids.length;i++)if(checked[i])chosen.add(ids[i]);
+                String item=hold.getText().toString().trim()+"/"+gap.getText().toString().trim()+"/"+android.text.TextUtils.join(",",chosen);
+                java.util.List<String> candidate=new java.util.ArrayList<>(draft);
+                if(index<0)candidate.add(item);else candidate.set(index,item);
+                if(ForjaProfileRules.parseTimedCombo(engine,ForjaProfileRules.TIMED_COMBO_PREFIX+android.text.TextUtils.join(";",candidate))==null){
+                    Toast.makeText(c,"Selecione comandos válidos: 16–2000 ms, intervalo 0–2000 ms, até 32 comandos.",Toast.LENGTH_LONG).show();return;
+                }
+                draft.clear();draft.addAll(candidate);stepDialog.dismiss();refresh[0].run();
+            }));
+            stepDialog.show();
+        };
+        refresh[0]=()->{
+            int actions=0;for(String item:draft)actions+=item.split("/",-1)[2].split(",").length;
+            count.setText(draft.size()+"/16 etapas • "+actions+"/32 comandos");
+            String value=ForjaProfileRules.TIMED_COMBO_PREFIX+android.text.TextUtils.join(";",draft);
+            preview.removeAllViews();preview.addView(comboLine(c,art,engine,draft.isEmpty()?"":value,target,targetLabel,gold));
+            steps.removeAllViews();
+            for(int i=0;i<draft.size();i++){
+                final int index=i;String[] fields=draft.get(i).split("/",-1);
+                TextView heading=new TextView(c);heading.setText("Etapa "+(i+1)+" • "+fields[0]+" ms / "+fields[1]+" ms");heading.setPadding(0,dp(c,8),0,0);steps.addView(heading);
+                steps.addView(comboLine(c,art,engine,fields[2],null,"Etapa "+(i+1),gold));
+                LinearLayout actionsRow=new LinearLayout(c);
+                String[] names={"Editar","↑","↓","Remover"};
+                for(int n=0;n<names.length;n++){
+                    final int action=n;Button button=new Button(c);button.setAllCaps(false);button.setText(names[n]);button.setTextSize(12);button.setMinWidth(0);button.setMinimumWidth(0);
+                    button.setEnabled(n!=1&&n!=2||n==1&&i>0||n==2&&i<draft.size()-1);
+                    button.setOnClickListener(v->{if(action==0){edit.accept(index);return;}if(action==1&&index>0)java.util.Collections.swap(draft,index,index-1);if(action==2&&index<draft.size()-1)java.util.Collections.swap(draft,index,index+1);if(action==3)draft.remove(index);refresh[0].run();});
+                    actionsRow.addView(button,new LinearLayout.LayoutParams(0,dp(c,44),action==0||action==3?1.5f:0.7f));
+                }
+                steps.addView(actionsRow);
+            }
+            add.setEnabled(draft.size()<ForjaProfileRules.MAX_COMBO_STEPS&&actions<ForjaProfileRules.MAX_COMBO_ACTIONS);
+        };
+        add.setOnClickListener(v->edit.accept(-1));refresh[0].run();
+        AlertDialog dialog=new AlertDialog.Builder(c).setTitle("Combo sequencial / misto").setView(body).setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null).create();
+        dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String result=ForjaProfileRules.TIMED_COMBO_PREFIX+android.text.TextUtils.join(";",draft);
+            if(ForjaProfileRules.parseTimedCombo(engine,result)==null){Toast.makeText(c,"Adicione pelo menos uma etapa válida.",Toast.LENGTH_SHORT).show();return;}
+            dialog.dismiss();saved.accept(result);
+        }));
+        dialog.show();
+    }
+    private static EditText numberField(Context c,String hint,String value){
+        EditText field=new EditText(c);field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);field.setHint(hint);field.setText(value);field.setContentDescription(hint);return field;
+    }
     static View comboChoices(Context c,String[] labels,boolean[] checked,IntFunction<Bitmap> images,ForjaButtonArt art,ForjaProfileRules.CommandEngine engine,Bitmap target,String targetLabel,boolean gold){
         LinearLayout body=new LinearLayout(c);body.setOrientation(LinearLayout.VERTICAL);
         FrameLayout preview=new FrameLayout(c);body.addView(preview,new LinearLayout.LayoutParams(-1,-2));
