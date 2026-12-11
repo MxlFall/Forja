@@ -83,6 +83,7 @@ public final class ForjaInputState {
         private final ForjaInputState input;
         private final Scheduler scheduler;
         private final Map<String,Run> active=new HashMap<>();
+        private final String owner=java.util.UUID.randomUUID().toString();
         private long serial;
         public TimedCombos(ForjaInputState input,Scheduler scheduler){
             if(input==null||scheduler==null)throw new IllegalArgumentException("Missing timed input");
@@ -95,7 +96,7 @@ public final class ForjaInputState {
             int index;
             Runnable pending;
             Run(String trigger,int[][] steps,int[] holds,int[] gaps){
-                this.trigger=trigger;this.source="timed-combo:"+(++serial)+":";
+                this.trigger=trigger;this.source="timed-combo:"+owner+":"+(++serial)+":";
                 this.steps=steps;this.holds=holds;this.gaps=gaps;
             }
         }

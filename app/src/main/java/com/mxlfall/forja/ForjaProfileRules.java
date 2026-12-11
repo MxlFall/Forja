@@ -161,6 +161,33 @@ public final class ForjaProfileRules {
         }
         return Collections.unmodifiableList(out);
     }
+    /** Resolve the entire sequence before dispatch. Ren'Py currently has a
+     * discrete event bridge, so timed held groups are not exposed there.
+     */
+    public static final class TimedComboPlan {
+        public final int[][] keys;
+        public final int[] holds,gaps;
+        private TimedComboPlan(int[][] keys,int[] holds,int[] gaps){
+            this.keys=keys;this.holds=holds;this.gaps=gaps;
+        }
+    }
+    public static boolean timedComboValue(String value){return value!=null&&value.startsWith(TIMED_COMBO_PREFIX);}
+    public static TimedComboPlan resolveTimedCombo(CommandEngine engine,String value,int[] codes){
+        if(engine==CommandEngine.RENPY||codes==null||codes.length!=commandIds(engine).length)return null;
+        java.util.List<ComboStep> steps=parseTimedCombo(engine,value);
+        if(steps==null)return null;
+        int[][] keys=new int[steps.size()][];
+        int[] holds=new int[steps.size()],gaps=new int[steps.size()];
+        for(int i=0;i<steps.size();i++){
+            ComboStep step=steps.get(i);
+            keys[i]=gameCommandCodes(engine,step.commands,codes);
+            if(keys[i].length==0)return null;
+            java.util.Set<Integer> unique=new java.util.HashSet<>();
+            for(int key:keys[i])if(key<0||!unique.add(key))return null;
+            holds[i]=step.holdMs;gaps[i]=step.gapMs;
+        }
+        return new TimedComboPlan(keys,holds,gaps);
+    }
     /** Resolve persisted numeric pad codes without partial combos or accidental
      * fallback to another command. Internal tools must be single, available
      * actions and never mixed with engine keycodes.

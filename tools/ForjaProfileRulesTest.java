@@ -125,6 +125,14 @@ public final class ForjaProfileRulesTest {
         eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,longSequence.toString()));
         String many="seq.v1:80/40/"+six+";80/40/"+six+";80/40/"+six+";80/40/"+six+";80/40/"+six+";80/0/"+six;
         eq(null,ForjaProfileRules.parseTimedCombo(ForjaProfileRules.CommandEngine.RGSS,many));
+        ForjaProfileRules.TimedComboPlan classic=ForjaProfileRules.resolveTimedCombo(ForjaProfileRules.CommandEngine.RGSS,sequence,ForjaProfileRules.classicRpgKeys());
+        eq(6,classic.keys.length);eq("[22]",Arrays.toString(classic.keys[0]));eq("[52, 59]",Arrays.toString(classic.keys[5]));
+        eq(80,classic.holds[0]);eq(40,classic.gaps[0]);eq(0,classic.gaps[5]);
+        ForjaProfileRules.TimedComboPlan modernPlan=ForjaProfileRules.resolveTimedCombo(ForjaProfileRules.CommandEngine.RPG_MODERN,sequence,ForjaProfileRules.modernRpgKeys());
+        eq("[88, 16]",Arrays.toString(modernPlan.keys[5]));
+        eq(null,ForjaProfileRules.resolveTimedCombo(ForjaProfileRules.CommandEngine.RENPY,"seq.v1:80/40/confirm",new int[8]));
+        eq(null,ForjaProfileRules.resolveTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"seq.v1:80/40/unknown",ForjaProfileRules.classicRpgKeys()));
+        eq(true,ForjaProfileRules.timedComboValue(sequence));eq(false,ForjaProfileRules.timedComboValue("confirm,menu"));
         System.out.println("ForjaProfileRules: OK");
     }
 }

@@ -66,6 +66,13 @@ public final class ForjaInputStateTest {
         equal(true,combo.start("touch:old",new int[][]{{22}},new int[]{16},new int[]{0}));
         clock.advance(1500);equal(false,state.isPressed(22));equal(false,state.isPressed(27));
         equal(0,clock.queue.size());
+        ForjaInputState.TimedCombos other=new ForjaInputState.TimedCombos(state,clock);
+        ForjaInputState.TimedCombos fresh=new ForjaInputState.TimedCombos(state,clock);
+        equal(true,other.start("device:2:shared",new int[][]{{13,22}},new int[]{80},new int[]{0}));
+        equal(true,fresh.start("touch:shared",new int[][]{{13,27}},new int[]{80},new int[]{0}));
+        other.cancelAll();equal(true,state.isPressed(13));equal(false,state.isPressed(22));equal(true,state.isPressed(27));
+        fresh.cancelAll();equal(false,state.isPressed(13));equal(false,state.isPressed(27));
+        equal(0,clock.queue.size());
     }
     public static void main(String[] args){
         List<String> events=new ArrayList<>();

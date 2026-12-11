@@ -23,6 +23,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private final String[] LABELS;
     private final ForjaProfileRules.CommandEngine engine;
     private final ForjaInputState state;
+    private final ForjaInputState.TimedCombos timed;
     private final InputManager manager;
     private final SharedPreferences profile;
     private static final String PAD_PREFIX="pad.v1.";
@@ -66,6 +67,11 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         this.engine=engine;ACTIONS=ForjaProfileRules.commandIds(engine);LABELS=ForjaProfileRules.commandLabels(engine);
         if(commands==null||commands.length!=ACTIONS.length||LABELS.length!=ACTIONS.length)throw new IllegalArgumentException("Engine commands");
         this.state=state;COMMANDS=commands.clone();
+        Handler clock=new Handler(Looper.getMainLooper());
+        timed=new ForjaInputState.TimedCombos(state,new ForjaInputState.TimedCombos.Scheduler(){
+            public void post(Runnable task,int delayMs){if(!clock.postDelayed(task,delayMs))throw new IllegalStateException("Combo scheduler unavailable");}
+            public void remove(Runnable task){clock.removeCallbacks(task);}
+        });
         manager=(InputManager)context.getSystemService(Context.INPUT_SERVICE);
         profile=context.getSharedPreferences("forja-pad-v1-"+gameId,Context.MODE_PRIVATE);
     }
@@ -79,13 +85,14 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         if(manager!=null&&registered){manager.unregisterInputDeviceListener(this);registered=false;}
         clear();
     }
-    void clear(){state.releasePrefix("device:");directions.clear();pendingLaunchers.clear();}
+    void clear(){timed.cancelAll();state.releasePrefix("device:");directions.clear();pendingLaunchers.clear();}
     @Override public void onInputDeviceAdded(int id){}
     @Override public void onInputDeviceRemoved(int id){forget(id);}
     @Override public void onInputDeviceChanged(int id){forget(id);}
     private static String prefix(int id){return "device:"+id+":";}
     private void forget(int id){
         String p=prefix(id);
+        timed.cancelPrefix(p);
         state.releasePrefix(p);
         for(String s:new ArrayList<>(directions.keySet()))if(s.startsWith(p))directions.remove(s);
         for(String s:new ArrayList<>(pendingLaunchers.keySet()))if(s.startsWith(p))pendingLaunchers.remove(s);
@@ -119,6 +126,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private String semantic(String value){
         StringBuilder out=new StringBuilder();
         if(value==null||value.isEmpty())return "";
+        if(ForjaProfileRules.timedComboValue(value))return value;
         if(Integer.toString(OPEN_FORJA).equals(value))return "forja.menu";
         if(Integer.toString(CAPTURE_SCENE).equals(value))return "forja.capture";
         if(Integer.toString(QUICK_SAVE).equals(value))return "forja.quick_save";
@@ -137,6 +145,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
     private String digital(String value){
         if(value==null)return null;
         if(value.isEmpty())return "";
+        if(ForjaProfileRules.timedComboValue(value))return value;
         if("forja.menu".equals(value))return Integer.toString(OPEN_FORJA);
         if("forja.capture".equals(value))return Integer.toString(CAPTURE_SCENE);
         if("forja.quick_save".equals(value))return Integer.toString(QUICK_SAVE);
@@ -166,12 +175,15 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             if(e.getValue() instanceof String)result.put(PAD_PREFIX+e.getKey(),semantic((String)e.getValue()));
         return result;
     }
+    private String effectiveValue(String id){
+        String value=digital(inherited.get(PAD_PREFIX+id));
+        return exclusive?value:profile.getString(id,value);
+    }
     private int[] mapping(InputDevice device,int key){
         String id=setting(device,key);
         int[] cached=bindings.get(id);
         if(cached!=null)return cached;
-        String value=digital(inherited.get(PAD_PREFIX+id));
-        if(!exclusive)value=profile.getString(id,value);
+        String value=effectiveValue(id);
         int[] result=ForjaProfileRules.resolvePadCodes(value,COMMANDS,code->function(code)!=null);
         if(result==null)result=defaults(key);
         bindings.put(id,result);
@@ -186,6 +198,17 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             &&key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP
             &&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
         String id=prefix(event.getDeviceId())+"key:"+key;
+        if(!gameplay)timed.cancelAll();
+        String value=effectiveValue(setting(d,key));
+        if(ForjaProfileRules.timedComboValue(value)){
+            // One activation per down; release does not interrupt a deliberate sequence.
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0&&gameplay){
+                ForjaProfileRules.TimedComboPlan plan=ForjaProfileRules.resolveTimedCombo(engine,value,COMMANDS);
+                if(plan!=null)timed.start(id,plan.keys,plan.holds,plan.gaps);
+            }
+            if(event.getAction()==KeyEvent.ACTION_UP){state.release(id);pendingLaunchers.remove(id);}
+            return true;
+        }
         int[] mapped=mapping(d,key);
         boolean launcher=mapped.length==1&&function(mapped[0])!=null;
         if(event.getAction()==KeyEvent.ACTION_DOWN){
