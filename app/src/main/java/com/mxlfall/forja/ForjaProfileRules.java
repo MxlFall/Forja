@@ -220,13 +220,25 @@ public final class ForjaProfileRules {
         for(Map.Entry<String,String> item:new java.util.TreeMap<>(settings).entrySet()){
             String id=item.getKey();
             if(!extraTouchId(id))continue;
-            String value=normalizeGameCommands(engine,item.getValue());
+            String value=normalizeTouchBinding(engine,item.getValue());
             if(value!=null&&!value.isEmpty()){
                 if(result.size()>=MAX_EXTRA_BUTTONS)break;
                 result.put(id,value);
             }
         }
         return result;
+    }
+    public static String normalizeTouchBinding(CommandEngine engine,String value){
+        if(timedComboValue(value))return engine!=CommandEngine.RENPY&&parseTimedCombo(engine,value)!=null?value:null;
+        return normalizeGameCommands(engine,value);
+    }
+    public static String firstBindingCommand(CommandEngine engine,String value){
+        if(timedComboValue(value)){
+            java.util.List<ComboStep> steps=parseTimedCombo(engine,value);
+            return steps==null?null:steps.get(0).commands.split(",")[0];
+        }
+        String normal=normalizeGameCommands(engine,value);
+        return normal==null||normal.isEmpty()?null:normal.split(",")[0];
     }
     /** Translate a whole compatible combination; never emit a partial mapping. */
     public static int[] gameCommandCodes(CommandEngine engine,String value,int[] codes){

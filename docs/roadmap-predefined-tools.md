@@ -51,3 +51,6 @@ Implementado em ForjaInputState.TimedCombos com scheduler injetável, grupos de 
 
 ### Integração inicial do executor com controles físicos
 O adaptador de gamepad agora reconhece definições seq.v1, valida todos os comandos e resolve os códigos do motor antes de disparar. RGSS e MV/MZ usam o scheduler da thread principal Android, uma execução por pressão; Ren'Py não executa combos temporizados. Cancelamento no clear/stop e na desconexão/mudança do controle, com identidade independente para cada executor. O formato original é preservado no snapshot, inclusive quando incompatível. Editor para criar esses mapeamentos, apresentação das sequências, disparo virtual e testes reais ainda pendentes. Sem garantia de precisão por quadro.
+
+### Disparo virtual inicial RGSS
+O overlay RGSS agora aceita definições temporizadas válidas nos botões de jogo, inclusive extras, inicia a execução uma vez por toque e cancela em perda de foco, pausa, edição, troca de perfil, ocultação ou remoção. A prévia compartilhada diferencia grupos simultâneos e passos com setas e tempos. Definições existentes não são convertidas pelo editor de comandos simultâneos. Editor de sequências e disparo virtual MV/MZ permanecem pendentes; sem afirmação de teste em dispositivo.

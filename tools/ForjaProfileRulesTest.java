@@ -133,6 +133,14 @@ public final class ForjaProfileRulesTest {
         eq(null,ForjaProfileRules.resolveTimedCombo(ForjaProfileRules.CommandEngine.RENPY,"seq.v1:80/40/confirm",new int[8]));
         eq(null,ForjaProfileRules.resolveTimedCombo(ForjaProfileRules.CommandEngine.RGSS,"seq.v1:80/40/unknown",ForjaProfileRules.classicRpgKeys()));
         eq(true,ForjaProfileRules.timedComboValue(sequence));eq(false,ForjaProfileRules.timedComboValue("confirm,menu"));
+        eq(sequence,ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RGSS,sequence));
+        eq(null,ForjaProfileRules.normalizeTouchBinding(ForjaProfileRules.CommandEngine.RENPY,sequence));
+        eq("right",ForjaProfileRules.firstBindingCommand(ForjaProfileRules.CommandEngine.RGSS,sequence));
+        eq("confirm",ForjaProfileRules.firstBindingCommand(ForjaProfileRules.CommandEngine.RGSS,"confirm,menu"));
+        eq(null,ForjaProfileRules.firstBindingCommand(ForjaProfileRules.CommandEngine.RGSS,"off"));
+        Map<String,String> timedExtras=map(first,sequence);
+        eq(sequence,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RGSS,timedExtras).get(first));
+        eq(0,ForjaProfileRules.extraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,timedExtras).size());
         System.out.println("ForjaProfileRules: OK");
     }
 }

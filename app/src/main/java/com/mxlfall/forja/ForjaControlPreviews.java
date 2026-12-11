@@ -81,7 +81,20 @@ final class ForjaControlPreviews {
         LinearLayout line=new LinearLayout(c);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));
         String[] ids=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
         String normalized=ForjaProfileRules.normalizeGameCommands(engine,value);
-        if(normalized==null||normalized.isEmpty()){
+        java.util.List<ForjaProfileRules.ComboStep> steps=engine==ForjaProfileRules.CommandEngine.RENPY?null:ForjaProfileRules.parseTimedCombo(engine,value);
+        if(steps!=null){
+            for(int i=0;i<steps.size();i++){
+                if(i>0)token(c,line,null,"→",gold);
+                ForjaProfileRules.ComboStep step=steps.get(i);
+                String[] actions=step.commands.split(",");
+                for(int j=0;j<actions.length;j++){
+                    if(j>0)token(c,line,null,"+",gold);
+                    int n=java.util.Arrays.asList(ids).indexOf(actions[j]);
+                    token(c,line,tinted(command(c,art,n,engine),gold),labels[n],gold);
+                }
+                token(c,line,null,step.holdMs+" ms / "+step.gapMs+" ms",gold);
+            }
+        }else if(normalized==null||normalized.isEmpty()){
             token(c,line,null,"off".equals(value)||"".equals(value)?"Desativado":value!=null&&value.startsWith("forja.")?value.substring(6):"Incompatível",gold);
         }else{
             String[] actions=normalized.split(",");
