@@ -1,4 +1,4 @@
-name: Forja v0.5.0 - compilação integrada sem publicação
+name: Forja v0.5.1 - compilação integrada sem publicação
 on:
   push:
     branches: [controls-v050]
@@ -14,6 +14,7 @@ concurrency:
 env:
   FORJA_RGSS_LAB_ABIS: arm64-v8a,armeabi-v7a,x86_64
   FORJA_RGSS_PRIVATE_CANDIDATE: '1'
+  FORJA_V051_VALIDATION: '1'
 jobs:
   combined:
     if: ${{ github.repository == 'MxlFall/Forja' && github.ref == 'refs/heads/controls-v050' }}
@@ -64,6 +65,7 @@ jobs:
         run: |
           ruby tests/rpgm_saves_test.rb
           ruby tests/rpgm_translations_test.rb
+          ruby tests/rgss_dialogue_mask_test.rb
           node tests/rpgm_modern_save_test.js
           node tests/rpgm_modern_slots_test.js
           python3 tests/forja_vn_runtime_syntax.py
@@ -146,7 +148,7 @@ jobs:
           python3 tools/rpgm_integrated_lab.py verify "$APK" "$FORJA_RGSS_LAB_DIR"
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           "$TOOLS/aapt" dump badging "$APK" > rpgm-combined-badging.txt
-          grep -F "package: name='com.mxlfall.forja' versionCode='38' versionName='0.5.0'" rpgm-combined-badging.txt
+          grep -F "package: name='com.mxlfall.forja' versionCode='39' versionName='0.5.1'" rpgm-combined-badging.txt
           ! grep -q application-debuggable rpgm-combined-badging.txt
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/candidate-manifest.txt"
           ! grep -E 'Forja(Smoke|DirectSmoke)Activity|RpgModernSmokeActivity' "$RUNNER_TEMP/candidate-manifest.txt"
@@ -165,5 +167,7 @@ jobs:
           APK=app/build/outputs/apk/release/app-release-unsigned.apk
           test -s "$APK"
           sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
-          echo "Compilação integrada v0.5.0: três ABIs; sem assinatura permanente, sem upload, sem release. Testes em dispositivo ainda pendentes." >> "$GITHUB_STEP_SUMMARY"
+          bytes=$(stat -c%s "$APK")
+          echo "Tamanho APK integrado (não assinado): $bytes bytes; diferença em relação ao APK anterior (180751181 bytes): $((bytes - 180751181)) bytes." >> "$GITHUB_STEP_SUMMARY"
+          echo "Compilação integrada v0.5.1: três ABIs; sem assinatura permanente, sem upload, sem release. Testes em dispositivo ainda pendentes." >> "$GITHUB_STEP_SUMMARY"
           rm -f "$APK"

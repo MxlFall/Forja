@@ -76,6 +76,14 @@ Dir.mktmpdir do |dir|
   clock = 0.11
   raise "frame not masked" unless graphics.update == :frame && frames.last == [false,false]
   raise "visibility leaked into game state" unless message.visible && choice.visible
+  # Emulate a game script that aliases the stock Graphics.update method.
+  graphics.singleton_class.class_eval do
+    alias_method :game_original_update, :update
+    define_method(:update) { game_original_update }
+  end
+  clock = 0.12
+  raise "game alias broke rendering" unless graphics.update == :frame && frames.last == [false,false]
+  raise "alias leaked visibility" unless message.visible && choice.visible
   File.delete(flag)
   clock = 0.22
   graphics.update

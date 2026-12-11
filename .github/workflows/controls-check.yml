@@ -86,7 +86,10 @@ jobs:
           javac -cp /tmp/forja-input -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaPlayerInput.java tools/ForjaPlayerInputTest.java
           java -cp /tmp/forja-input ForjaPlayerInputTest
       - name: Testar protótipo isolado de ocultação RGSS
-        run: ruby tests/rgss_dialogue_mask_test.rb
+        run: |
+          ruby tests/rgss_dialogue_mask_test.rb
+          ruby tests/rpgm_saves_test.rb
+          ruby tests/rpgm_translations_test.rb
       - name: Testar slots RGSS e preservação dos saves
         run: |
           javac -encoding UTF-8 -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/RpgSaveCopies.java app/src/main/java/com/mxlfall/forja/RpgClassicSlots.java tests/RpgClassicSlotsTest.java

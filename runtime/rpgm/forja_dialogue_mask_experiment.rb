@@ -29,9 +29,21 @@ module ForjaRgssDialogueMask
   # Poll a private session flag at most ten times per second. No scanning
   # of game files, no per-frame disk access, and no scene inspection when off.
   def self.install(graphics, flag, clock = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
-    return if graphics.singleton_class.ancestors.include?(GraphicsHook)
+    return if @installed_graphics.equal?(graphics)
+    # Capture the original method before game scripts load. Unlike prepend,
+    # a direct wrapper permits later game scripts to alias Graphics.update
+    # and call that alias without recursively re-entering their own method.
+    original = graphics.method(:update)
     @flag, @clock, @next_poll, @hidden = flag, clock, 0, false
-    graphics.singleton_class.prepend(GraphicsHook)
+    graphics.define_singleton_method(:update) do |*args, &block|
+      windows = ForjaRgssDialogueMask.current_windows
+      if windows.empty?
+        original.call(*args, &block)
+      else
+        ForjaRgssDialogueMask.render(windows) { original.call(*args, &block) }
+      end
+    end
+    @installed_graphics = graphics
   end
 
   def self.active?
@@ -56,14 +68,6 @@ module ForjaRgssDialogueMask
     windows_for(scene, ::Window_Message, ::Window)
   rescue StandardError
     []
-  end
-
-  module GraphicsHook
-    def update(*args, &block)
-      windows = ForjaRgssDialogueMask.current_windows
-      return super(*args, &block) if windows.empty?
-      ForjaRgssDialogueMask.render(windows) { super(*args, &block) }
-    end
   end
 
   def self.render(windows)
