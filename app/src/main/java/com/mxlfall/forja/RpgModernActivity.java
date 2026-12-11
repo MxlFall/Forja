@@ -1204,7 +1204,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem(gameControlsVisible()?"Ocultar controles":"Mostrar controles",android.R.drawable.ic_menu_view,()->{setGameControls(!gameControlsVisible());closeDrawer();});
         drawerItem(universalControls?"Perfis de controle • universal ativo":"Perfis de controle",android.R.drawable.ic_menu_agenda,()->{closeDrawer();releaseKeys();if(profileMenu!=null)profileMenu.show();});
         drawerItem("Editar layout dos controles",android.R.drawable.ic_menu_crop,()->editControlLayout());
-        drawerItem("Mapeamento de controle",android.R.drawable.ic_menu_manage,()->{if(!canEditGameControls())return;closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
+        drawerItem("Mapeamento de controle",android.R.drawable.ic_menu_manage,()->{if(profileMenu!=null&&profileMenu.busy()){Toast.makeText(this,"Carregando perfis.",Toast.LENGTH_SHORT).show();return;}closeDrawer();if(gamepad!=null)gamepad.showMapping(this);});
         drawerItem("Gerenciar botões",android.R.drawable.ic_menu_view,()->{closeDrawer();manageTouchButtons();});
         drawerItem("Aparência dos botões",android.R.drawable.ic_menu_gallery,()->{closeDrawer();chooseButtonSkin();});
         drawerItem("Teclado do jogo",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboardSettings();});
