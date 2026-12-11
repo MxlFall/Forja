@@ -192,8 +192,42 @@ public class MainActivity extends Activity {
         else p.note("Motor ainda não integrado.");
         if(PcGameValidator.pc(settingsConsole)){p.heading("Controles");p.row("Preferências do console","Cor e teclado",this::chooseConsoleDefaults);p.row("Perfis salvos",null,this::profileInventory);}
     }
+    private void chooseGameProfile(Game g){
+        if(profileBusy){toast("Operação em andamento.");return;}
+        if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
+        profileBusy=true;int generation=sectionGeneration;
+        new Thread(()->{
+            try{
+                String engine;
+                if("Visual Novel".equals(g.system))engine="Visual Novel";
+                else engine=PcGameValidator.rpg(RenPyGames.resolveExternalFolder(this,g.uri));
+                if(!Arrays.asList(PROFILE_SYSTEMS).contains(engine))throw new java.io.IOException("Motor ainda não integrado.");
+                String identity=("RPG Maker MV".equals(engine)||"RPG Maker MZ".equals(engine))?RenPyGames.digest(g.uri):java.util.UUID.nameUUIDFromBytes((engine+"\n"+g.uri).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+                ForjaProfileStore.Snapshot state=new ForjaProfileStore(this).snapshot();
+                ArrayList<ForjaProfileRules.Profile> list=new ArrayList<>(state.list(engine));
+                String[] names=new String[list.size()+1];names[0]="Sem perfil vinculado (herdar)";
+                ForjaProfileRules.Profile selected=state.selected(engine,identity);int checked=0;
+                for(int i=0;i<list.size();i++){names[i+1]=list.get(i).name;if(selected!=null&&selected.id.equals(list.get(i).id))checked=i+1;}
+                final int initial=checked;
+                runOnUiThread(()->{
+                    profileBusy=false;if(!currentSection(generation))return;
+                    final int[] choice={initial};
+                    new AlertDialog.Builder(this).setTitle("Perfil • "+g.name).setSingleChoiceItems(names,initial,(d,w)->choice[0]=w)
+                        .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
+                            if(profileBusy||!currentSection(generation))return;
+                            profileBusy=true;
+                            new Thread(()->{try{
+                                new ForjaProfileStore(this).select(engine,identity,choice[0]==0?null:list.get(choice[0]-1).id);
+                                runOnUiThread(()->{profileBusy=false;if(!isFinishing()&&!isDestroyed())toast(state.universalActive?"Vínculo salvo. O perfil universal ativo continua prioritário.":"Vínculo do perfil salvo.");});
+                            }catch(Exception e){runOnUiThread(()->{profileBusy=false;if(!isFinishing()&&!isDestroyed())toast(e.getMessage());});}},"forja-link-profile").start();
+                        }).show();
+                });
+            }catch(Exception e){runOnUiThread(()->{profileBusy=false;if(!isFinishing()&&!isDestroyed())toast(e.getMessage());});}
+        },"forja-game-profile").start();
+    }
     private void renderGameSettings(ForjaSectionPage p,Game g){
         if(g==null){p.note("Nenhum jogo selecionado.");return;}p.note(g.name+" · "+g.system);
+        if(PcGameValidator.pc(g.system)){p.heading("Perfil de controle");p.row("Vincular perfil","Herdar ou escolher um perfil compatível",()->chooseGameProfile(g));}
         if("Visual Novel".equals(g.system)){p.heading("Configuração");p.row(GameData.hasConfig(this,g)?"Editar configuração":"Criar configuração",null,()->editRenPyConfig(g));if(GameData.hasConfig(this,g))p.row("Usar configuração geral",null,()->new AlertDialog.Builder(this).setMessage("Remover somente a configuração individual?").setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",(d,w)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}}).show());p.heading("Motor");if(legacyAvailable()){p.row("Motor do jogo",null,()->chooseEngine(g));p.row("Executar com Ren’Py 7",null,()->playRenPy(g,RenPyEngineChoice.LEGACY));}}
         else if("RPG Maker".equals(g.system)){p.heading("Desempenho");p.row("XP / VX / VX Ace",null,()->RpgClassicPerformance.editGame(this,g.name,g.uri));p.row("MV / MZ",null,()->RpgModernPerformance.editGame(this,g));p.heading("Compatibilidade");p.row("MV / MZ",null,()->RpgModernConfig.edit(this,g));p.row("Preparar configuração RGSS",null,()->prepareRpgLaunch(g));p.heading("Controles");p.row("Preferências dos controles RGSS",null,()->rpgControlsConfig(g));}
         else p.note("Motor ainda não integrado.");

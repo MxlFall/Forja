@@ -1,7 +1,7 @@
 name: Forja controles - validação de desenvolvimento
 on:
   push:
-    branches: [controls-v050]
+    branches: [controls-v050, forja-rebuild]
     paths:
       - 'app/src/main/java/**'
       - 'app/src/main/assets/forja-art/**'
@@ -14,6 +14,7 @@ on:
       - 'runtime/forja_controls.rpy'
       - 'tests/forja_vn_runtime_syntax.py'
       - 'tests/RpgClassicSlotsTest.java'
+      - 'tests/ForjaImportTest.java'
       - 'runtime/rpgm/**'
       - 'tests/rgss_dialogue_mask_test.rb'
       - 'tools/rpgm_integrated_lab.py'
@@ -71,6 +72,18 @@ jobs:
               tools = "03_comandos/salvamento_rapido.png 03_comandos/carregamento_rapido.png 14_forja/configuracoes.png 14_forja/ativar_controle.png 14_forja/desativar_controle.png 13_vn_rpgm/salvar_slot.png 13_vn_rpgm/teclado.png 14_forja/sair.png".split()
               assert all(x in pngs for x in tools), "Arte original de ferramenta ausente"
               print(f"Validado: {len(pngs)} PNGs e {len(aliases)} aliases")
+              if "${{ github.ref_name }}" == "forja-rebuild":
+                  import base64
+                  extra = Path("app/src/main/assets/forja-art/Forja_Botoes_Extras.json").read_bytes()
+                  assert hashlib.sha256(extra).hexdigest() == "8585a288e14559df6a0aa797a81f2c73a45d3fb669d61c335efa420d40dc33ff"
+                  added = json.loads(extra)
+                  assert len(added) == 39 and not (set(added) & pngs)
+                  for name, value in added.items():
+                      assert re.fullmatch(r"(0[1-9]|1[0-7])_[a-z0-9_]+(/[a-z0-9_]+)*[.]png", name), name
+                      assert value.startswith("data:image/webp;base64,")
+                      image = base64.b64decode(value.split(",", 1)[1], validate=True)
+                      assert image[:4] == b"RIFF" and image[8:12] == b"WEBP"
+                  print("Complementos validados:", len(added))
           PY
       - uses: actions/setup-java@v4
         with:
@@ -85,6 +98,11 @@ jobs:
           java -cp /tmp/forja-input ForjaProfileRulesTest
           javac -cp /tmp/forja-input -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaPlayerInput.java tools/ForjaPlayerInputTest.java
           java -cp /tmp/forja-input ForjaPlayerInputTest
+      - name: Testar reconhecimento de ROM e ZIP
+        if: github.ref_name == 'forja-rebuild'
+        run: |
+          javac -encoding UTF-8 -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/Systems.java app/src/main/java/com/mxlfall/forja/ForjaRomMetadata.java app/src/main/java/com/mxlfall/forja/ForjaZipImport.java tests/ForjaImportTest.java
+          java -cp /tmp/forja-input com.mxlfall.forja.ForjaImportTest
       - name: Testar protótipo isolado de ocultação RGSS
         run: |
           ruby tests/rgss_dialogue_mask_test.rb

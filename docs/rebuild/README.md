@@ -57,3 +57,5 @@ O guia integral V29 em `FORJA_V29_REFERENCIA.md` descreve a interface. A decisã
 
 ## Rodada 7 — painel de slots
 - Ren'Py, MV/MZ e RGSS exibem slot rápido e slots 1–6, com duas ações simultâneas lado a lado, sem alternar aba de modo; miniaturas, nomes, datas, opções e confirmações foram mantidos. RGSS continua explicitamente a recuperar cópias de saves (não carrega estado da VM em execução); nenhuma mudança no formato ou no mecanismo de armazenamento. Testes Android pendentes.
+
+- Configurações individuais agora permitem selecionar/remover vínculo de perfil compatível sem executar jogo, usando o mesmo identificador dos adaptadores VN, RGSS e MV/MZ; o universal ativo mantém prioridade. Incluída `forja-rebuild` na validação de desenvolvimento existente, com teste de importação e integridade dos complementos. Workflow não gera APK assinado. Resultado da compilação ainda não confirmado.
