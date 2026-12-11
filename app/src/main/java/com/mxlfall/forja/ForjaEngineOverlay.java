@@ -224,7 +224,11 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public boolean gamepadKey(android.view.KeyEvent event){return gamepadKey(event,true);}
     public boolean gamepadKey(android.view.KeyEvent event,boolean gameplay){return gamepad!=null&&!editing()&&gamepad.key(event,gameplay,true);}
     public boolean gamepadMotion(android.view.MotionEvent event){return gamepad!=null&&!editing()&&gamepad.motion(event);}
-    public void showGamepadMapping(){if(gamepad!=null&&editable())gamepad.showMapping(activity);}
+    public void showGamepadMapping(){
+        if(gamepad==null||editing()||activity.isFinishing()||activity.isDestroyed())return;
+        if(profiles.busy()){Toast.makeText(activity,"Carregando perfis.",Toast.LENGTH_SHORT).show();return;}
+        gamepad.showMapping(activity);
+    }
     private void applyJoystick(){
         if(stick==null){applyButtonVisibility();return;}
         resetJoystick();clearGamepad();stickInput.releaseAll();
