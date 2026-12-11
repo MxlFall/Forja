@@ -631,12 +631,68 @@ public class MainActivity extends Activity {
             }});
         },"forja-rpg-details").start();
     }
-    private void options(){new AlertDialog.Builder(this).setTitle("Opções").setItems(new String[]{"Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas","Configurações do emulador"},(d,w)->{if(w==0){EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();}else if(w==1){filter="";render();}else if(w==2)importMenu();else if(w==3)scanMenu();else emulatorSettings();}).show();}
+    // Section labels are not clickable. All actions retain their existing handlers.
+    private void groupedMenu(String title,java.util.List<String> entries,java.util.function.Consumer<String> selected){
+        android.widget.BaseAdapter adapter=new android.widget.BaseAdapter(){
+            public int getCount(){return entries.size();}
+            public Object getItem(int position){return entries.get(position);}
+            public long getItemId(int position){return position;}
+            public boolean areAllItemsEnabled(){return false;}
+            public boolean isEnabled(int position){return !entries.get(position).startsWith("# ");}
+            public View getView(int position,View reusable,ViewGroup parent){
+                String label=entries.get(position);boolean heading=label.startsWith("# ");
+                TextView v=reusable instanceof TextView?(TextView)reusable:new TextView(MainActivity.this);
+                v.setGravity(Gravity.CENTER_VERTICAL);v.setText(heading?label.substring(2):label);
+                v.setTextSize(heading?12:14);v.setTextColor(heading?gold:fg);
+                v.setTypeface(null,heading?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL);
+                v.setMinHeight(dp(heading?30:44));v.setPadding(dp(18),dp(heading?10:4),dp(18),dp(4));
+                v.setCompoundDrawables(null,null,null,null);
+                if(!heading){
+                    android.graphics.drawable.Drawable image=getDrawable(menuIcon(label));
+                    if(image!=null){image=image.mutate();image.setTint(gold);image.setBounds(0,0,dp(20),dp(20));v.setCompoundDrawables(image,null,null,null);v.setCompoundDrawablePadding(dp(12));}
+                }
+                return v;
+            }
+        };
+        new AlertDialog.Builder(this).setTitle(title).setAdapter(adapter,(dialog,position)->{
+            if(adapter.isEnabled(position))selected.accept(entries.get(position));
+        }).setNegativeButton("Fechar",null).show();
+    }
+    private int menuIcon(String label){
+        if(label.startsWith("Pesquisar")||label.startsWith("Buscar"))return android.R.drawable.ic_menu_search;
+        if(label.startsWith("Limpar")||label.startsWith("Usar configuração"))return android.R.drawable.ic_menu_revert;
+        if(label.startsWith("Adicionar")||label.startsWith("Criar"))return android.R.drawable.ic_input_add;
+        if(label.startsWith("Remover"))return android.R.drawable.ic_menu_delete;
+        if(label.contains("capa")||label.contains("logos"))return android.R.drawable.ic_menu_gallery;
+        if(label.contains("saves")||label.contains("recuperação"))return android.R.drawable.ic_menu_save;
+        if(label.startsWith("Propriedades")||label.startsWith("Sobre")||label.startsWith("Motores"))return android.R.drawable.ic_menu_info_details;
+        if(label.contains("tradução")||label.contains("dados")||label.startsWith("Importar"))return android.R.drawable.ic_menu_upload;
+        if(label.startsWith("Executar")||label.startsWith("Testar"))return android.R.drawable.ic_media_play;
+        if(label.contains("pasta")||label.contains("Pasta")||label.contains("biblioteca"))return android.R.drawable.ic_menu_agenda;
+        return android.R.drawable.ic_menu_manage;
+    }
+    private void options(){
+        groupedMenu("Opções",Arrays.asList("# Biblioteca","Pesquisar jogos","Limpar filtro","Adicionar jogo","Buscar em pastas","# Configurações","Configurações do emulador"),choice->{
+            switch(choice){
+                case "Pesquisar jogos":EditText e=new EditText(this);e.setSingleLine();e.setText(filter);new AlertDialog.Builder(this).setTitle("Pesquisar").setView(e).setPositiveButton("Buscar",(a,b)->{filter=e.getText().toString();render();}).setNegativeButton("Cancelar",null).show();break;
+                case "Limpar filtro":filter="";render();break;
+                case "Adicionar jogo":importMenu();break;
+                case "Buscar em pastas":scanMenu();break;
+                case "Configurações do emulador":emulatorSettings();break;
+            }
+        });
+    }
     private void settings(){
-        new AlertDialog.Builder(this).setTitle("Configurações gerais").setItems(new String[]{"Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","Importar logos dos consoles (ZIP)","Sobre o Forja"},(d,w)->{
-            if(w==0)requestStorageAccess();else if(w==1)showManagedFolder();else if(w==2)scanManaged(null,true);else if(w==3)pickScan();else if(w==4)pickConsoleArt();
-            else new AlertDialog.Builder(this).setTitle("Forja "+versionLabel()).setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();
-        }).show();
+        groupedMenu("Configurações gerais",Arrays.asList("# Arquivos e biblioteca","Autorizar acesso aos arquivos","Pasta do Forja","Atualizar biblioteca .Forja","Buscar em outras pastas","# Aparência","Importar logos dos consoles (ZIP)","# Aplicativo","Sobre o Forja"),choice->{
+            switch(choice){
+                case "Autorizar acesso aos arquivos":requestStorageAccess();break;
+                case "Pasta do Forja":showManagedFolder();break;
+                case "Atualizar biblioteca .Forja":scanManaged(null,true);break;
+                case "Buscar em outras pastas":pickScan();break;
+                case "Importar logos dos consoles (ZIP)":pickConsoleArt();break;
+                case "Sobre o Forja":new AlertDialog.Builder(this).setTitle("Forja "+versionLabel()).setMessage("Biblioteca local em Documents/.Forja. As opções de cada motor ficam no respectivo sistema.").setPositiveButton("OK",null).show();break;
+            }
+        });
     }
     private void emulatorSettings(){
         if("RPG Maker".equals(system)){
@@ -678,11 +734,12 @@ public class MainActivity extends Activity {
     private void gameOptions(Game g){
         boolean vn="Visual Novel".equals(g.system),own=vn&&GameData.hasConfig(this,g);
         ArrayList<String> items=new ArrayList<>();
-        if(vn){items.add("Tradução offline");items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");items.add("Vincular dados existentes");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7");}}
-        if("RPG Maker".equals(g.system)){items.add("Tradução offline");items.add("Preparar pasta de dados");items.add("Compatibilidade MV/MZ");items.add("Desempenho XP/VX/Ace");items.add("Desempenho MV/MZ");items.add("Preparar configuração RGSS");items.add("Preferências dos controles RGSS");items.add("Cópias dos saves");items.add("Abrir recuperação RGSS");items.add("Vincular dados existentes");}
-        items.add("Escolher capa");if(PcGameValidator.pc(g.system))items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");items.add("Remover da biblioteca");
-        new AlertDialog.Builder(this).setTitle(g.name).setItems(items.toArray(new String[0]),(d,w)->{
-            String choice=items.get(w);
+        boolean rpg="RPG Maker".equals(g.system);
+        if(vn||rpg){items.add("# Tradução");items.add("Tradução offline");}
+        if(vn){items.add("# Configurações");items.add(own?"Editar configuração":"Criar configuração");if(own)items.add("Usar configuração geral");if(legacyAvailable()){items.add("Motor do jogo");items.add("Executar com Ren’Py 7");}items.add("# Dados do jogo");items.add("Vincular dados existentes");}
+        if(rpg){items.add("# Configurações");items.add("Compatibilidade MV/MZ");items.add("Desempenho XP/VX/Ace");items.add("Desempenho MV/MZ");items.add("Preparar configuração RGSS");items.add("Preferências dos controles RGSS");items.add("# Dados e salvamentos");items.add("Preparar pasta de dados");items.add("Cópias dos saves");items.add("Abrir recuperação RGSS");items.add("Vincular dados existentes");}
+        items.add("# Capa e biblioteca");items.add("Escolher capa");if(PcGameValidator.pc(g.system))items.add("Buscar capa local");if(coverFile(g).isFile())items.add("Remover capa");items.add("Propriedades");items.add("Remover da biblioteca");
+        groupedMenu(g.name,items,choice->{
             if(choice.equals("Tradução offline"))translationOptions(g);
             else if(choice.equals("Criar configuração")||choice.equals("Editar configuração"))editRenPyConfig(g);
             else if(choice.equals("Usar configuração geral")){
@@ -691,8 +748,8 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Cancelar",null).show();
             }else if(choice.equals("Motor do jogo"))chooseEngine(g);else if(choice.equals("Executar com Ren’Py 7")){
                 playRenPy(g,RenPyEngineChoice.LEGACY);
-            }else if(choice.equals("Compatibilidade MV/MZ"))RpgModernConfig.edit(this,g);else if(choice.equals("Desempenho MV/MZ"))RpgModernPerformance.editGame(this,g);else if(choice.equals("Desempenho XP/VX/Ace"))RpgClassicPerformance.editGame(this,g.name,g.uri);else if(choice.equals("Preferências dos controles RGSS"))rpgControlsConfig(g);else if(choice.equals("Cópias dos saves"))rpgSaveCopies(g);else if(choice.equals("Abrir recuperação RGSS"))openRpgRecovery(g);else if(choice.equals("Preparar configuração RGSS"))prepareRpgLaunch(g);else if(choice.equals("Preparar pasta de dados"))prepareRpgData(g);else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else if(choice.equals("Remover da biblioteca"))confirmRemove(g);else details(g);
-        }).show();
+            }else if(choice.equals("Compatibilidade MV/MZ"))RpgModernConfig.edit(this,g);else if(choice.equals("Desempenho MV/MZ"))RpgModernPerformance.editGame(this,g);else if(choice.equals("Desempenho XP/VX/Ace"))RpgClassicPerformance.editGame(this,g.name,g.uri);else if(choice.equals("Preferências dos controles RGSS"))rpgControlsConfig(g);else if(choice.equals("Cópias dos saves"))rpgSaveCopies(g);else if(choice.equals("Abrir recuperação RGSS"))openRpgRecovery(g);else if(choice.equals("Preparar configuração RGSS"))prepareRpgLaunch(g);else if(choice.equals("Preparar pasta de dados"))prepareRpgData(g);else if(choice.equals("Vincular dados existentes"))linkData(g);else if(choice.equals("Escolher capa"))pickCover(g);else if(choice.equals("Buscar capa local")){coverAttempts.remove(coverKey(g));autoCoverFile(g).delete();artworkCache.evictAll();queueAutoCover(g);toast("Buscando capa nos arquivos locais.");}else if(choice.equals("Remover capa")){if(coverFile(g).delete()){artworkCache.evictAll();render();}else toast("Não foi possível remover a capa.");}else if(choice.equals("Remover da biblioteca"))confirmRemove(g);else if(choice.equals("Propriedades"))details(g);
+        });
     }
     private void translationMessage(String message){
         if(translationStatus!=null)translationStatus.setText(message);

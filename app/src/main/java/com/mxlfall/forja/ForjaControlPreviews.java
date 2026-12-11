@@ -260,7 +260,7 @@ final class ForjaControlPreviews {
                 if(convertView instanceof LinearLayout)row=(LinearLayout)convertView;
                 else{
                     row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(12),dp(4));row.setMinimumHeight(dp(48));
-                    ImageView icon=new ImageView(c);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setBackgroundColor(0xff303030);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    ImageView icon=new ImageView(c);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setBackgroundColor(Color.TRANSPARENT);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     row.addView(icon,new LinearLayout.LayoutParams(dp(36),dp(36)));
                     TextView text=new TextView(c);text.setTextSize(14);text.setPadding(dp(12),0,0,0);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
                 }

@@ -51,7 +51,11 @@ jobs:
       - name: Preparar os mesmos recursos originais do APK
         run: |
           mkdir -p app/src/main/assets/forja-art
-          unzip -p Forja-recursos.zip virtual-buttons.zip > app/src/main/assets/forja-art/virtual-buttons.zip
+          if [ -f app/src/main/assets/forja-art/Forja_Botoes.zip ]; then
+            rm -f app/src/main/assets/forja-art/virtual-buttons.zip
+          else
+            unzip -p Forja-recursos.zip virtual-buttons.zip > app/src/main/assets/forja-art/virtual-buttons.zip
+          fi
           cp forja-oval.png app/src/main/assets/forja-oval.png
       - name: Gerar três vídeos sintéticos para teste de sequência
         run: |

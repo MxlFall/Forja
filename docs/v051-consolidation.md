@@ -52,3 +52,7 @@ Requisitos do titular (10/12/2026). Não considerar a lista abaixo integralmente
 - Agrupar saves, teclado, captura, saída, capas/propriedades, busca e importação de jogos sem perder ações existentes.
 - Slots: manter requisito anterior de seis normais e rápido, atalhos opcionais e compatibilidade com saves.
 - Implementação interna em etapas; uma entrega assinada após revisão completa. Não tocar no rascunho v0.5.0 ou assinatura permanente até aprovação dos novos testes.
+
+## Consolidação visual e recursos (rodada de 11/12)
+- Menus da biblioteca, configurações gerais e opções de jogo organizados por seções, com ícones e rótulos compactos; todos os handlers anteriores preservados. Traduções já tinham seções e ícones próprios. Miniaturas de controles sem fundo adicional.
+- O build integrado deixa de incluir virtual-buttons.zip quando Forja_Botoes.zip verificado está presente; os aliases do importador mantêm os caminhos antigos e console-art.zip continua incluído. O arquivo original permanece no repositório, assim como a opção de fallback em builds sem pacote novo. A verificação do APK rejeita a duplicata. CI MV/MZ usa a mesma preferência. A redução final precisa ser medida no APK integrado; nenhuma pasta de dados ou arte importada foi removida. Revisão visual nos demais menus e testes reais ainda necessários.
