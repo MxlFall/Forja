@@ -27,13 +27,18 @@ jobs:
       - name: Inicializar Android 10 sem compilar o Forja
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           mkdir -p forja-emulator-report
           REPORT="$PWD/forja-emulator-report"
           EMU="$ANDROID_HOME/emulator/emulator"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/forja-avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          "$EMU" -version > "$REPORT/version.txt" 2>&1
+          # Explicitly install the emulator separately from the system image.
+          sdkmanager --install emulator
+          ls -l "$ANDROID_HOME/emulator" | tee "$REPORT/emulator-files.txt"
+          test -x "$EMU"
+          # Keep stderr visible even if the binary cannot start.
+          "$EMU" -version 2>&1 | tee "$REPORT/version.txt"
           ls -l /dev/kvm > "$REPORT/kvm.txt" 2>&1 || true
           if test -c /dev/kvm; then sudo chmod a+rw /dev/kvm || true; fi
           if test -r /dev/kvm && test -w /dev/kvm && "$EMU" -accel-check >> "$REPORT/kvm.txt" 2>&1; then
@@ -43,13 +48,13 @@ jobs:
             export ANDROID_I_WANT_MY_TCG=yes
           fi
           echo "Modo: $ACCEL" | tee "$REPORT/result.txt"
-          echo no | avdmanager create avd --force --name forja_preflight --package 'system-images;android-29;default;x86_64' --device pixel_2
+          avdmanager create avd --force --name forja_preflight --package 'system-images;android-29;default;x86_64' --device pixel_2 < /dev/null
           adb start-server
           "$EMU" -avd forja_preflight -port 5554 -accel "$ACCEL" -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 2048 -partition-size 2048 > "$REPORT/emulator.log" 2>&1 &
           PID=$!
           cleanup() {
             adb devices -l > "$REPORT/devices.txt" 2>&1 || true
-            adb -s emulator-5554 logcat -d -t 300 > "$REPORT/logcat.txt" 2>&1 || true
+            timeout 10 adb -s emulator-5554 logcat -d -t 300 > "$REPORT/logcat.txt" 2>&1 || true
             kill "$PID" 2>/dev/null || true
             wait "$PID" 2>/dev/null || true
           }
