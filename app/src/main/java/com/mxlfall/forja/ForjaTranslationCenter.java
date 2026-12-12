@@ -29,15 +29,15 @@ final class ForjaTranslationCenter {
     private boolean alive(){return !host.isFinishing()&&!host.isDestroyed()&&panel!=null&&panel.isShowing();}
     private int dp(int value){return Math.round(host.getResources().getDisplayMetrics().density*value);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(host);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    private TextView text(String value){TextView t=new TextView(host);t.setText(value);t.setTextSize(14);t.setPadding(dp(8),dp(7),dp(8),dp(7));return t;}
-    private Button button(String label,Runnable click){Button b=new Button(host);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->click.run());return b;}
+    private TextView text(String value){TextView t=ForjaVisual.text(host,value,ForjaVisual.compact(host)?12:14,ForjaVisual.FG);t.setPadding(dp(8),dp(7),dp(8),dp(7));return t;}
+    private Button button(String label,Runnable click){return ForjaVisual.menuButton(host,label,true,click);}
     private void action(String label,Runnable click){Button b=button(label,click);actions.add(b);body.addView(b);}
     private void message(String s){if(alive())status.setText(s);}
     void show(){
         body=column();body.setPadding(dp(12),dp(6),dp(12),dp(12));
         ScrollView scroll=new ScrollView(host);scroll.addView(body);
-        panel=new AlertDialog.Builder(host).setTitle("Forja • Central de tradução").setView(scroll).create();
-        panel.setCancelable(false);panel.setCanceledOnTouchOutside(false);panel.setOnDismissListener(d->closed.run());panel.show();
+        ForjaLibraryDialogs ui=new ForjaLibraryDialogs(host);panel=ui.builder("Central de tradução • Offline").setView(scroll).create();
+        panel.setCancelable(false);panel.setCanceledOnTouchOutside(false);panel.setOnDismissListener(d->closed.run());ui.show(panel);
         render("Carregando catálogo...");
         task("Carregando catálogo...",()->{reload();return "";},s->render(s),false);
     }
@@ -53,10 +53,10 @@ final class ForjaTranslationCenter {
         body.addView(text("PT-BR • "+n+" de "+catalog.size()+" textos com tradução aplicada."));
         if(draft!=null)body.addView(text("Rascunho: "+draft.updates.length()+" textos prontos • "+draft.cursor()+"/"+draft.rows.size()+" processados • "+draft.failed()+" mantidos. Nada aplicado ainda."));
         if(!draftError.isEmpty())body.addView(text(draftError));
-        action("Mercado de modelos locais",this::market);
+        body.addView(new ForjaLibraryDialogs(host).title("Modelos e tradução local"));action("Mercado de modelos locais",this::market);
         action("Traduzir textos faltantes",()->selectLanguage(ForjaTranslationStudio.MISSING));
         action("Retraduzir do catálogo original",()->selectLanguage(ForjaTranslationStudio.ORIGINAL));
-        action("Revisar / editar textos",()->editor("",0));
+        body.addView(new ForjaLibraryDialogs(host).title("Revisão e rascunhos"));action("Revisar / editar textos",()->editor("",0));
         if(draft!=null&&!ForjaTranslationStudio.MANUAL.equals(draft.mode)&&draft.cursor()<draft.rows.size()){
             action("Retomar rascunho",()->batch(draft.mode,draft.language));
             action("Editar próximo texto",()->edit(draft.rows.get(draft.cursor())));
@@ -64,7 +64,7 @@ final class ForjaTranslationCenter {
         }
         if(draft!=null&&draft.updates.length()>0)action("Aplicar rascunho",()->confirm("Aplicar "+draft.updates.length()+" textos?", "A tradução anterior será guardada no histórico. A nova tradução será ativada na próxima abertura.",()->mutate("Aplicando...",()->{int count=new ForjaTranslationStudio.Draft(dir,rpg,null,null).apply();return count+" textos aplicados.";})));
         if(exists)action("Descartar rascunho",()->confirm("Descartar rascunho?","A tradução ativa não será alterada.",()->mutate("Descartando...",()->{ForjaTranslationStudio.discard(dir);return "Rascunho descartado.";})));
-        action("Histórico e restauração",this::history);
+        body.addView(new ForjaLibraryDialogs(host).title("Histórico"));action("Histórico e restauração",this::history);
         body.addView(text("A Forja não filtra palavras. A tradução automática depende da qualidade e das regras do modelo. O catálogo é a fonte extraída pelo motor; se o jogo já veio traduzido, o idioma original pode não estar disponível."));
         status=text(msg);body.addView(status);
         stop=button("Pausar após o texto atual",()->{pause.set(true);stop.setEnabled(false);message("Pausa solicitada. Finalizando o texto atual...");});stop.setVisibility(View.GONE);body.addView(stop);

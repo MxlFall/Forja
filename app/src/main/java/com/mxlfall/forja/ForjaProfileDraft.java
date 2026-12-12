@@ -16,11 +16,12 @@ final class ForjaProfileDraft {
     private static final String[] NAMES={"Cor dos controles","Teclado do jogo","Tamanho do teclado"};
     static void open(Activity host,String title,String scope,Map<String,String> original,Save onSave){
         Map<String,String> expected=new LinkedHashMap<>(original==null?Collections.emptyMap():original);
-        LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);int pad=Math.round(16*host.getResources().getDisplayMetrics().density);form.setPadding(pad,pad,pad,0);
+        LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);int pad=ForjaVisual.dp(host,12);form.setPadding(pad,pad,pad,0);
+        ForjaLibraryDialogs ui=new ForjaLibraryDialogs(host);form.addView(ui.title("Aparência e teclado"));
         Map<String,String> working=new LinkedHashMap<>(expected);
         Spinner[] fields=new Spinner[KEYS.length];
         for(int i=0;i<KEYS.length;i++){
-            TextView label=new TextView(host);label.setText(NAMES[i]);form.addView(label);
+            TextView label=ForjaVisual.text(host,NAMES[i],13,ForjaVisual.MUTED);form.addView(label);
             ArrayList<String> labels=new ArrayList<>();labels.add("Herdar / não definir");Collections.addAll(labels,LABELS[i]);
             Spinner spinner=new Spinner(host);ArrayAdapter<String> adapter=new ArrayAdapter<>(host,android.R.layout.simple_spinner_item,labels);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);
             String value=expected.get(KEYS[i]);int selected=0;for(int j=0;j<VALUES[i].length;j++)if(VALUES[i][j].equals(value))selected=j+1;
@@ -29,22 +30,23 @@ final class ForjaProfileDraft {
         Runnable capture=()->{
             for(int i=0;i<KEYS.length;i++){int selected=fields[i].getSelectedItemPosition();if(selected==0)working.remove(KEYS[i]);else if(selected>0&&selected<=VALUES[i].length)working.put(KEYS[i],VALUES[i][selected-1]);}
         };
-        Button editor=new Button(host);editor.setAllCaps(false);editor.setText("Editar layout dos controles");editor.setOnClickListener(v->{
+        form.addView(ui.title("Personalização"));
+        Button editor=ForjaVisual.menuButton(host,"Editar layout dos controles",true,()->{
             capture.run();ForjaProfileLayoutDraft.open(host,scope,working,values->{working.clear();working.putAll(values);});
         });form.addView(editor);
-        Button mapping=new Button(host);mapping.setAllCaps(false);mapping.setText("Mapear botões e combos");mapping.setOnClickListener(v->{
+        Button mapping=ForjaVisual.menuButton(host,"Mapear botões e combos",true,()->{
             capture.run();ForjaProfileMappingDraft.open(host,scope,working,values->{working.clear();working.putAll(values);});
         });form.addView(mapping);
-        Button physical=new Button(host);physical.setAllCaps(false);physical.setText("Mapear controle físico");physical.setOnClickListener(v->{
+        Button physical=ForjaVisual.menuButton(host,"Mapear controle físico",true,()->{
             capture.run();ForjaProfilePadDraft.open(host,scope,working,values->{working.clear();working.putAll(values);});
         });form.addView(physical);
-        Button appearance=new Button(host);appearance.setAllCaps(false);appearance.setText("Aparência dos botões");appearance.setOnClickListener(v->{
+        Button appearance=ForjaVisual.menuButton(host,"Aparência dos botões",true,()->{
             capture.run();ForjaProfileSkinDraft.open(host,scope,working,values->{working.clear();working.putAll(values);});
         });form.addView(appearance);
         TextView note=new TextView(host);note.setText("As mudanças só serão gravadas ao salvar este perfil. Layout, aparência, mapeamentos virtuais, controles físicos e combos são editáveis neste rascunho.");note.setPadding(0,pad,0,pad);form.addView(note);
         ScrollView scroll=new ScrollView(host);scroll.addView(form);
-        new AlertDialog.Builder(host).setTitle(title).setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
+        ui.show(ui.builder(title).setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
             capture.run();onSave.save(new LinkedHashMap<>(working));
-        }).show();
+        }));
     }
 }

@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -78,6 +79,20 @@ public final class ForjaVisual {
         int id=c.getResources().getIdentifier("forja_ui_"+key,"drawable",c.getPackageName());if(id!=0){Drawable d=c.getDrawable(id);if(d!=null){d=d.mutate();d.setTint(GOLD);d.setBounds(0,0,dp(c,18),dp(c,18));b.setCompoundDrawables(d,null,null,null);b.setCompoundDrawablePadding(dp(c,10));}}
         b.setOnClickListener(v->{if(enabled)action.run();});return b;
     }
+    /** Compact movable editor controls; the engine still owns every layout mutation. */
+    static void editorSurface(LinearLayout bar){
+        Context c=bar.getContext();bar.setBackground(surface(c,0xf2171717,7,0xff75623b));bar.setPadding(dp(c,5),dp(c,4),dp(c,5),dp(c,4));bar.setClickable(true);
+    }
+    static LinearLayout editorHeading(LinearLayout bar,TextView title){
+        Context c=bar.getContext();LinearLayout heading=new LinearLayout(c);heading.setGravity(Gravity.CENTER_VERTICAL);title.setTextColor(FG);title.setTextSize(compact(c)?11:12);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setMinHeight(dp(c,26));heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));bar.addView(heading,new LinearLayout.LayoutParams(-1,-2));return heading;
+    }
+    static void editorCollapse(LinearLayout heading,LinearLayout sliders,LinearLayout actions,ViewGroup parent,LinearLayout bar){
+        Context c=bar.getContext();TextView toggle=text(c,"⌄",19,GOLD);toggle.setGravity(Gravity.CENTER);toggle.setContentDescription("Recolher ajustes");heading.addView(toggle,new LinearLayout.LayoutParams(dp(c,32),dp(c,30)));toggle.setOnClickListener(v->{boolean expanded=sliders.getVisibility()==View.VISIBLE;sliders.setVisibility(expanded?View.GONE:View.VISIBLE);actions.setVisibility(expanded?View.GONE:View.VISIBLE);toggle.setText(expanded?"›":"⌄");toggle.setContentDescription(expanded?"Expandir ajustes":"Recolher ajustes");bar.post(()->{bar.setX(Math.max(0,Math.min(bar.getX(),parent.getWidth()-bar.getWidth())));bar.setY(Math.max(0,Math.min(bar.getY(),parent.getHeight()-bar.getHeight())));});});
+    }
+    static android.widget.Button editorAction(Context c,String name,Runnable action){
+        android.widget.Button b=new android.widget.Button(c);b.setText(name);b.setAllCaps(false);b.setTextSize(compact(c)?10:12);b.setTextColor("Salvar".equals(name)?GOLD:FG);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(c,2),0,dp(c,2),0);b.setBackground(press(c,0xff292929,4,0xff655a44));b.setOnClickListener(v->action.run());return b;
+    }
+    static int editorWidth(Context c){return Math.min(dp(c,compact(c)?252:310),Math.max(1,c.getResources().getDisplayMetrics().widthPixels-dp(c,10)));}
     public interface SlotCellFactory {View create(int number,boolean saving);}
     /** Always two panes; on wider screens the six regular slots form three pairs inside each pane.
      * The factory owns all save operations, revision checks and thumbnail data. */

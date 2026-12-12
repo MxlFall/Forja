@@ -518,15 +518,15 @@ public final class ForjaEngineOverlay extends FrameLayout {
         }
         resetJoystick();clearGamepad();if(stickInput!=null)stickInput.releaseAll();
         toolbar=new LinearLayout(activity);toolbar.setOrientation(LinearLayout.VERTICAL);
-        toolbar.setPadding(dp(6),dp(4),dp(6),dp(4));toolbar.setBackgroundColor(0xee242424);toolbar.setClickable(true);
-        TextView title=new TextView(activity);title.setTextColor(Color.WHITE);title.setTextSize(12);toolbar.addView(title);
+        ForjaVisual.editorSurface(toolbar);
+        TextView title=new TextView(activity);LinearLayout heading=ForjaVisual.editorHeading(toolbar,title);
         ForjaEditorDrag.attach(this,toolbar,title);
-        LinearLayout sliders=new LinearLayout(activity);sliders.setGravity(Gravity.CENTER_VERTICAL);toolbar.addView(sliders);
+        LinearLayout sliders=new LinearLayout(activity);sliders.setOrientation(LinearLayout.VERTICAL);sliders.setGravity(Gravity.CENTER_VERTICAL);toolbar.addView(sliders);
         TextView sizeLabel=new TextView(activity),alphaLabel=new TextView(activity);
         sizeLabel.setTextColor(Color.WHITE);alphaLabel.setTextColor(Color.WHITE);sizeLabel.setTextSize(11);alphaLabel.setTextSize(11);
         SeekBar size=new SeekBar(activity),alpha=new SeekBar(activity);size.setMax(160);alpha.setMax(90);
-        sliders.addView(sizeLabel);sliders.addView(size,new LinearLayout.LayoutParams(0,dp(32),1));
-        sliders.addView(alphaLabel);sliders.addView(alpha,new LinearLayout.LayoutParams(0,dp(32),1));
+        sliders.addView(sizeLabel);sliders.addView(size,new LinearLayout.LayoutParams(-1,dp(22)));
+        sliders.addView(alphaLabel);sliders.addView(alpha,new LinearLayout.LayoutParams(-1,dp(22)));
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
@@ -539,13 +539,13 @@ public final class ForjaEngineOverlay extends FrameLayout {
         });
         LinearLayout actions=new LinearLayout(activity);actions.setGravity(Gravity.CENTER);toolbar.addView(actions);
         for(String label:new String[]{"Padrão","Cancelar","Salvar"}){
-            Button button=new Button(activity);button.setText(label);button.setAllCaps(false);button.setTextSize(12);
-            actions.addView(button,new LinearLayout.LayoutParams(0,dp(40),1));
-            button.setOnClickListener(v->{if("Padrão".equals(label))layout.defaults();else finish("Salvar".equals(label));});
+            Button button=ForjaVisual.editorAction(activity,label,()->{if("Padrão".equals(label))layout.defaults();else finish("Salvar".equals(label));});
+            LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(30),1);ap.setMargins(dp(2),0,dp(2),0);actions.addView(button,ap);
         }
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(390),getResources().getDisplayMetrics().widthPixels),-2,Gravity.CENTER);
+        ForjaVisual.editorCollapse(heading,sliders,actions,this,toolbar);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(ForjaVisual.editorWidth(activity),-2,Gravity.CENTER);
         addView(toolbar,lp);
-        layout.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-40);alpha.setProgress(opacity-10);sizeLabel.setText("Tam. "+scale+"%");alphaLabel.setText("Opac. "+opacity+"%");});
+        layout.begin((label,scale,opacity)->{title.setText("⠿  "+label);size.setProgress(scale-40);alpha.setProgress(opacity-10);sizeLabel.setText("Tam. "+scale+"%");alphaLabel.setText("Opac. "+opacity+"%");});
         notifyChanged();
     }
     public void finish(boolean save){

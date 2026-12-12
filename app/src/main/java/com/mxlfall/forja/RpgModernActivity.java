@@ -1136,16 +1136,16 @@ public final class RpgModernActivity extends Activity {
     private void editControlLayout(){
         if(controls==null||controls.isEditing()||nativeVideo!=null||videoContainer!=null||!canEditGameControls())return;
         closeDrawer();releaseKeys();controlsBeforeEdit=gameControlsVisible();setGameControls(true);
-        editorToolbar=column();editorToolbar.setBackgroundColor(0xee242424);editorToolbar.setPadding(dp(6),dp(3),dp(6),dp(3));editorToolbar.setClickable(true);
-        TextView title=new TextView(this);title.setTextColor(0xfff2e7d4);title.setTextSize(12);editorToolbar.addView(title);
+        editorToolbar=column();ForjaVisual.editorSurface(editorToolbar);
+        TextView title=new TextView(this);LinearLayout heading=ForjaVisual.editorHeading(editorToolbar,title);
         ForjaEditorDrag.attach(overlay,editorToolbar,title);
-        LinearLayout sliders=row();editorToolbar.addView(sliders,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout sliders=column();sliders.setGravity(Gravity.START);editorToolbar.addView(sliders,new LinearLayout.LayoutParams(-1,-2));
         SeekBar size=new SeekBar(this);size.setMax(160);
         SeekBar alpha=new SeekBar(this);alpha.setMax(90);
         TextView sizeText=new TextView(this);sizeText.setTextColor(Color.WHITE);sizeText.setTextSize(11);
         TextView alphaText=new TextView(this);alphaText.setTextColor(Color.WHITE);alphaText.setTextSize(11);
-        sliders.addView(sizeText);sliders.addView(size,new LinearLayout.LayoutParams(0,dp(28),1));
-        sliders.addView(alphaText);sliders.addView(alpha,new LinearLayout.LayoutParams(0,dp(28),1));
+        sliders.addView(sizeText);sliders.addView(size,new LinearLayout.LayoutParams(-1,dp(22)));
+        sliders.addView(alphaText);sliders.addView(alpha,new LinearLayout.LayoutParams(-1,dp(22)));
         size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar v){}
             public void onStopTrackingTouch(SeekBar v){}
@@ -1156,15 +1156,15 @@ public final class RpgModernActivity extends Activity {
             public void onStopTrackingTouch(SeekBar v){}
             public void onProgressChanged(SeekBar v,int progress,boolean fromUser){alphaText.setText("Opac. "+(10+progress)+"%");if(fromUser)controls.opacity(10+progress);}
         });
-        LinearLayout actions=row();editorToolbar.addView(actions);
+        LinearLayout actions=row();editorToolbar.addView(actions,new LinearLayout.LayoutParams(-1,-2));
         for(String label:new String[]{"Padrão","Cancelar","Salvar"}){
-            Button b=new Button(this);b.setText(label);b.setTextSize(11);b.setAllCaps(false);b.setMinHeight(0);b.setMinimumHeight(0);
-            actions.addView(b,new LinearLayout.LayoutParams(dp(92),dp(36)));
-            b.setOnClickListener(v->{if(label.equals("Padrão"))controls.defaults();else finishControlLayout(label.equals("Salvar"));});
+            Button b=ForjaVisual.editorAction(this,label,()->{if(label.equals("Padrão"))controls.defaults();else finishControlLayout(label.equals("Salvar"));});
+            LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(30),1);ap.setMargins(dp(2),0,dp(2),0);actions.addView(b,ap);
         }
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(dp(380),getResources().getDisplayMetrics().widthPixels),-2,Gravity.CENTER);
+        ForjaVisual.editorCollapse(heading,sliders,actions,overlay,editorToolbar);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(ForjaVisual.editorWidth(this),-2,Gravity.CENTER);
         overlay.addView(editorToolbar,lp);
-        controls.begin((label,scale,opacity)->{title.setText("↔  "+label+" • arraste esta barra");size.setProgress(scale-40);alpha.setProgress(opacity-10);sizeText.setText("Tam. "+scale+"%");alphaText.setText("Opac. "+opacity+"%");});
+        controls.begin((label,scale,opacity)->{title.setText("⠿  "+label);size.setProgress(scale-40);alpha.setProgress(opacity-10);sizeText.setText("Tam. "+scale+"%");alphaText.setText("Opac. "+opacity+"%");});
     }
     private void finishControlLayout(boolean save){
         if(controls==null||!controls.isEditing())return;

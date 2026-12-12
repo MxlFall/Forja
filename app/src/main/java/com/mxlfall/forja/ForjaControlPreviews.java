@@ -93,7 +93,7 @@ final class ForjaControlPreviews {
      */
     static View comboLine(Context c,ForjaButtonArt art,ForjaProfileRules.CommandEngine engine,String value,Bitmap target,String targetLabel,boolean gold){
         HorizontalScrollView scroll=new HorizontalScrollView(c);scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout line=new LinearLayout(c);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));
+        LinearLayout line=new LinearLayout(c);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));line.setBackground(ForjaVisual.surface(c,0xff171717,4,0xff554b35));
         String[] ids=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
         String normalized=ForjaProfileRules.normalizeTouchBinding(engine,value);
         java.util.List<ForjaProfileRules.ComboStep> steps=engine==ForjaProfileRules.CommandEngine.RENPY?null:ForjaProfileRules.parseTimedCombo(engine,value);
@@ -285,10 +285,10 @@ final class ForjaControlPreviews {
                 LinearLayout row;
                 if(convertView instanceof LinearLayout)row=(LinearLayout)convertView;
                 else{
-                    row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(12),dp(4));row.setMinimumHeight(dp(48));
+                    row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(4),dp(12),dp(4));row.setMinimumHeight(dp(ForjaVisual.compact(c)?38:56));
                     ImageView icon=new ImageView(c);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setBackgroundColor(Color.TRANSPARENT);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    row.addView(icon,new LinearLayout.LayoutParams(dp(36),dp(36)));
-                    TextView text=new TextView(c);text.setTextSize(14);text.setPadding(dp(12),0,0,0);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+                    row.addView(icon,new LinearLayout.LayoutParams(dp(ForjaVisual.compact(c)?28:36),dp(ForjaVisual.compact(c)?28:36)));
+                    TextView text=new TextView(c);text.setTextColor(ForjaVisual.FG);text.setTextSize(ForjaVisual.compact(c)?13:14);text.setPadding(dp(12),0,0,0);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
                 }
                 Bitmap b=cache.get(position);
                 if(b==null&&!unavailable.contains(position)){

@@ -43,7 +43,7 @@ final class ForjaProfileLayoutDraft {
     private int s(int n){return Math.max(1,Math.round(n*scale));}
     private int offset(int n){return Math.round(n*scale);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(host);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    private TextView text(String value){TextView t=new TextView(host);t.setText(value);t.setTextSize(12);return t;}
+    private TextView text(String value){return ForjaVisual.text(host,value,12,ForjaVisual.FG);}
     private View image(String id,String label,String path){
         Bitmap bitmap=null;
         if("stick".equals(id)){
@@ -132,14 +132,14 @@ final class ForjaProfileLayoutDraft {
             public void onNothingSelected(android.widget.AdapterView<?> v){}
             public void onItemSelected(android.widget.AdapterView<?> v,View item,int pos,long id){if(!selecting&&pos>=0&&pos<ids.size())layout.selectControl(ids.get(pos));}
         });
-        Button reset=new Button(host);reset.setAllCaps(false);reset.setText("Restaurar posições padrão");reset.setOnClickListener(v->layout.defaults());form.addView(reset);
+        Button reset=ForjaVisual.menuButton(host,"Restaurar posições padrão",true,()->layout.defaults());form.addView(reset);
         ScrollView scroll=new ScrollView(host);scroll.setFillViewport(false);scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Editar layout dos controles").setView(scroll).setNegativeButton("Cancelar",null)
+        ForjaLibraryDialogs ui=new ForjaLibraryDialogs(host);AlertDialog dialog=ui.builder("Editar layout dos controles").setView(scroll).setNegativeButton("Cancelar",null)
             .setPositiveButton("Aplicar ao rascunho",(d,w)->{
                 Map<String,String> result=new LinkedHashMap<>(original);
                 for(Map.Entry<String,String> e:layout.snapshot().entrySet())if(!Objects.equals(before.get(e.getKey()),e.getValue()))result.put(e.getKey(),e.getValue());
                 save.save(result);
             }).create();
-        dialog.setOnDismissListener(d->layout.finish(false));dialog.show();
+        dialog.setOnDismissListener(d->layout.finish(false));ui.show(dialog);
     }
 }

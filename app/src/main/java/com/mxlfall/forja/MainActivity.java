@@ -150,6 +150,7 @@ public class MainActivity extends Activity {
         final int requestedPage=filePage,mode=fileFilter;
         final String query=fileQuery.toLowerCase(Locale.ROOT);
         p.note("Documents/.Forja · arquivos locais");
+        p.row("Visualização",ForjaLibraryView.MODES[fileViewMode()],()->{ForjaLibraryDialogs ui=libraryDialogs();ui.show(ui.builder("Visualização dos arquivos").setSingleChoiceItems(ForjaLibraryView.MODES,fileViewMode(),(d,w)->{getPreferences(0).edit().putInt("files.view",w).apply();d.dismiss();render();}).setNegativeButton("Cancelar",null));});
         importProgress=null;
         if(scanning){
             ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -185,13 +186,13 @@ public class MainActivity extends Activity {
                 boolean canImport=false;
                 try{String context=ForjaFolders.browserSystem(folder);canImport=PcGameValidator.pc(context);}catch(Exception ignored){}
                 final boolean importFolder=canImport;
-                runOnUiThread(()->{if(!currentSection(generation))return;fileFolder=folder;p.heading(folder.equals(base)?".Forja":folder.getPath().substring(base.getPath().length()+1));
+                runOnUiThread(()->{if(!currentSection(generation))return;fileFolder=folder;fileBreadcrumbs(p,base,folder);
                     p.row("Copiar caminho",null,()->copyPath(folder));if(!folder.equals(base))p.row("Subir um nível",null,this::closeSection);
                     if(importFolder)p.row("Adicionar pasta como jogo","Verificar arquivos-base sem executar",()->importBrowserSource(folder));
                     int pages=Math.max(1,(safe.size()+FILE_PAGE_SIZE-1)/FILE_PAGE_SIZE);filePage=Math.min(requestedPage,pages-1);int start=filePage*FILE_PAGE_SIZE,end=Math.min(safe.size(),start+FILE_PAGE_SIZE);
                     p.note(totalMatches+" resultado(s) • página "+(filePage+1)+" / "+pages);
                     if(filePage>0)p.row("Página anterior",null,()->{filePage--;render();});
-                    for(int i=start;i<end;i++){java.io.File f=safe.get(i);p.row((f.isDirectory()?"▸  ":"")+f.getName(),f.isDirectory()?"Pasta":android.text.format.Formatter.formatFileSize(this,f.length()),()->{if(f.isDirectory()){fileFolder=f;filePage=0;fileQuery="";render();}else showFile(f);});}
+                    renderFileEntries(p,safe,start,end);
                     if(filePage+1<pages)p.row("Próxima página",null,()->{filePage++;render();});
                     if(safe.isEmpty())p.note("Nenhum resultado.");
                     if(totalMatches>2000)p.note("Exibição limitada aos primeiros 2.000 resultados. Refine a pesquisa.");
@@ -199,6 +200,26 @@ public class MainActivity extends Activity {
                 });
             }catch(Exception e){runOnUiThread(()->{if(currentSection(generation))p.note("Não foi possível abrir a pasta: "+e.getMessage());});}
         },"forja-files-view").start();
+    }
+    private int fileViewMode(){return Math.max(0,Math.min(5,getPreferences(0).getInt("files.view",4)));}
+    private void fileBreadcrumbs(ForjaSectionPage p,java.io.File base,java.io.File folder){
+        HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);LinearLayout crumbs=row();crumbs.setPadding(dp(8),0,dp(8),0);scroll.addView(crumbs);ArrayList<java.io.File> chain=new ArrayList<>();
+        for(java.io.File cur=folder;cur!=null;cur=cur.getParentFile()){chain.add(cur);if(cur.equals(base))break;}
+        Collections.reverse(chain);for(java.io.File f:chain){TextView c=text(f.equals(base)?".Forja":f.getName(),12,gold);c.setPadding(dp(6),dp(8),dp(6),dp(8));c.setOnClickListener(v->{fileFolder=f;filePage=0;fileQuery="";render();});crumbs.addView(c);if(!f.equals(folder))crumbs.addView(text("›",12,ForjaVisual.MUTED));}p.body.addView(scroll,new LinearLayout.LayoutParams(-1,-2));scroll.post(()->scroll.fullScroll(View.FOCUS_RIGHT));
+    }
+    private void renderFileEntries(ForjaSectionPage p,ArrayList<java.io.File> files,int start,int end){
+        int mode=fileViewMode();boolean grid=mode>=3;int size=mode%3,minimum=new int[]{65,84,130}[size];int cols=grid?Math.max(1,Math.min(8,(getResources().getConfiguration().screenWidthDp-12)/(minimum+8))):1;
+        LinearLayout container=column();container.setPadding(dp(6),dp(4),dp(6),dp(4));p.body.addView(container);LinearLayout r=null;
+        for(int i=start;i<end;i++){
+            java.io.File f=files.get(i);if((i-start)%cols==0){r=row();r.setGravity(Gravity.TOP);container.addView(r);}
+            boolean directory=f.isDirectory();LinearLayout cell=grid?column():row();cell.setGravity(grid?Gravity.TOP|Gravity.CENTER_HORIZONTAL:Gravity.CENTER_VERTICAL);cell.setPadding(dp(6),dp(8),dp(6),dp(8));cell.setBackground(ForjaVisual.press(this,grid?0xff232323:ForjaVisual.BG,grid?9:0,0));
+            int iconSize=grid?new int[]{34,46,64}[size]:new int[]{26,33,40}[size];cell.addView(ForjaVisual.icon(this,directory?"folder":"info",gold),new LinearLayout.LayoutParams(dp(iconSize),dp(iconSize)));
+            LinearLayout labels=column();labels.setPadding(dp(grid?0:10),dp(grid?4:0),0,0);TextView name=text(f.getName(),grid?12:14,fg);name.setGravity(grid?Gravity.CENTER:Gravity.START);name.setMaxLines(grid?2:3);name.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(name,new LinearLayout.LayoutParams(-1,-2));
+            if(!grid){TextView sub=text(directory?"Pasta":android.text.format.Formatter.formatFileSize(this,f.length()),11,ForjaVisual.MUTED);labels.addView(sub);}
+            cell.addView(labels,grid?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));cell.setMinimumHeight(dp(grid?new int[]{78,94,120}[size]:new int[]{43,56,72}[size]));cell.setContentDescription(f.getName());cell.setFocusable(true);cell.setOnClickListener(v->{if(directory){fileFolder=f;filePage=0;fileQuery="";render();}else showFile(f);});
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(grid?4:0),dp(3),dp(grid?4:0),dp(3));r.addView(cell,lp);
+        }
+        if(r!=null)for(int i=(end-start)%cols;i>0&&i<cols;i++)r.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
     }
     private void importBrowserSource(java.io.File f){
         if(scanning){toast("Importação em andamento.");return;}
@@ -211,14 +232,14 @@ public class MainActivity extends Activity {
     }
     private void copyPath(java.io.File f){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Forja",f.getAbsolutePath()));toast("Caminho copiado.");}
     private void showFile(java.io.File f){
-        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(f.getName()).setMessage(f.getAbsolutePath()+"\n"+android.text.format.Formatter.formatFileSize(this,f.length())).setNegativeButton("Fechar",null).setNeutralButton("Copiar caminho",(d,w)->copyPath(f));
+        ForjaLibraryDialogs ui=libraryDialogs();LinearLayout properties=ui.column();ui.property(properties,"Nome",f.getName());ui.property(properties,"Caminho",f.getAbsolutePath());ui.property(properties,"Tamanho",android.text.format.Formatter.formatFileSize(this,f.length()));AlertDialog.Builder dialog=ui.builder("Propriedades").setView(ui.scroll(properties)).setNegativeButton("Fechar",null).setNeutralButton("Copiar caminho",(d,w)->copyPath(f));
         try{
             ForjaFolders.browserSource(f);
             String ext=ForjaImport.ext(f.getName());
             if(Systems.classify(f.getName())!=null||Arrays.asList("zip","7z","rar","iso","chd","pbp","bin","img","m3u","rom").contains(ext))
                 dialog.setPositiveButton("Adicionar jogo",(d,w)->importBrowserSource(f));
         }catch(Exception ignored){}
-        dialog.show();
+        ui.show(dialog);
     }
     private interface ProfileWork {void run(ForjaProfileStore store)throws Exception;}
     private interface NameWork {void run(String name);}
@@ -1258,8 +1279,8 @@ public class MainActivity extends Activity {
         if(translationPanel==null||!translationPanel.isShowing())translationOptions(g);
     }
     private TextView translationButton(LinearLayout form,String label,int icon,Runnable click){
-        TextView button=item(label,gold,12);
-        android.graphics.drawable.Drawable d=getDrawable(icon);
+        TextView button=item(label,fg,12);button.setTextSize(compactLibrary()?13:15);button.setMinHeight(dp(compactLibrary()?38:48));button.setBackground(ForjaVisual.press(this,0xff2c2c2c,0,0));
+        String key=label.startsWith("Exportar")?"upload":label.startsWith("Importar")?"download":label.startsWith("Copiar")?"key":label.startsWith("Preparar")?"folder":"globe";int res=getResources().getIdentifier("forja_ui_"+key,"drawable",getPackageName());android.graphics.drawable.Drawable d=getDrawable(res!=0?res:icon);
         if(d!=null){d=d.mutate();d.setTint(gold);d.setBounds(0,0,dp(20),dp(20));button.setCompoundDrawables(d,null,null,null);button.setCompoundDrawablePadding(dp(10));}
         button.setOnClickListener(v->click.run());form.addView(button);return button;
     }
@@ -1328,7 +1349,7 @@ public class MainActivity extends Activity {
         translationPanel=new AlertDialog.Builder(this).setView(scroll).create();
         translationPanel.setCancelable(false);translationPanel.setCanceledOnTouchOutside(false);
         translationPanel.setOnDismissListener(d->{translationPanel=null;translationStatus=null;translationToggle=null;});
-        translationPanel.show();updateTranslationPanel(g);
+        libraryDialogs().show(translationPanel);updateTranslationPanel(g);
     }
     private void chooseTranslationExport(Game g){
         if(translationBusy||ForjaTranslationCenter.working())return;
@@ -1338,9 +1359,7 @@ public class MainActivity extends Activity {
     }
     private void chooseExportDestination(Game g,String mode){
         if(translationBusy||ForjaTranslationCenter.working())return;
-        new AlertDialog.Builder(this).setTitle("Destino do ZIP").setItems(new String[]{"Salvar no Forja","Escolher pasta"},(d,w)->{
-            exportMode=mode;prepareExport(g,w==0);
-        }).setNegativeButton("Cancelar",null).show();
+        groupedMenu("Destino do ZIP",Arrays.asList("Salvar no Forja","Escolher pasta"),choice->{exportMode=mode;prepareExport(g,choice.equals("Salvar no Forja"));});
     }
     private void prepareExport(Game g,boolean quick){
         if(translationBusy||ForjaTranslationCenter.working())return;
