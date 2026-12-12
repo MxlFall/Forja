@@ -189,6 +189,31 @@ final class ForjaProfileStore {
             s.profiles.remove(id);return null;
         });
     }
+    /** Create a separate editable profile and link it in a single transaction.
+     * A changed link or source profile invalidates the draft; the old profile
+     * and game-local settings are never modified. */
+    ForjaProfileRules.Profile createLinkedDraft(String system,String gameId,String expectedId,
+            Map<String,String> expectedSettings,String name,Map<String,String> values)throws IOException{
+        String key=linkKey(system,gameId);
+        ForjaProfileRules.Profile p=ForjaProfileRules.Profile.create(name,system,values);
+        return transaction(true,s->{
+            if(!Objects.equals(s.links.get(key),expectedId))throw new IOException("O vínculo do jogo mudou. Abra novamente.");
+            if(expectedId!=null&&!require(s,expectedId).settings.equals(expectedSettings))throw new IOException("O perfil de origem mudou. Abra novamente.");
+            if(!s.links.containsKey(key)&&s.links.size()>=MAX_LINKS)throw new IOException("Limite de vínculos atingido.");
+            add(s,p);s.links.put(key,p.id);return p;
+        });
+    }
+    void selectDraft(String system,String gameId,String expectedId,String profileId)throws IOException{
+        String key=linkKey(system,gameId);
+        transaction(true,s->{
+            if(!Objects.equals(s.links.get(key),expectedId))throw new IOException("O vínculo do jogo mudou. Abra novamente.");
+            if(profileId==null){s.links.remove(key);return null;}
+            ForjaProfileRules.Profile p=require(s,profileId);
+            if(p.universal()||!p.compatible(system))throw new IOException("Perfil incompatível com este sistema.");
+            if(!s.links.containsKey(key)&&s.links.size()>=MAX_LINKS)throw new IOException("Limite de vínculos atingido.");
+            s.links.put(key,profileId);return null;
+        });
+    }
     void select(String system,String gameId,String profileId)throws IOException{
         String key=linkKey(system,gameId);
         transaction(true,s->{
