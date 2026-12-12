@@ -7,7 +7,13 @@ import java.util.*;
 final class ForjaLibraryView {
     static final String[] MODES={"Lista pequena","Lista média","Lista grande","Grade pequena","Grade média","Grade grande"};
     static final String[] SORTS={"Nome","Console","Data de adição","Última execução"};
+    static final String[] LOAD_MODES={"Automático • rolagem contínua","Completo • todos os jogos","Paginado"};
+    static final int[] PAGE_SIZES={30,60,120,240};
     private final SharedPreferences prefs;
+    int loadMode(){return Math.max(0,Math.min(2,prefs.getInt("library.load.mode",0)));}
+    void loadMode(int mode){if(mode>=0&&mode<LOAD_MODES.length)prefs.edit().putInt("library.load.mode",mode).apply();}
+    int pageSize(){int value=prefs.getInt("library.page.size",60);for(int n:PAGE_SIZES)if(n==value)return n;return 60;}
+    void pageSize(int size){for(int n:PAGE_SIZES)if(n==size){prefs.edit().putInt("library.page.size",size).apply();return;}}
     ForjaLibraryView(SharedPreferences prefs){this.prefs=prefs;}
     int mode(String section){return Math.max(0,Math.min(5,prefs.getInt("view."+section,4)));}
     void mode(String section,int v){if(v>=0&&v<6)prefs.edit().putInt("view."+section,v).apply();}

@@ -30,7 +30,9 @@ public class MainActivity extends Activity {
     private int filePage=0;
     private int gamePage=0;
     private String gamePageSection="";
-    private static final int GAME_PAGE_SIZE=60;
+    private GridView continuousGrid;
+    private String continuousKey="",savedScrollKey="";
+    private int savedScrollPosition=0;
     private String fileQuery="";
     private int fileFilter=0;
     private static final String[] FILE_FILTERS={"Todos","Pastas","Arquivos","Compactados"};
@@ -73,6 +75,9 @@ public class MainActivity extends Activity {
     private void selectTab(int tab){gamePage=0;sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
     private void selectConsole(String name){gamePage=0;sectionPage="";system=name;filter="";globalSearch=false;render();}
     private void render(){
+        if(continuousGrid!=null){
+            savedScrollKey=continuousKey;savedScrollPosition=continuousGrid.getFirstVisiblePosition();continuousGrid=null;
+        }
         if(!sectionPage.isEmpty()){renderSection();return;}
         root=column();root.setBackgroundColor(bg);setContentView(root);
         ForjaLibraryChrome chrome=new ForjaLibraryChrome(this);
@@ -83,7 +88,13 @@ public class MainActivity extends Activity {
             root.addView(chrome.section(label,globalSearch?null:system!=null?this::importMenu:this::chooseImportSystem));
         }
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
-        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);body=column();body.setPadding(dp(8),dp(6),dp(8),dp(6));sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        boolean gameLibrary=globalSearch||system!=null||family==null&&libraryTab>=ForjaLibraryChrome.ALL;
+        body=column();body.setPadding(dp(8),dp(6),dp(8),dp(6));
+        if(gameLibrary&&viewOptions.loadMode()==0){
+            root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+        }else{
+            ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        }
         if(globalSearch||system!=null)library();else if(family!=null)familyGrid();else if(libraryTab==ForjaLibraryChrome.HOME)home();else if(libraryTab==ForjaLibraryChrome.CONSOLES)allConsoles();else library();
         root.addView(chrome.bottom(this::settings,this::profileInventory,this::openFiles));
     }
@@ -264,8 +275,26 @@ public class MainActivity extends Activity {
         p.row("Console","Selecionar plataforma",()->chooseSettingsConsole());
         p.row("Jogo","Selecionar jogo da biblioteca",()->chooseSettingsGame());
         p.heading("Controles");p.row("Configurações gerais dos controles","Layout, aparência, mapeamentos, combos e teclado",()->editDefaultsDraft(null));p.row("Perfis",null,this::profileInventory);
+        p.heading("Biblioteca");
+        p.row("Carregamento de jogos",ForjaLibraryView.LOAD_MODES[viewOptions.loadMode()],this::chooseLibraryLoadMode);
+        if(viewOptions.loadMode()==2)p.row("Jogos por página",Integer.toString(viewOptions.pageSize()),this::chooseLibraryPageSize);
         p.heading("Sistema e armazenamento");p.row("Autorizar acesso aos arquivos",null,this::requestStorageAccess);p.row("Pasta do Forja","Documents/.Forja",this::openFiles);
         p.heading("Sobre");p.row("Forja "+versionLabel(),"Gratuito, sem anúncios e sem compras",()->new AlertDialog.Builder(this).setTitle("Forja").setMessage("Reconstrução nativa do aplicativo. Motores são habilitados conforme sua integração.").setPositiveButton("OK",null).show());
+    }
+    private void chooseLibraryLoadMode(){
+        new AlertDialog.Builder(this).setTitle("Carregamento de jogos")
+            .setSingleChoiceItems(ForjaLibraryView.LOAD_MODES,viewOptions.loadMode(),(d,w)->{
+                d.dismiss();
+                if(w==1)new AlertDialog.Builder(this).setTitle("Carregamento completo").setMessage("Pode consumir mais memória e demorar em bibliotecas grandes. O modo automático é recomendado.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Ativar",(x,y)->setLibraryLoadMode(w)).show();
+                else setLibraryLoadMode(w);
+            }).setNegativeButton("Cancelar",null).show();
+    }
+    private void setLibraryLoadMode(int mode){viewOptions.loadMode(mode);gamePage=0;savedScrollKey="";savedScrollPosition=0;render();}
+    private void chooseLibraryPageSize(){
+        int[] sizes=ForjaLibraryView.PAGE_SIZES;String[] labels=new String[sizes.length];int selected=0;
+        for(int i=0;i<sizes.length;i++){labels[i]=sizes[i]+" jogos";if(sizes[i]==viewOptions.pageSize())selected=i;}
+        new AlertDialog.Builder(this).setTitle("Jogos por página").setSingleChoiceItems(labels,selected,(d,w)->{d.dismiss();viewOptions.pageSize(sizes[w]);gamePage=0;render();}).setNegativeButton("Cancelar",null).show();
     }
     private void chooseSettingsConsole(){ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)names.add(group[i]);new AlertDialog.Builder(this).setTitle("Configurações do console").setItems(names.toArray(new String[0]),(d,w)->{settingsConsole=names.get(w);openSection("consoleSettings");}).setNegativeButton("Cancelar",null).show();}
     private void chooseSettingsGame(){if(games.isEmpty()){toast("Adicione um jogo primeiro.");return;}String[] names=new String[games.size()];for(int i=0;i<games.size();i++)names[i]=games.get(i).name+" · "+games.get(i).system;ArrayList<Game> list=new ArrayList<>(games);new AlertDialog.Builder(this).setTitle("Configuração individual").setItems(names,(d,w)->openGameSettings(list.get(w))).setNegativeButton("Cancelar",null).show();}
@@ -393,14 +422,16 @@ public class MainActivity extends Activity {
             if(include&&visiblePlatform(g.system)&&g.name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))list.add(g);
         }
         boolean history=!globalSearch&&system==null&&libraryTab==ForjaLibraryChrome.HISTORY;
-        String pageKey=viewSection()+"\n"+filter+"\n"+viewOptions.mode(viewSection())+"\n"+viewOptions.sort(viewSection(),history)+"\n"+viewOptions.descending(viewSection(),history);
+        String pageKey=viewSection()+"\n"+filter+"\n"+viewOptions.mode(viewSection())+"\n"+viewOptions.sort(viewSection(),history)+"\n"+viewOptions.descending(viewSection(),history)+"\n"+viewOptions.loadMode()+"\n"+viewOptions.pageSize();
         if(!gamePageSection.equals(pageKey)){gamePageSection=pageKey;gamePage=0;}
         list.sort(ForjaLibraryView.order(viewOptions.sort(viewSection(),history),viewOptions.descending(viewSection(),history)));
         if(list.isEmpty()){
             TextView t=text(!filter.isEmpty()?"Nenhum resultado":system==null&&!globalSearch&&libraryTab==ForjaLibraryChrome.FAVORITES?"Nenhum favorito":system==null&&!globalSearch&&libraryTab==ForjaLibraryChrome.HISTORY?"Nenhum jogo iniciado":"Nenhum jogo adicionado",16,fg);t.setGravity(Gravity.CENTER);body.addView(t,new LinearLayout.LayoutParams(-1,dp(100)));
             if(system!=null&&!globalSearch)body.addView(action("Adicionar jogo",this::importMenu));
         }
-        int columns=gridColumns(),pageSize=Math.max(columns,(GAME_PAGE_SIZE/columns)*columns);
+        if(list.isEmpty())return;
+        if(viewOptions.loadMode()==0){continuousLibrary(list,pageKey);return;}
+        int columns=gridColumns(),pageSize=viewOptions.loadMode()==1?Math.max(1,list.size()):viewOptions.pageSize();
         int pages=Math.max(1,(list.size()+pageSize-1)/pageSize);gamePage=Math.max(0,Math.min(gamePage,pages-1));
         int start=gamePage*pageSize,end=Math.min(list.size(),start+pageSize);
         if(pages>1){TextView summary=text(list.size()+" jogos • "+(gamePage+1)+"/"+pages,12,gold);summary.setPadding(dp(8),dp(6),dp(8),dp(6));body.addView(summary);if(gamePage>0)body.addView(action("Página anterior",()->{gamePage--;render();}));}
@@ -408,15 +439,61 @@ public class MainActivity extends Activity {
         for(int index=start;index<end;index++){
             Game g=list.get(index);
             if(n%columns==0)r=gridRow();
-            boolean vn="Visual Novel".equals(g.system);
-            android.graphics.Bitmap image=cover(g);
-            LinearLayout card=tile((g.favorite?"★ ":"")+g.name+(g.version.isEmpty()?"":" · "+g.version),globalSearch||system==null?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
-            card.setOnLongClickListener(v->{gameOptions(g);return true;});
-            TextView more=action("⋮",()->gameOptions(g));more.setTextSize(20);more.setPadding(0,0,0,0);more.setBackground(rounded(0xdd222222,6));more.setContentDescription("Opções de "+g.name);if(isList())card.addView(more,new LinearLayout.LayoutParams(dp(36),dp(44)));else ((FrameLayout)card.getChildAt(0)).addView(more,new FrameLayout.LayoutParams(dp(36),dp(40),Gravity.TOP|Gravity.RIGHT));
+            GameCell cell=new GameCell();cell.bind(g);LinearLayout card=cell.card;
             addCell(r,card);n++;
         }
         if(n%columns!=0)fillGrid(r,n%columns);
         if(gamePage+1<pages)body.addView(action("Próxima página",()->{gamePage++;render();}));
+    }
+    /** GridView obtains only visible rows and recycles the same child views.
+     * Keep the existing six display sizes and use a single column in list mode. */
+    private void continuousLibrary(List<Game> list,String key){
+        GridView grid=new GridView(this);grid.setNumColumns(gridColumns());grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setVerticalSpacing(dp(8));grid.setHorizontalSpacing(dp(8));grid.setGravity(Gravity.CENTER);
+        grid.setClipToPadding(false);grid.setPadding(dp(4),dp(4),dp(4),dp(4));grid.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        grid.setSelector(android.R.color.transparent);
+        final ArrayList<Game> data=new ArrayList<>(list);
+        grid.setAdapter(new BaseAdapter(){
+            @Override public int getCount(){return data.size();}
+            @Override public Game getItem(int position){return data.get(position);}
+            @Override public long getItemId(int position){return position;}
+            @Override public View getView(int position,View convertView,ViewGroup parent){
+                GameCell cell=convertView!=null&&convertView.getTag() instanceof GameCell?(GameCell)convertView.getTag():new GameCell();
+                cell.bind(getItem(position));return cell.card;
+            }
+        });
+        grid.setOnItemClickListener((p,v,position,id)->openLibraryGame(data.get(position)));
+        grid.setOnItemLongClickListener((p,v,position,id)->{gameOptions(data.get(position));return true;});
+        continuousGrid=grid;continuousKey=key;body.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+        if(key.equals(savedScrollKey)&&savedScrollPosition>0)grid.setSelection(Math.min(data.size()-1,savedScrollPosition));
+    }
+    private void openLibraryGame(Game g){if("Visual Novel".equals(g.system))playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);}
+    private final class GameCell {
+        final LinearLayout card;
+        final TextView title,subtitle,fallback,more;
+        final ImageView image;
+        GameCell(){
+            boolean list=isList();
+            card=tile("","",null,"",()->{});
+            FrameLayout art=(FrameLayout)card.getChildAt(0);
+            fallback=(TextView)art.getChildAt(0);
+            image=new ImageView(MainActivity.this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);art.addView(image,0,new FrameLayout.LayoutParams(-1,-1));
+            LinearLayout words=(LinearLayout)card.getChildAt(1);title=(TextView)words.getChildAt(0);subtitle=(TextView)words.getChildAt(1);
+            more=action("⋮",()->{});more.setTextSize(20);more.setPadding(0,0,0,0);more.setBackground(rounded(0xdd222222,6));
+            if(list)card.addView(more,new LinearLayout.LayoutParams(dp(36),dp(44)));
+            else art.addView(more,new FrameLayout.LayoutParams(dp(36),dp(40),Gravity.TOP|Gravity.RIGHT));
+            card.setTag(this);
+        }
+        void bind(Game g){
+            boolean vn="Visual Novel".equals(g.system);
+            String name=(g.favorite?"★ ":"")+g.name+(g.version.isEmpty()?"":" · "+g.version);
+            title.setText(name);subtitle.setText(globalSearch||system==null?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente");
+            android.graphics.Bitmap bitmap=cover(g);
+            image.setImageBitmap(bitmap);image.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
+            fallback.setText(vn?"VN":"JOGO");fallback.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
+            card.setContentDescription(name);card.setOnClickListener(v->openLibraryGame(g));card.setOnLongClickListener(v->{gameOptions(g);return true;});
+            more.setContentDescription("Opções de "+g.name);more.setOnClickListener(v->gameOptions(g));
+        }
     }
     private void queueAutoCover(Game g){
         if(!PcGameValidator.pc(g.system)||!RenPyGames.hasStorageAccess(this)||coverWorker.isShutdown()||coverFile(g).isFile()||autoCoverFile(g).isFile())return;
@@ -428,7 +505,7 @@ public class MainActivity extends Activity {
         });}catch(java.util.concurrent.RejectedExecutionException full){coverAttempts.remove(key);}
     }
     private final android.os.Handler coverRefreshHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable coverRefresh=()->{if(!isFinishing()&&!isDestroyed()&&!scanning&&sectionPage.isEmpty())render();};
+    private final Runnable coverRefresh=()->{if(!isFinishing()&&!isDestroyed()&&!scanning&&sectionPage.isEmpty()){if(continuousGrid!=null&&continuousGrid.getAdapter() instanceof BaseAdapter)((BaseAdapter)continuousGrid.getAdapter()).notifyDataSetChanged();else render();}};
     private void scheduleCoverRefresh(){coverRefreshHandler.removeCallbacks(coverRefresh);coverRefreshHandler.postDelayed(coverRefresh,250);
     }
     @Override protected void onDestroy(){coverRefreshHandler.removeCallbacks(coverRefresh);coverWorker.shutdownNow();artworkCache.evictAll();super.onDestroy();}
