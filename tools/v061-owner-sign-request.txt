@@ -1,0 +1,4 @@
+Forja v0.6.1: solicitação da etapa 10 após vistoria automatizada aprovada.
+Código validado: 93f9b6bdf47bc2bc79b00d8b6254aefd4fe3e828
+Validação integrada e visual: 48994835883.
+A aprovação manual no ambiente protegido forja-signing permanece obrigatória. Somente rascunho pessoal, sem publicação. Teste físico e orientação horizontal pendentes.
