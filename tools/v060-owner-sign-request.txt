@@ -1,0 +1,4 @@
+Forja v0.6.0: solicitação de início da verificação protegida, após titular informar que configurou a branch autorizada.
+Código aprovado: 470a72d38b67bffae68f4bf7eddf480ed50c4d4c
+Validações: 48920075292 e 48920075315.
+Não constitui aprovação do ambiente: revisão manual do titular continua obrigatória. Somente rascunho pessoal; sem publicação.
