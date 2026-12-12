@@ -124,15 +124,23 @@ public class MainActivity extends Activity {
         if("files".equals(sectionPage)&&fileFolder!=null)try{java.io.File base=ForjaFolders.root();if(!fileFolder.equals(base)){fileFolder=fileFolder.getParentFile();filePage=0;fileQuery="";render();return;}}catch(Exception ignored){}
         sectionPage=sectionBack.isEmpty()?"":sectionBack.pop();sectionGeneration++;render();
     }
+    private boolean settingsSection(){return Arrays.asList("settings","consoleSettings","gameSettings","settingsGallery","settingsControls","settingsResources","settingsSystem","settingsPerformance").contains(sectionPage);}
+    private ForjaLibraryDialogs libraryDialogs(){return new ForjaLibraryDialogs(this);}
     private void renderSection(){
         int generation=++sectionGeneration;
-        String title="profiles".equals(sectionPage)?"Perfis":"files".equals(sectionPage)?"Arquivos":"consoleSettings".equals(sectionPage)?"Configurações • "+settingsConsole:"gameSettings".equals(sectionPage)?"Configuração individual":"Configurações";
+        String title="profiles".equals(sectionPage)?"Perfis":"files".equals(sectionPage)?"Arquivos":"consoleSettings".equals(sectionPage)?"Configurações do console":"gameSettings".equals(sectionPage)?"Configurações do jogo":"settingsGallery".equals(sectionPage)?"Galeria de jogos":"settingsControls".equals(sectionPage)?"Controles":"settingsResources".equals(sectionPage)?"Biblioteca e recursos":"settingsSystem".equals(sectionPage)?"Sistema":"settingsPerformance".equals(sectionPage)?"Desempenho":"Configurações";
         ForjaSectionPage p=new ForjaSectionPage(this,title,this::closeSection);
+        if(settingsSection()){int scope="consoleSettings".equals(sectionPage)?1:"gameSettings".equals(sectionPage)?2:0;p.scopes(scope,scope==1?"Console: "+settingsConsole:scope==2&&settingsGame!=null?"Jogo: "+settingsGame.name:"Gerais",!games.isEmpty(),()->switchSettingsScope("settings"),this::chooseSettingsConsole,this::chooseSettingsGame);}
         switch(sectionPage){
             case "files":renderFiles(p,generation);break;
             case "profiles":renderProfiles(p,generation);break;
             case "consoleSettings":renderConsoleSettings(p);break;
             case "gameSettings":renderGameSettings(p,settingsGame);break;
+            case "settingsGallery":renderGallerySettings(p);break;
+            case "settingsControls":renderControlSettings(p);break;
+            case "settingsResources":renderResourceSettings(p);break;
+            case "settingsSystem":renderSystemSettings(p);break;
+            case "settingsPerformance":renderPerformanceSettings(p);break;
             default:renderGeneralSettings(p);
         }
     }
@@ -272,17 +280,47 @@ public class MainActivity extends Activity {
             if(w==3)new AlertDialog.Builder(this).setTitle("Excluir perfil?").setMessage("O perfil e seus vínculos serão removidos. Os saves e arquivos dos jogos não serão alterados.").setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(x,y)->profileOperation(s->s.delete(p.id,true))).show();
         }).setNegativeButton("Fechar",null).show();
     }
+    private void switchSettingsScope(String page){
+        if(scanning){toast("Operação em andamento.");return;}
+        if(!settingsSection()){openSection(page);return;}
+        // A scope change replaces the current settings branch, not the library back stack.
+        while(!sectionBack.isEmpty()&&Arrays.asList("settings","consoleSettings","gameSettings","settingsGallery","settingsControls","settingsResources","settingsSystem","settingsPerformance").contains(sectionBack.peek()))sectionBack.pop();
+        sectionPage=page;render();
+    }
     private void renderGeneralSettings(ForjaSectionPage p){
-        p.heading("Escopo");
-        p.row("Gerais","Aplicativo e armazenamento",null);
-        p.row("Console","Selecionar plataforma",()->chooseSettingsConsole());
-        p.row("Jogo","Selecionar jogo da biblioteca",()->chooseSettingsGame());
-        p.heading("Controles");p.row("Configurações gerais dos controles","Layout, aparência, mapeamentos, combos e teclado",()->editDefaultsDraft(null));p.row("Perfis",null,this::profileInventory);
-        p.heading("Biblioteca");
-        p.row("Carregamento de jogos",ForjaLibraryView.LOAD_MODES[viewOptions.loadMode()],this::chooseLibraryLoadMode);
+        p.heading("Interface");
+        p.row("Galeria de jogos","Visualização e carregamento da biblioteca",()->openSection("settingsGallery"));
+        p.heading("Emulação");
+        p.row("Desempenho","Predefinições e ajustes por motor",()->openSection("settingsPerformance"));
+        p.row("Controles","Layout, mapeamentos, combos e teclado",()->openSection("settingsControls"));
+        p.row("Sistema","Motores instalados e diagnóstico",()->openSection("settingsSystem"));
+        p.heading("Biblioteca e recursos");
+        p.row("Biblioteca e importação","Gerenciar arquivos e localização dos jogos",()->openSection("settingsResources"));
+        p.row("Gerenciar arquivos","Documents/.Forja",this::openFiles);
+        p.heading("Outros");
+        p.row("Sobre","Forja "+versionLabel()+" · Gratuito, sem anúncios e sem compras",()->libraryDialogs().show(libraryDialogs().builder("Sobre o Forja").setMessage("Reconstrução nativa do aplicativo. Motores são habilitados conforme sua integração.").setPositiveButton("Fechar",null)));
+    }
+    private void renderGallerySettings(ForjaSectionPage p){
+        p.heading("Biblioteca");p.row("Carregamento de jogos",ForjaLibraryView.LOAD_MODES[viewOptions.loadMode()],this::chooseLibraryLoadMode);
         if(viewOptions.loadMode()==2)p.row("Jogos por página",Integer.toString(viewOptions.pageSize()),this::chooseLibraryPageSize);
-        p.heading("Sistema e armazenamento");p.row("Autorizar acesso aos arquivos",null,this::requestStorageAccess);p.row("Pasta do Forja","Documents/.Forja",this::openFiles);
-        p.heading("Sobre");p.row("Forja "+versionLabel(),"Gratuito, sem anúncios e sem compras",()->new AlertDialog.Builder(this).setTitle("Forja").setMessage("Reconstrução nativa do aplicativo. Motores são habilitados conforme sua integração.").setPositiveButton("OK",null).show());
+        p.note("Os seis modos de exibição e a ordenação são memorizados separadamente em cada tela da biblioteca.");
+    }
+    private void renderControlSettings(ForjaSectionPage p){
+        p.heading("Personalização");p.row("Configurações gerais dos controles","Layout, aparência, mapeamentos, combos e teclado",()->editDefaultsDraft(null));p.row("Perfis de controle","Criar, duplicar, vincular e aplicar perfis",this::profileInventory);
+        p.note("Use Console ou Jogo para ajustar o escopo. O perfil universal tem prioridade enquanto ativo.");
+    }
+    private void renderResourceSettings(ForjaSectionPage p){
+        p.heading("Biblioteca");p.row("Autorizar acesso aos arquivos",null,this::requestStorageAccess);p.row("Pasta do Forja","Documents/.Forja",this::openFiles);
+        p.note("Para importar ou atualizar jogos, utilize a biblioteca. Os arquivos originais são preservados ao copiar.");
+    }
+    private void renderPerformanceSettings(ForjaSectionPage p){
+        p.heading("Visual Novel");p.row("Ren’Py 7 / 8","Desempenho e animações",()->editRenPyConfig(null));
+        p.heading("RPG Maker");p.row("XP / VX / VX Ace","Desempenho",()->RpgClassicPerformance.editGeneral(this));p.row("MV / MZ","Desempenho",()->RpgModernPerformance.editGeneral(this));
+    }
+    private void renderSystemSettings(ForjaSectionPage p){
+        p.heading("Motores");p.row("Visual Novel","Ren’Py 8.5"+(legacyAvailable()?" e 7.8.7":""),()->{settingsConsole="Visual Novel";switchSettingsScope("consoleSettings");});
+        p.row("RPG Maker","XP / VX / VX Ace / MV / MZ",()->{settingsConsole="RPG Maker";switchSettingsScope("consoleSettings");});
+        p.heading("Ferramentas avançadas");p.row("Diagnóstico Ren’Py",null,this::chooseDiagnostic);p.row("Testar Ren’Py 8.5",null,()->selfTest(false));if(legacyAvailable())p.row("Testar Ren’Py 7.8.7",null,()->selfTest(true));
     }
     private void chooseLibraryLoadMode(){
         new AlertDialog.Builder(this).setTitle("Carregamento de jogos")
@@ -299,14 +337,39 @@ public class MainActivity extends Activity {
         for(int i=0;i<sizes.length;i++){labels[i]=sizes[i]+" jogos";if(sizes[i]==viewOptions.pageSize())selected=i;}
         new AlertDialog.Builder(this).setTitle("Jogos por página").setSingleChoiceItems(labels,selected,(d,w)->{d.dismiss();viewOptions.pageSize(sizes[w]);gamePage=0;render();}).setNegativeButton("Cancelar",null).show();
     }
-    private void chooseSettingsConsole(){ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)names.add(group[i]);new AlertDialog.Builder(this).setTitle("Configurações do console").setItems(names.toArray(new String[0]),(d,w)->{settingsConsole=names.get(w);openSection("consoleSettings");}).setNegativeButton("Cancelar",null).show();}
-    private void chooseSettingsGame(){if(games.isEmpty()){toast("Adicione um jogo primeiro.");return;}String[] names=new String[games.size()];for(int i=0;i<games.size();i++)names[i]=games.get(i).name+" · "+games.get(i).system;ArrayList<Game> list=new ArrayList<>(games);new AlertDialog.Builder(this).setTitle("Configuração individual").setItems(names,(d,w)->openGameSettings(list.get(w))).setNegativeButton("Cancelar",null).show();}
+    private void chooseSettingsConsole(){
+        if(scanning)return;
+        if("consoleSettings".equals(sectionPage)&&settingsConsole!=null){/* allow a new console selection */}
+        ForjaLibraryDialogs ui=libraryDialogs();LinearLayout content=ui.column();EditText search=new EditText(this);search.setSingleLine();search.setTextSize(14);search.setHint("Pesquisar fabricante ou console");content.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
+        LinearLayout entries=ui.column();ScrollView scroll=ui.scroll(entries);content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(compactLibrary()?150:360),getResources().getDisplayMetrics().heightPixels/2)));
+        AlertDialog dialog=ui.builder("Escolher console ou plataforma").setView(content).setNegativeButton("Cancelar",null).create();
+        Runnable draw=()->{entries.removeAllViews();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);for(String manufacturer:new String[]{"Nintendo","Sony","Atari","SEGA","PC","Celular"})for(String[] group:Systems.GROUPS){if(!manufacturer.equals(group[0]))continue;boolean added=false;for(int i=1;i<group.length;i++){final String name=group[i];if(!(displayFamily(manufacturer)+" "+name).toLowerCase(Locale.ROOT).contains(q))continue;if(!added){entries.addView(ui.title(displayFamily(manufacturer)));added=true;}addDialogRow(entries,name, familyIcon(manufacturer),null,()->{dialog.dismiss();settingsConsole=name;switchSettingsScope("consoleSettings");});}}if(entries.getChildCount()==0)entries.addView(ui.title("Nenhuma plataforma encontrada."));};
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){draw.run();}public void afterTextChanged(android.text.Editable e){}});
+        draw.run();ui.show(dialog);dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+    }
+    private void chooseSettingsGame(){
+        if(games.isEmpty()){toast("Adicione um jogo primeiro.");return;}
+        ForjaLibraryDialogs ui=libraryDialogs();LinearLayout content=ui.column();EditText search=new EditText(this);search.setSingleLine();search.setHint("Pesquisar jogo");search.setTextSize(14);content.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
+        LinearLayout entries=ui.column();ScrollView scroll=ui.scroll(entries);content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(compactLibrary()?150:360),getResources().getDisplayMetrics().heightPixels/2)));
+        ArrayList<Game> list=new ArrayList<>(games);list.sort(Comparator.comparing((Game g)->g.name,String.CASE_INSENSITIVE_ORDER));AlertDialog dialog=ui.builder("Selecionar jogo").setView(content).setNegativeButton("Cancelar",null).create();
+        Runnable draw=()->{entries.removeAllViews();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);int count=0;for(Game g:list){if(!(g.name+" "+g.system).toLowerCase(Locale.ROOT).contains(q))continue;if(count++>=120){entries.addView(ui.title("Refine a pesquisa para ver mais jogos."));break;}addDialogRow(entries,g.name,"game",g.system,()->{dialog.dismiss();settingsGame=g;switchSettingsScope("gameSettings");});}if(count==0)entries.addView(ui.title("Nenhum jogo encontrado."));};
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){draw.run();}public void afterTextChanged(android.text.Editable e){}});
+        draw.run();ui.show(dialog);dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+    }
+    private void addDialogRow(LinearLayout target,String label,String icon,String subtitle,Runnable action){
+        LinearLayout r=row();r.setPadding(dp(14),dp(compactLibrary()?6:10),dp(14),dp(compactLibrary()?6:10));r.setMinimumHeight(dp(compactLibrary()?38:48));r.setBackground(ForjaVisual.press(this,0xff2c2c2c,0,0));
+        r.addView(ForjaVisual.icon(this,icon,gold),new LinearLayout.LayoutParams(dp(20),dp(20)));LinearLayout words=column();words.setPadding(dp(12),0,0,0);words.addView(text(label,compactLibrary()?13:15,fg));if(subtitle!=null&&!subtitle.isEmpty())words.addView(text(subtitle,11,ForjaVisual.MUTED));r.addView(words,new LinearLayout.LayoutParams(0,-2,1));r.addView(ForjaVisual.icon(this,"chev",ForjaVisual.MUTED),new LinearLayout.LayoutParams(dp(16),dp(16)));r.setContentDescription(label);r.setFocusable(true);r.setOnClickListener(v->action.run());target.addView(r);
+    }
     private void openGameSettings(Game g){settingsGame=g;openSection("gameSettings");}
     private void renderConsoleSettings(ForjaSectionPage p){
-        if("Visual Novel".equals(settingsConsole)){p.heading("Desempenho");p.row("Desempenho e animações",null,()->editRenPyConfig(null));p.heading("Motor e compatibilidade");p.row("Diagnóstico Ren’Py",null,this::chooseDiagnostic);p.row("Testar Ren’Py 8.5",null,()->selfTest(false));if(legacyAvailable())p.row("Testar Ren’Py 7.8.7",null,()->selfTest(true));}
-        else if("RPG Maker".equals(settingsConsole)){p.heading("Desempenho");p.row("XP / VX / VX Ace",null,()->RpgClassicPerformance.editGeneral(this));p.row("MV / MZ",null,()->RpgModernPerformance.editGeneral(this));}
-        else p.note("Motor ainda não integrado.");
-        if(PcGameValidator.pc(settingsConsole)){p.heading("Controles");p.row("Configurações dos controles","Layout, aparência, mapeamentos, combos e teclado",this::chooseConsoleDefaults);p.row("Perfis do console",null,this::consoleProfiles);}
+        p.note("Console: "+settingsConsole);if(!PcGameValidator.pc(settingsConsole)){p.note("Motor ainda não integrado.");return;}
+        p.heading("Configurações do console");
+        if("Visual Novel".equals(settingsConsole))p.row("Desempenho","Ren’Py 7 / 8",()->editRenPyConfig(null));
+        else{p.row("Desempenho • XP / VX / VX Ace",null,()->RpgClassicPerformance.editGeneral(this));p.row("Desempenho • MV / MZ",null,()->RpgModernPerformance.editGeneral(this));}
+        p.row("Controles","Layout, aparência, mapeamentos, combos e teclado",this::chooseConsoleDefaults);p.row("Perfis de controle","Perfis do console",this::consoleProfiles);
+        p.heading("Motor e compatibilidade");
+        if("Visual Novel".equals(settingsConsole)){p.row("Diagnóstico Ren’Py",null,this::chooseDiagnostic);p.row("Testar Ren’Py 8.5",null,()->selfTest(false));if(legacyAvailable())p.row("Testar Ren’Py 7.8.7",null,()->selfTest(true));}
+        else p.note("XP, VX, VX Ace, MV e MZ. A configuração de compatibilidade é individual por jogo.");
     }
     private void chooseGameProfile(Game g){
         if(profileBusy){toast("Operação em andamento.");return;}
@@ -359,10 +422,20 @@ public class MainActivity extends Activity {
     }
     private void renderGameSettings(ForjaSectionPage p,Game g){
         if(g==null){p.note("Nenhum jogo selecionado.");return;}p.note(g.name+" · "+g.system);
-        if(PcGameValidator.pc(g.system)){p.heading("Tradução");p.row("Central de tradução","Preparar, exportar, importar e revisar",()->translationOptions(g));p.heading("Controles");p.row("Configuração dos controles","Criar, editar ou vincular perfil deste jogo",()->chooseGameProfile(g));p.note("Ajustes locais do jogo têm prioridade, exceto quando o perfil universal está ativo.");}
-        if("Visual Novel".equals(g.system)){p.heading("Configuração");p.row(GameData.hasConfig(this,g)?"Editar configuração":"Criar configuração",null,()->editRenPyConfig(g));if(GameData.hasConfig(this,g))p.row("Usar configuração geral",null,()->new AlertDialog.Builder(this).setMessage("Remover somente a configuração individual?").setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",(d,w)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}}).show());p.heading("Motor");if(legacyAvailable()){p.row("Motor do jogo",null,()->chooseEngine(g));p.row("Executar com Ren’Py 7",null,()->playRenPy(g,RenPyEngineChoice.LEGACY));}}
-        else if("RPG Maker".equals(g.system)){p.heading("Desempenho");p.row("XP / VX / VX Ace",null,()->RpgClassicPerformance.editGame(this,g.name,g.uri));p.row("MV / MZ",null,()->RpgModernPerformance.editGame(this,g));p.heading("Compatibilidade");p.row("MV / MZ",null,()->RpgModernConfig.edit(this,g));p.row("Preparar configuração RGSS",null,()->prepareRpgLaunch(g));p.heading("Controles");p.row("Preferências dos controles RGSS",null,()->rpgControlsConfig(g));}
-        else p.note("Motor ainda não integrado.");
+        if(!PcGameValidator.pc(g.system)){p.note("Motor ainda não integrado.");return;}
+        boolean vn="Visual Novel".equals(g.system);
+        p.heading("Personalização");
+        if(vn){p.row("Configuração individual",GameData.hasConfig(this,g)?"Editar configuração própria":"Criar configuração própria",()->editRenPyConfig(g));if(GameData.hasConfig(this,g))p.row("Usar configuração geral","Remover somente a configuração de desempenho individual",()->libraryDialogs().confirm("Remover configuração?","Somente a configuração individual de desempenho será removida. Os arquivos e saves do jogo serão mantidos.","Confirmar",()->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}}));}
+        else{p.row("Desempenho • XP / VX / VX Ace",null,()->RpgClassicPerformance.editGame(this,g.name,g.uri));p.row("Desempenho • MV / MZ",null,()->RpgModernPerformance.editGame(this,g));}
+        p.row("Controles","Criar, editar ou vincular perfil deste jogo",()->chooseGameProfile(g));
+        if(!vn)p.row("Preferências dos controles RGSS",null,()->rpgControlsConfig(g));
+        p.note("Ajustes locais do jogo têm prioridade, exceto quando o perfil universal está ativo.");
+        p.heading("Motor e compatibilidade");
+        if(vn){if(legacyAvailable()){p.row("Motor do jogo",null,()->chooseEngine(g));p.row("Executar com Ren’Py 7",null,()->playRenPy(g,RenPyEngineChoice.LEGACY));}}
+        else{p.row("Compatibilidade MV / MZ",null,()->RpgModernConfig.edit(this,g));p.row("Preparar configuração RGSS",null,()->prepareRpgLaunch(g));}
+        p.heading("Tradução e recursos");p.row("Tradução","Preparar, exportar, importar e revisar",()->translationOptions(g));p.row("Vincular dados existentes",null,()->linkData(g));
+        if(!vn){p.heading("Salvamentos");p.row("Cópias dos saves",null,()->rpgSaveCopies(g));p.row("Abrir recuperação RGSS",null,()->openRpgRecovery(g));}
+        p.row("Propriedades",null,()->details(g));
     }
     private void recordLaunch(Game g){if(g!=null){g.lastLaunch=System.currentTimeMillis();if(g.playCount<Long.MAX_VALUE)g.playCount++;save();}}
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
@@ -803,7 +876,10 @@ public class MainActivity extends Activity {
     }
     private void details(Game g){
         if("RPG Maker".equals(g.system)){rpgDetails(g);return;}
-        new AlertDialog.Builder(this).setTitle(g.name).setMessage(g.system+"\n\n"+g.uri+"\n\n"+("Visual Novel".equals(g.system)?"Motores Ren’Py 7/8 disponíveis.":"Motor ainda não integrado.")).setPositiveButton("Fechar",null).setNegativeButton("Remover da biblioteca",(d,w)->new AlertDialog.Builder(this).setMessage("Remover somente da biblioteca? O arquivo original será mantido.").setPositiveButton("Remover",(a,b)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show()).show();}
+        ForjaLibraryDialogs ui=libraryDialogs();LinearLayout panel=ui.column();
+        ui.property(panel,"Nome",g.name);ui.property(panel,"Plataforma",g.system);ui.property(panel,"Versão",g.version);ui.property(panel,"Origem",g.uri);ui.property(panel,"Sessões registradas",Long.toString(g.playCount));ui.property(panel,"Motor","Visual Novel".equals(g.system)?"Ren’Py 7 / 8":"Motor ainda não integrado.");
+        ui.show(ui.builder("Propriedades").setView(ui.scroll(panel)).setPositiveButton("Fechar",null).setNegativeButton("Remover",(d,w)->confirmRemove(g)));
+    }
     private void prepareRpgLaunch(Game g){
         if(scanning){toast("Tarefa em andamento.");return;}
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
@@ -999,7 +1075,7 @@ public class MainActivity extends Activity {
             final String result=report;
             runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){
                 scanning=false;render();
-                new AlertDialog.Builder(this).setTitle(g.name).setMessage(result).setPositiveButton("OK",null).show();
+                ForjaLibraryDialogs ui=libraryDialogs();LinearLayout panel=ui.column();ui.property(panel,"Nome",g.name);ui.property(panel,"Plataforma",g.system);ui.property(panel,"Identificação e origem",result);ui.show(ui.builder("Propriedades").setView(ui.scroll(panel)).setPositiveButton("Fechar",null));
             }});
         },"forja-rpg-details").start();
     }
@@ -1027,9 +1103,9 @@ public class MainActivity extends Activity {
                 return v;
             }
         };
-        new AlertDialog.Builder(this).setTitle(title).setAdapter(adapter,(dialog,position)->{
+        ForjaLibraryDialogs ui=libraryDialogs();ui.show(ui.builder(title).setAdapter(adapter,(dialog,position)->{
             if(adapter.isEnabled(position))selected.accept(entries.get(position));
-        }).setNegativeButton("Fechar",null).show();
+        }).setNegativeButton("Fechar",null));
     }
     private String referenceMenuIcon(String label){
         if("Visualização".equals(label))return "grid";
@@ -1090,7 +1166,7 @@ public class MainActivity extends Activity {
             }
         }
         TextView note=text("A preferência é salva separadamente nesta tela.",11,ForjaVisual.MUTED);note.setPadding(0,dp(8),0,0);panel.addView(note);
-        new AlertDialog.Builder(this).setTitle("Visualização").setView(panel).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{viewOptions.mode(key,chosen[0]);render();}).show();
+        ForjaLibraryDialogs ui=libraryDialogs();ui.show(ui.builder("Visualização").setView(ui.scroll(panel)).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{viewOptions.mode(key,chosen[0]);render();}));
     }
     private final class ViewPreview extends View{
         private final int mode;private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -1107,9 +1183,14 @@ public class MainActivity extends Activity {
         RadioGroup fields=new RadioGroup(this);for(int i=0;i<labels.length;i++){RadioButton r=new RadioButton(this);r.setId(View.generateViewId());r.setText(labels[i]);r.setTextSize(14);r.setTag(i);fields.addView(r);if(i==choice[0])fields.check(r.getId());}
         fields.setOnCheckedChangeListener((g,id)->{View v=g.findViewById(id);if(v!=null)choice[0]=(Integer)v.getTag();});panel.addView(fields);
         panel.addView(text("Direção",13,gold));RadioGroup directions=new RadioGroup(this);directions.setOrientation(RadioGroup.HORIZONTAL);RadioButton asc=new RadioButton(this),desc=new RadioButton(this);asc.setId(View.generateViewId());desc.setId(View.generateViewId());asc.setText("↑ Crescente");desc.setText("↓ Decrescente");directions.addView(asc);directions.addView(desc);directions.check((cat?viewOptions.categoryDescending(key):viewOptions.descending(key,history))?desc.getId():asc.getId());panel.addView(directions);
-        ScrollView scroll=new ScrollView(this);scroll.addView(panel);new AlertDialog.Builder(this).setTitle("Ordenar").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{boolean reverse=directions.getCheckedRadioButtonId()==desc.getId();if(cat)viewOptions.categorySort(key,choice[0],reverse);else viewOptions.sort(key,choice[0],reverse);render();}).show();
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);ForjaLibraryDialogs ui=libraryDialogs();ui.show(ui.builder("Ordenar").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{boolean reverse=directions.getCheckedRadioButtonId()==desc.getId();if(cat)viewOptions.categorySort(key,choice[0],reverse);else viewOptions.sort(key,choice[0],reverse);render();}));
     }
-    private void platformFilter(){ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)names.add(group[i]);boolean[] checked=new boolean[names.size()];for(int i=0;i<checked.length;i++)checked[i]=visiblePlatform(names.get(i));new AlertDialog.Builder(this).setTitle("Filtrar plataformas").setMultiChoiceItems(names.toArray(new String[0]),checked,(d,w,on)->checked[w]=on).setNegativeButton("Cancelar",null).setNeutralButton("Mostrar todas",(d,w)->{hiddenPlatforms=new HashSet<>();viewOptions.hidden(hiddenPlatforms);render();}).setPositiveButton("Aplicar",(d,w)->{Set<String> hidden=new HashSet<>();for(int i=0;i<checked.length;i++)if(!checked[i])hidden.add(names.get(i));hiddenPlatforms=hidden;viewOptions.hidden(hidden);render();}).show();}
+    private void platformFilter(){
+        ForjaLibraryDialogs ui=libraryDialogs();Set<String> draft=new HashSet<>(hiddenPlatforms);LinearLayout content=ui.column();EditText search=new EditText(this);search.setSingleLine();search.setTextSize(14);search.setHint("Pesquisar fabricante ou console");content.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));LinearLayout entries=ui.column();content.addView(ui.scroll(entries),new LinearLayout.LayoutParams(-1,Math.min(dp(compactLibrary()?140:360),getResources().getDisplayMetrics().heightPixels/2)));
+        Runnable draw=()->{entries.removeAllViews();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);for(String manufacturer:new String[]{"Nintendo","Sony","Atari","SEGA","PC","Celular"})for(String[] group:Systems.GROUPS){if(!manufacturer.equals(group[0]))continue;boolean added=false;for(int i=1;i<group.length;i++){final String name=group[i];if(!(displayFamily(manufacturer)+" "+name).toLowerCase(Locale.ROOT).contains(q))continue;if(!added){entries.addView(ui.title(displayFamily(manufacturer)));added=true;}CheckBox check=new CheckBox(this);check.setText(name);check.setTextSize(14);check.setChecked(!draft.contains(name));check.setOnCheckedChangeListener((button,checked)->{if(checked)draft.remove(name);else draft.add(name);});entries.addView(check,new LinearLayout.LayoutParams(-1,dp(44)));}}if(entries.getChildCount()==0)entries.addView(ui.title("Nenhuma plataforma encontrada."));};
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){draw.run();}public void afterTextChanged(android.text.Editable e){}});
+        draw.run();AlertDialog dialog=ui.builder("Filtrar plataformas").setView(content).setNegativeButton("Cancelar",null).setNeutralButton("Mostrar todas",null).setPositiveButton("Aplicar",(d,w)->{hiddenPlatforms=new HashSet<>(draft);viewOptions.hidden(hiddenPlatforms);render();}).create();ui.show(dialog);dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v->{draft.clear();draw.run();});dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+    }
     private void settings(){openSection("settings");}
     private void emulatorSettings(){
         if("RPG Maker".equals(system)){
@@ -1372,7 +1453,7 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){translationBusy=false;updateTranslationPanel(g);if(translationStatus!=null)translationStatus.append("\n"+result);}});
         },"forja-translation-transfer").start();
     }
-    private void confirmRemove(Game g){new AlertDialog.Builder(this).setTitle(g.name).setMessage("Remover somente da biblioteca? Os arquivos do jogo e os dados salvos serão mantidos. Uma nova busca pode adicioná-lo novamente.").setPositiveButton("Remover",(d,w)->{games.remove(g);save();render();}).setNegativeButton("Cancelar",null).show();}
+    private void confirmRemove(Game g){libraryDialogs().confirm("Remover jogo da biblioteca?",g.name+"\n\nOs arquivos do jogo e os dados salvos serão mantidos. Uma nova busca pode adicioná-lo novamente.","Remover",()->{games.remove(g);save();render();});}
     private void chooseEngine(Game g){
         if(scanning){toast("Tarefa em andamento.");return;}
         if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
@@ -1485,7 +1566,7 @@ public class MainActivity extends Activity {
     }
     private void scanMenu(){
         if(scanning){toast("Busca em andamento.");return;}
-        new AlertDialog.Builder(this).setTitle("Atualizar biblioteca").setItems(new String[]{"Buscar na pasta .Forja","Buscar em outras pastas"},(d,w)->{if(w==0)scanManaged(system,true);else pickScan();}).show();
+        groupedMenu("Atualizar biblioteca",Arrays.asList("Buscar na pasta .Forja","Buscar em outras pastas"),choice->{if(choice.equals("Buscar na pasta .Forja"))scanManaged(system,true);else pickScan();});
     }
     private void scanManaged(String target,boolean report){
         if(scanning){if(report)toast("Busca em andamento.");return;}
@@ -1510,14 +1591,14 @@ public class MainActivity extends Activity {
     private void chooseImportSystem(){importMenu();}
     private void importMenu(){
         if(scanning){toast("Importação em andamento.");return;}
-        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo, ZIP, 7Z ou RAR","Selecionar pasta do jogo"},(d,w)->{
+        groupedMenu("Adicionar jogos",Arrays.asList("Selecionar arquivo, ZIP, 7Z ou RAR","Selecionar pasta do jogo"),choice->{int w=choice.equals("Selecionar pasta do jogo")?1:0;
             pendingSystem=system;
             if(w==1&&!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
             Intent i=new Intent(w==0?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);
             if(w==0){i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);}
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(i,w==0?FILE:FOLDER);
-        }).setNegativeButton("Cancelar",null).show();
+        });
     }
     private void imported(Game g){
         boolean added=add(g);save();selectTab(ForjaLibraryChrome.ALL);
@@ -1530,8 +1611,8 @@ public class MainActivity extends Activity {
     private void confirmCandidate(ForjaImport.Candidate c,Uri uri,String fileName,java.io.File stage){
         String info=c.system+"\n"+c.name+(c.version.isEmpty()?"":"\nVersão/revisão: "+c.version);
         if(stage!=null){
-            AlertDialog a=new AlertDialog.Builder(this).setTitle("Jogo identificado").setMessage(info+"\nO compactado original será mantido.").setNegativeButton("Cancelar",(d,w)->cleanupImport(stage)).setPositiveButton("Extrair para o Forja",(d,w)->finishImport(c,uri,fileName,stage)).create();
-            a.setOnCancelListener(d->cleanupImport(stage));a.show();return;
+            ForjaLibraryDialogs ui=libraryDialogs();AlertDialog a=ui.builder("Jogo identificado").setMessage(info+"\nO compactado original será mantido.").setNegativeButton("Cancelar",(d,w)->cleanupImport(stage)).setPositiveButton("Extrair para o Forja",(d,w)->finishImport(c,uri,fileName,stage)).create();
+            a.setOnCancelListener(d->cleanupImport(stage));ui.show(a);return;
         }
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
         labels.add("Manter no local");actions.add(()->imported(c.game(uri.toString())));
@@ -1544,7 +1625,7 @@ public class MainActivity extends Activity {
                 .setMessage("Os arquivos sairão do local original e ficarão na pasta do console em Documents/.Forja. Não será criada uma segunda cópia. A operação está limitada a jogos novos na memória interna.")
                 .setNegativeButton("Cancelar",(d,w)->confirmCandidate(c,uri,fileName,null)).setPositiveButton("Mover",(d,w)->finishMove(c,uri)).show());
         }catch(Exception ignored){}
-        new AlertDialog.Builder(this).setTitle(info).setItems(labels.toArray(new String[0]),(d,w)->actions.get(w).run()).setNegativeButton("Cancelar",null).show();
+        groupedMenu(info,labels,choice->{int index=labels.indexOf(choice);if(index>=0)actions.get(index).run();});
     }
     private void finishMove(ForjaImport.Candidate c,Uri uri){
         if(scanning)return;

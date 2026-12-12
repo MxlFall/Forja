@@ -35,6 +35,10 @@ public final class ForjaVisual {
     public static String rowIcon(String label){
         String s=label.toLowerCase(java.util.Locale.ROOT);
         if(s.contains("teclado")||s.contains("mapear"))return "key";
+        if(s.contains("galeria")||s.contains("aparência"))return "grid";
+        if(s.contains("selecionar arquivo")||s.contains("buscar na pasta"))return "folder";
+        if(s.contains("copiar"))return "download";
+        if(s.contains("mover"))return "folderopen";
         if(s.contains("controle")||s.contains("perfil")||s.contains("combo")||s.contains("joystick"))return "game";
         if(s.contains("tradu")||s.contains("idioma"))return "globe";
         if(s.contains("arquivo")||s.contains("pasta"))return "folder";
