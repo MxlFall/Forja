@@ -4,6 +4,7 @@ on:
     branches: [forja-rebuild]
     paths:
       - '.github/workflows/forja-rebuild-integrated.yml'
+      - 'tools/forja_visual_smoke.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,10 +70,18 @@ jobs:
           PLATFORM=$(sdkmanager --list 2>/dev/null | grep -o "platforms;${ANDROID_PLATFORM}[^ |]*" | sort -uV | tail -1)
           test -n "$PLATFORM"
           sdkmanager --install "$PLATFORM"
+      - name: Reaproveitar payload RAR5 por versao das fontes
+        id: rar5-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/forja-rar5
+          key: forja-rar5-ubuntu24-x64-ndk25.2.9519653-d114ceee-${{ hashFiles('tools/build_rar5.sh', 'tools/forja_rar5_payload.py', 'runtime/rar5/**') }}
       - name: Compilar e validar payload RAR5 para Android
         run: |
           set -euo pipefail
-          bash tools/build_rar5.sh upstream-libarchive "$RUNNER_TEMP/rar5-android-build" "$RUNNER_TEMP/forja-rar5" android
+          if test '${{ steps.rar5-cache.outputs.cache-hit }}' != true; then
+            bash tools/build_rar5.sh upstream-libarchive "$RUNNER_TEMP/rar5-android-build" "$RUNNER_TEMP/forja-rar5" android
+          fi
           PYTHONPATH=tools python3 -c 'import sys, forja_rar5_payload as p; p.validate(sys.argv[1])' "$RUNNER_TEMP/forja-rar5"
           echo "FORJA_RAR5_PAYLOAD=$RUNNER_TEMP/forja-rar5" >> "$GITHUB_ENV"
       - name: Testar roteamento de saves no Ruby
