@@ -31,7 +31,8 @@ def hierarchy():
     raw = adb("exec-out", "cat", "/sdcard/forja-ci-window.xml")
     return ET.fromstring(raw), raw
 def nodes_for(root, label):
-    return [n for n in root.iter("node") if label in (n.get("text"), n.get("content-desc"))]
+    wanted = label.strip().casefold()
+    return [n for n in root.iter("node") if wanted in ((n.get("text") or "").strip().casefold(), (n.get("content-desc") or "").strip().casefold())]
 def wait(label, seconds=45):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -44,10 +45,19 @@ def wait(label, seconds=45):
         time.sleep(1)
     raise RuntimeError("Expected visible label missing: " + label)
 def screen(name, *labels):
-    root, raw = wait(labels[0])
-    for label in labels:
-        if not nodes_for(root, label):
-            raise RuntimeError(name + ": missing " + label)
+    end = time.monotonic() + 45
+    missing = list(labels)
+    while time.monotonic() < end:
+        try:
+            root, raw = hierarchy()
+            missing = [label for label in labels if not nodes_for(root, label)]
+            if not missing:
+                break
+        except (ET.ParseError, subprocess.SubprocessError):
+            pass
+        time.sleep(1)
+    else:
+        raise RuntimeError(name + ": missing " + ", ".join(missing))
     snapshot(name)
     (OUT / (name + ".xml")).write_bytes(raw)
     note(name + " — visible: " + ", ".join(labels))
