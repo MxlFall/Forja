@@ -40,6 +40,7 @@ public final class RpgModernActivity extends Activity {
     private boolean gameControlsShown;
     private boolean controlsBeforeEdit;
     private ScrollView drawerContainer;
+    private View menuShade;
     private String drawerPage="home";
     private FrameLayout overlay;
     private ForjaCompactKeyboard keyboard;
@@ -563,6 +564,7 @@ public final class RpgModernActivity extends Activity {
         addToolShortcuts();
         drawer=column();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));drawer.setBackgroundColor(0xf5222222);
         FrameLayout.LayoutParams dpLayout=new FrameLayout.LayoutParams(Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3)),-1,Gravity.RIGHT|Gravity.TOP);
+        menuShade=ForjaVisual.modalShade(this);root.addView(menuShade,new FrameLayout.LayoutParams(-1,-1));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);controls.bringToFront();
         root.setOnApplyWindowInsetsListener((v,insets)->{
             controls.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
@@ -1130,7 +1132,7 @@ public final class RpgModernActivity extends Activity {
     private void setGameControls(boolean visible){
         releaseKeys();gameControlsShown=visible;refreshControlVisibility();
     }
-    private void refreshControlVisibility(){if(controls!=null){boolean show=gameControlsShown&&(drawerContainer==null||drawerContainer.getVisibility()!=View.VISIBLE);if(!show)touchTimed.cancelAll();controls.showGameplay(show);}}
+    private void refreshControlVisibility(){if(controls!=null){boolean menuOpen=drawerContainer!=null&&drawerContainer.getVisibility()==View.VISIBLE;boolean show=gameControlsShown&&!menuOpen;if(!show)touchTimed.cancelAll();controls.showGameplay(show);ForjaVisual.showModal(menuShade,drawerContainer,menuOpen);}}
     private void editControlLayout(){
         if(controls==null||controls.isEditing()||nativeVideo!=null||videoContainer!=null||!canEditGameControls())return;
         closeDrawer();releaseKeys();controlsBeforeEdit=gameControlsVisible();setGameControls(true);
@@ -1172,11 +1174,7 @@ public final class RpgModernActivity extends Activity {
     }
     private void drawerItem(String label,Runnable action){drawerItem(label,0,action);}
     private void drawerItem(String label,int icon,Runnable action){
-        Button button=new Button(this);button.setText(label);button.setTextSize(12);button.setAllCaps(false);button.setTextColor(0xffEEEAE1);
-        button.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);button.setBackgroundColor(0x332f2f2f);
-        button.setPadding(dp(6),dp(2),dp(6),dp(2));button.setMinHeight(dp(36));button.setMinimumHeight(dp(36));
-        if(icon!=0){android.graphics.drawable.Drawable d=getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));button.setCompoundDrawables(d,null,null,null);button.setCompoundDrawablePadding(dp(7));}}
-        drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
+        drawer.addView(ForjaVisual.menuButton(this,label,true,action),new LinearLayout.LayoutParams(-1,-2));
     }
     private void closeDrawer(){slotDrawerWidth(false);drawerPage="home";quickLoadPending=false;slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
     private void options(){
@@ -1192,10 +1190,10 @@ public final class RpgModernActivity extends Activity {
         int available=getResources().getDisplayMetrics().widthPixels;
         if(lp instanceof android.view.ViewGroup.MarginLayoutParams){android.view.ViewGroup.MarginLayoutParams m=(android.view.ViewGroup.MarginLayoutParams)lp;available-=m.leftMargin+m.rightMargin;}
         boolean home="home".equals(drawerPage)&&!wide;int h=getResources().getDisplayMetrics().heightPixels;
-        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(Math.max(1,Math.min(dp(home?600:640),(int)(available*.90f))),Math.max(1,Math.min((int)(h*.90f),dp(home?(available>=dp(540)?285:490):640))),Gravity.CENTER);drawerContainer.setLayoutParams(centered);drawerContainer.setBackground(ForjaVisual.surface(this,ForjaVisual.PANEL,3,0xff554b35));
+        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(ForjaVisual.menuWidth(this,available,home),ForjaVisual.menuHeight(this,h,home),Gravity.CENTER);drawerContainer.setLayoutParams(centered);drawerContainer.setBackground(ForjaVisual.surface(this,0xff2c2c2c,3,0xff554b35));
     }
     private void beginDrawerPage(String page,String title){
-        drawerPage=page;slotDrawerWidth("slots".equals(page)||"slotDetail".equals(page));drawer.removeAllViews();drawerContainer.scrollTo(0,0);
+        drawerPage=page;slotDrawerWidth("slots".equals(page)||"slotDetail".equals(page));drawer.removeAllViews();drawer.setPadding(dp(6),dp(4),dp(6),dp(4));drawerContainer.scrollTo(0,0);
         TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(13);heading.setTextColor(0xffd4b66c);heading.setPadding(dp(6),dp(4),dp(6),dp(4));drawer.addView(heading,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderSettingsMenu(){
@@ -1235,11 +1233,11 @@ public final class RpgModernActivity extends Activity {
     }
     private void renderHomeMenu(){
         beginDrawerPage("home","Menu do jogo");
-        ForjaVisual.gameMenu(drawer,ForjaVisual.MENU_LABELS,ForjaVisual.MENU_ICONS,new Runnable[]{this::closeDrawer,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");},null,this::hideScene,()->{closeDrawer();captureScene();},null,this::renderGameSettingsMenu,this::renderSettingsMenu,()->{closeDrawer();RpgModernPerformance.editGeneral(this);},()->{closeDrawer();showKeyboard();},null,this::quit},this::closeDrawer);drawerContainer.bringToFront();
+        ForjaVisual.gameMenu(drawer,ForjaVisual.MENU_LABELS,ForjaVisual.MENU_ICONS,new Runnable[]{this::closeDrawer,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");},null,this::hideScene,()->{closeDrawer();captureScene();},null,this::renderGameSettingsMenu,this::renderSettingsMenu,()->{closeDrawer();RpgModernPerformance.editGeneral(this);},()->{closeDrawer();showKeyboard();},null,this::quit},this::closeDrawer);
     }
     private void requestSlots(String action,int id,String revision,String name){
         if(web==null||slotsBusy)return;
-        releaseKeys();slotsBusy=true;drawerPage="slots";drawer.removeAllViews();drawerItem("Aguarde o motor do jogo...",()->{});
+        releaseKeys();slotsBusy=true;drawerPage="slots";slotDrawerWidth(true);drawer.removeAllViews();drawerItem("Aguarde o motor do jogo...",()->{});
         String expression="window.ForjaNativeSlots?window.ForjaNativeSlots.start("+org.json.JSONObject.quote(action)+","+id+","+org.json.JSONObject.quote(revision)+","+org.json.JSONObject.quote(name)+"):false";
         web.evaluateJavascript(expression,value->{
             if(!"true".equals(value)){slotsBusy=false;slotError("Motor de saves não disponível nesta tela.");return;}
@@ -1273,7 +1271,7 @@ public final class RpgModernActivity extends Activity {
     }
     private LinearLayout slotCard(org.json.JSONObject slot){
         LinearLayout card=column();card.setGravity(Gravity.CENTER_HORIZONTAL);card.setPadding(dp(2),dp(4),dp(2),dp(4));card.setBackgroundColor(0xff292929);
-        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundColor(0xff151515);
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);ForjaVisual.slotThumb(image);
         String thumb=slot.optString("thumb","");
         if(thumb.startsWith("data:image/png;base64,")&&thumb.length()<=120000){
             try{byte[] bytes=android.util.Base64.decode(thumb.substring(22),android.util.Base64.DEFAULT);
@@ -1282,7 +1280,7 @@ public final class RpgModernActivity extends Activity {
                 if(bounds.outWidth>0&&bounds.outWidth<=160&&bounds.outHeight>0&&bounds.outHeight<=120)image.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length));
             }catch(Exception ignored){}
         }
-        card.addView(image,new LinearLayout.LayoutParams(-1,dp(44)));
+        card.addView(image,new LinearLayout.LayoutParams(-1,ForjaVisual.slotThumbHeight(this)));
         TextView label=new TextView(this);label.setTextSize(12);label.setTextColor(0xffe8dfcd);label.setPadding(dp(5),0,0,0);
         String name=slot.optString("name","");long time=slot.optLong("time",0);
         label.setText((slot.optInt("id")==7?"Slot rápido":String.format(Locale.ROOT,"Slot %02d",slot.optInt("id")))+(name.isEmpty()?"":" • "+name)+"\n"+(!slot.optBoolean("occupied")?"Vazio":time>0?new java.text.SimpleDateFormat("dd/MM/yy HH:mm",Locale.ROOT).format(new Date(time)):"Salvo • data indisponível"));
@@ -1290,32 +1288,14 @@ public final class RpgModernActivity extends Activity {
     }
     private void renderNativeSlots(){
         beginDrawerPage("slots","Salvar / carregar slots");
-        LinearLayout panels=new LinearLayout(this);panels.setOrientation(LinearLayout.HORIZONTAL);panels.setGravity(Gravity.TOP);
-        boolean paired=getResources().getConfiguration().screenWidthDp>=560;
-        for(boolean saving:new boolean[]{true,false}){
-            LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(3),0,dp(3),0);
-            TextView heading=new TextView(this);heading.setText(saving?"Salvar":"Carregar");heading.setTextColor(0xffd7b66d);heading.setGravity(Gravity.CENTER);heading.setTextSize(14);heading.setPadding(0,dp(6),0,dp(6));panel.addView(heading);
-            LinearLayout pair=null;int index=0;
-            for(int number:new int[]{7,1,2,3,4,5,6}){
-                if(number==7||!paired||index%2==1){pair=new LinearLayout(this);pair.setGravity(Gravity.TOP);panel.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
-                index++;
+        drawer.addView(ForjaVisual.slotPanels(this,"Carregar",(number,saving)->{
             org.json.JSONObject slot=null;for(int i=0;i<nativeSlots.length();i++){org.json.JSONObject candidate=nativeSlots.optJSONObject(i);if(candidate!=null&&candidate.optInt("id")==number){slot=candidate;break;}}
-            final org.json.JSONObject selectedSlot=slot;
-            LinearLayout cell=column();cell.setBackgroundColor(0xff292929);
-            if(slot!=null){
-                boolean filled=slot.optBoolean("occupied");int id=slot.optInt("id");
-                LinearLayout info=slotCard(slot);info.setEnabled(saving||filled);info.setAlpha(info.isEnabled()?1f:.45f);
-                info.setContentDescription((saving?"Salvar ":"Carregar ")+(id==7?"slot rápido":"slot "+id));
-                info.setOnClickListener(v->{if(!saving&&!filled)return;if(saving&&id==7)requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(saving?"save":"load",selectedSlot);else if(saving)requestSlots("save",id,"-","");});
-                cell.addView(info,new LinearLayout.LayoutParams(-1,-2));
-                if(filled&&!saving){Button more=new Button(this);more.setText("⋮");more.setMinHeight(0);more.setMinimumHeight(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setContentDescription("Opções do slot "+id);more.setOnClickListener(v->nativeSlotExtras(selectedSlot));cell.addView(more,new LinearLayout.LayoutParams(-1,dp(28)));}
-                else cell.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(28)));
-            }else{TextView unavailable=new TextView(this);unavailable.setText("Slot "+number+" indisponível");cell.addView(unavailable);}
-                LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);cellParams.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(cell,cellParams);
-            }
-            panels.addView(panel,new LinearLayout.LayoutParams(0,-2,1));
-        }
-        drawer.addView(panels,new LinearLayout.LayoutParams(-1,-2));
+            final org.json.JSONObject selectedSlot=slot;LinearLayout cell=column();ForjaVisual.styleSlotCell(cell);
+            if(slot!=null){boolean filled=slot.optBoolean("occupied");int id=slot.optInt("id");LinearLayout info=slotCard(slot);info.setEnabled(saving||filled);info.setAlpha(info.isEnabled()?1f:.45f);info.setContentDescription((saving?"Salvar ":"Carregar ")+(id==7?"slot rápido":"slot "+id));info.setOnClickListener(v->{if(!saving&&!filled)return;if(saving&&id==7)requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(saving?"save":"load",selectedSlot);else if(saving)requestSlots("save",id,"-","");});cell.addView(info,new LinearLayout.LayoutParams(-1,-2));
+                if(filled&&!saving)cell.addView(ForjaVisual.slotMore(this,id,()->nativeSlotExtras(selectedSlot)),new LinearLayout.LayoutParams(-1,dp(24)));else cell.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(24)));
+            }else{TextView unavailable=ForjaVisual.text(this,"Slot "+number+" indisponível",12,ForjaVisual.MUTED);cell.addView(unavailable);}
+            return cell;
+        }),new LinearLayout.LayoutParams(-1,-2));
         drawerItem("Voltar",()->{closeDrawer();options();});
     }
     private void confirmNativeSlot(String action,org.json.JSONObject slot){
@@ -1377,7 +1357,7 @@ public final class RpgModernActivity extends Activity {
         releaseKeys();
         beginDrawerPage("quit","Sair do jogo");drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();
         drawerItem("Sair? Salve pelo menu do jogo antes.",()->{});
-        drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->closeDrawer());
+        drawerItem("Confirmar",()->finish());drawerItem("Cancelar",()->renderHomeMenu());
     }
     @Override public void onBackPressed(){
         if(keyboard!=null){keyboard.dismiss();return;}

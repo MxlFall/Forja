@@ -17,6 +17,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private final File bridge, artwork;
     private final ForjaEngineOverlay controlEditor;
     private final ScrollView drawer;
+    private final View menuShade;
     private final LinearLayout menu;
     private final ArrayList<IconButton> arrows=new ArrayList<>();
     private final ArrayList<IconButton> functions=new ArrayList<>();
@@ -139,6 +140,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
             else send(command);
         });
         menu=column();menu.setGravity(Gravity.TOP);menu.setPadding(dp(8),dp(6),dp(8),dp(8));
+        menuShade=ForjaVisual.modalShade(host);addView(menuShade,at(-1,-1));
         drawer=new ScrollView(host);drawer.setFillViewport(false);drawer.setBackgroundColor(0xf5222222);
         drawer.addView(menu,new ScrollView.LayoutParams(-1,-2));drawer.setClickable(true);
         addView(drawer,at(dp(245),-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP));
@@ -168,8 +170,8 @@ public final class ForjaEdgeControls extends RelativeLayout {
         controlEditor.insets(safeLeft,safeTop,safeRight,safeBottom);
         LayoutParams lp;
         int availableW=Math.max(1,w-safeLeft-safeRight),availableH=Math.max(1,h-safeTop-safeBottom);boolean home=mode.isEmpty()&&menuPage.isEmpty();
-        int drawerWidth=Math.max(1,Math.min(dp(home?600:640),(int)(availableW*.90f)));int drawerHeight=Math.min(availableH,dp(home?(availableW>=dp(540)?285:490):640));
-        lp=at(drawerWidth,drawerHeight,CENTER_IN_PARENT);lp.setMargins(safeLeft,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);drawer.setBackground(ForjaVisual.surface(host,ForjaVisual.PANEL,3,0xff554b35));
+        int drawerWidth=ForjaVisual.menuWidth(host,availableW,home);int drawerHeight=ForjaVisual.menuHeight(host,availableH,home);
+        lp=at(drawerWidth,drawerHeight,CENTER_IN_PARENT);lp.setMargins(safeLeft,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);drawer.setBackground(ForjaVisual.surface(host,0xff2c2c2c,3,0xff554b35));
     }
     private void updateVisibility(){
         if(interfaceHidden&&controlEditor.editing())controlEditor.finish(false);
@@ -179,7 +181,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         gamepadBlocked=blocked;
         controlEditor.setLaunchersVisible(ready&&!interfaceHidden);
         controlEditor.setControlsVisible(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null);
-        drawer.setVisibility(ready&&!interfaceHidden&&opened&&!editing?VISIBLE:GONE);if(drawer.getVisibility()==VISIBLE)drawer.bringToFront();
+        drawer.setVisibility(ready&&!interfaceHidden&&opened&&!editing?VISIBLE:GONE);ForjaVisual.showModal(menuShade,drawer,drawer.getVisibility()==VISIBLE);
     }
     private void send(String command){
         if(!ready)return;
@@ -273,10 +275,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private TextView title(String s){TextView t=new TextView(host);t.setText(s);t.setTextColor(0xffD7B66D);t.setTextSize(14);t.setPadding(dp(4),dp(3),dp(4),dp(3));return t;}
     private void item(String text,boolean enabled,Runnable click){item(text,0,enabled,click);}
     private void item(String text,int icon,boolean enabled,Runnable click){
-        Button b=new Button(host);b.setText(text);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(enabled?0xffEEEAE1:0xff777777);b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-        b.setBackgroundColor(0x332f2f2f);b.setPadding(dp(6),dp(2),dp(6),dp(2));b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));b.setEnabled(enabled);
-        if(icon!=0){android.graphics.drawable.Drawable d=host.getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));b.setCompoundDrawables(d,null,null,null);b.setCompoundDrawablePadding(dp(7));}}
-        b.setOnClickListener(v->click.run());menu.addView(b,new LinearLayout.LayoutParams(-1,-2));
+        menu.addView(ForjaVisual.menuButton(host,text,enabled,click),new LinearLayout.LayoutParams(-1,-2));
     }
     private String slotSignature(){
         JSONArray slots=state.optJSONArray("slots");
@@ -286,7 +285,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         LinearLayout row=column();row.setGravity(Gravity.CENTER_HORIZONTAL);row.setPadding(dp(2),dp(4),dp(2),dp(4));
         boolean filled=s!=null&&s.optBoolean("occupied");
         ImageView thumb=new ImageView(host);thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        thumb.setBackgroundColor(0xff151515);
+        ForjaVisual.slotThumb(thumb);
         if(filled&&s.optBoolean("thumb")){
             File file=new File(bridge,"slot-"+n+".png");
             if(file.isFile()&&file.length()<=1024*1024){
@@ -299,12 +298,12 @@ public final class ForjaEdgeControls extends RelativeLayout {
                 }
             }
         }
-        row.addView(thumb,new LinearLayout.LayoutParams(-1,dp(44)));
+        row.addView(thumb,new LinearLayout.LayoutParams(-1,ForjaVisual.slotThumbHeight(host)));
         LinearLayout labels=column();labels.setGravity(Gravity.LEFT);labels.setPadding(dp(5),0,0,0);
         TextView name=title((n==7?"Slot rápido":"Slot "+String.format(Locale.ROOT,"%02d",n))+(n!=7&&filled&&!s.optString("name","").isEmpty()?" • "+s.optString("name"):""));
         name.setTextSize(12);name.setPadding(0,0,0,0);name.setMaxLines(2);labels.addView(name);
         TextView date=new TextView(host);date.setTextSize(11);date.setTextColor(0xffb9b4a9);date.setText(filled?s.optString("time","Salvo"):"Vazio");labels.addView(date);
-        row.addView(labels,new LinearLayout.LayoutParams(-1,-2));row.setBackgroundColor(0xff292929);
+        row.addView(labels,new LinearLayout.LayoutParams(-1,-2));row.setBackgroundColor(0xff232323);
         row.setEnabled(enabled);row.setAlpha(enabled?1f:.5f);row.setOnClickListener(v->{if(enabled)click.run();});
         return row;
     }
@@ -341,32 +340,19 @@ public final class ForjaEdgeControls extends RelativeLayout {
     private void renderMenu(){
         renderedSlots=slotSignature();
         updateSize(getWidth(),getHeight());
-        menu.removeAllViews();
+        menu.removeAllViews();menu.setPadding(dp(6),dp(4),dp(6),dp(4));
         if(!mode.isEmpty()){
             menu.addView(title("Salvar / carregar slots"));
             JSONArray slots=state.optJSONArray("slots");
-            LinearLayout panels=new LinearLayout(host);panels.setOrientation(LinearLayout.HORIZONTAL);panels.setGravity(Gravity.TOP);
-            boolean paired=getWidth()>=dp(560);
-            for(boolean saving:new boolean[]{true,false}){
-                LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(3),0,dp(3),0);
-                TextView heading=new TextView(host);heading.setText(saving?"Salvar":"Carregar");heading.setTextColor(0xffd7b66d);heading.setGravity(Gravity.CENTER);heading.setTextSize(14);heading.setPadding(0,dp(6),0,dp(6));panel.addView(heading);
-                LinearLayout pair=null;int index=0;
-                for(int number:new int[]{7,1,2,3,4,5,6}){
-                    if(number==7||!paired||index%2==1){pair=new LinearLayout(host);pair.setGravity(Gravity.TOP);panel.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
-                    index++;
-                final int n=number;final JSONObject s=slots==null?null:slots.optJSONObject(n-1);
-                boolean filled=s!=null&&s.optBoolean("occupied");
-                LinearLayout cell=column();cell.setBackgroundColor(0xff292929);
+            menu.addView(ForjaVisual.slotPanels(host,"Carregar",(n,saving)->{
+                JSONObject s=slots==null?null:slots.optJSONObject(n-1);
+                boolean filled=s!=null&&s.optBoolean("occupied");LinearLayout cell=column();ForjaVisual.styleSlotCell(cell);
                 Runnable action=()->{if(s==null)return;if(saving&&n==7)sendSlot("quick_save");else if(filled)confirmSlot(saving?"save":"load",n,s);else if(saving)sendSlot("save:"+n+":"+s.optString("revision","-"));};
-                LinearLayout info=slotCard(n,s,s!=null&&(saving||filled),action);
-                cell.addView(info,new LinearLayout.LayoutParams(-1,-2));
-                if(filled&&!saving){Button more=new Button(host);more.setText("⋮");more.setTextColor(0xffd7b66d);more.setTextSize(14);more.setMinHeight(0);more.setMinimumHeight(0);more.setPadding(0,0,0,0);more.setContentDescription("Opções do slot "+n);more.setOnClickListener(v->slotExtras(n,s));cell.addView(more,new LinearLayout.LayoutParams(-1,dp(28)));}
-                else {View spacer=new View(host);cell.addView(spacer,new LinearLayout.LayoutParams(-1,dp(28)));}
-                    LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);cellParams.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(cell,cellParams);
-                }
-                panels.addView(panel,new LinearLayout.LayoutParams(0,-2,1));
-            }
-            menu.addView(panels,new LinearLayout.LayoutParams(-1,-2));
+                LinearLayout info=slotCard(n,s,s!=null&&(saving||filled),action);info.setContentDescription((saving?"Salvar ":"Carregar ")+(n==7?"slot rápido":"slot "+n));cell.addView(info,new LinearLayout.LayoutParams(-1,-2));
+                if(filled&&!saving)cell.addView(ForjaVisual.slotMore(host,n,()->slotExtras(n,s)),new LinearLayout.LayoutParams(-1,dp(24)));
+                else cell.addView(new View(host),new LinearLayout.LayoutParams(-1,dp(24)));
+                return cell;
+            }),new LinearLayout.LayoutParams(-1,-2));
             item("Voltar",true,()->{mode="";renderMenu();});return;
         }
         if("controls".equals(menuPage)){

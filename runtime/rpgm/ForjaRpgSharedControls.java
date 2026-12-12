@@ -19,6 +19,7 @@ final class ForjaRpgSharedControls {
     private final LinearLayout drawer;
     private final ForjaEngineOverlay editor;
     private final ScrollView drawerScroll;
+    private final View menuShade;
     private Runnable panelClose;
     private String drawerPage="home";
     private ForjaCompactKeyboard keyboard;
@@ -51,7 +52,7 @@ final class ForjaRpgSharedControls {
     }
     private void refreshVisibility(){
         editor.setControlsVisible(hiddenControlsCover==null&&controlVisible&&drawerScroll.getVisibility()!=View.VISIBLE);
-        editor.setLaunchersVisible(hiddenControlsCover==null);if(drawerScroll.getVisibility()==View.VISIBLE)drawerScroll.bringToFront();
+        editor.setLaunchersVisible(hiddenControlsCover==null);com.mxlfall.forja.ForjaVisual.showModal(menuShade,drawerScroll,drawerScroll.getVisibility()==View.VISIBLE);
         if(automaticKeyboard&&!useAutomaticKeyboard())dismissKeyboard();
         maybeOpenKeyboard();
     }
@@ -161,11 +162,7 @@ final class ForjaRpgSharedControls {
     private void add(LinearLayout l,View v,int w,int h){l.addView(v,new LinearLayout.LayoutParams(dp(w),dp(h)));}
     private void item(String label,Runnable click){item(label,0,click);}
     private void item(String label,int icon,Runnable click){
-        Button b=new Button(activity);b.setText(label);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(0xffEEEAE1);
-        b.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);b.setBackgroundColor(0x332f2f2f);
-        b.setPadding(dp(6),dp(2),dp(6),dp(2));b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));
-        if(icon!=0){android.graphics.drawable.Drawable d=activity.getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));b.setCompoundDrawables(d,null,null,null);b.setCompoundDrawablePadding(dp(7));}}
-        b.setOnClickListener(v->click.run());drawer.addView(b,new LinearLayout.LayoutParams(-1,-2));
+        drawer.addView(com.mxlfall.forja.ForjaVisual.menuButton(activity,label,true,click),new LinearLayout.LayoutParams(-1,-2));
     }
     private SurfaceView findSurface(View v){
         if(v instanceof SurfaceView)return (SurfaceView)v;
@@ -237,6 +234,7 @@ final class ForjaRpgSharedControls {
         editor.addLauncher("capture","Captura",camera,66,29,-33,4);
         editor.addLauncher("forja","Forja",menu,66,29,33,4);
         drawer=col();drawer.setPadding(dp(6),dp(6),dp(6),dp(6));
+        menuShade=com.mxlfall.forja.ForjaVisual.modalShade(a);overlay.addView(menuShade,new RelativeLayout.LayoutParams(-1,-1));
         drawerScroll=new ScrollView(a);drawerScroll.setBackgroundColor(0xf5222222);drawerScroll.setFillViewport(true);drawerScroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));
         overlay.addView(drawerScroll,position(dp(220),-1,RelativeLayout.ALIGN_PARENT_RIGHT,RelativeLayout.ALIGN_PARENT_TOP));
         drawerScroll.setVisibility(View.GONE);
@@ -310,9 +308,9 @@ final class ForjaRpgSharedControls {
         android.view.ViewGroup.LayoutParams lp=drawerScroll.getLayoutParams();
         int width=overlay.getWidth()>0?overlay.getWidth():activity.getResources().getDisplayMetrics().widthPixels;
         int height=overlay.getHeight()>0?overlay.getHeight():activity.getResources().getDisplayMetrics().heightPixels;
-        boolean home="home".equals(drawerPage)&&!wide;RelativeLayout.LayoutParams centered=new RelativeLayout.LayoutParams(Math.max(1,Math.min(dp(home?600:640),(int)(width*.90f))),Math.max(1,Math.min((int)(height*.90f),dp(home?(width>=dp(540)?285:490):640))));centered.addRule(RelativeLayout.CENTER_IN_PARENT);drawerScroll.setLayoutParams(centered);drawerScroll.setBackground(com.mxlfall.forja.ForjaVisual.surface(activity,com.mxlfall.forja.ForjaVisual.PANEL,3,0xff554b35));
+        boolean home="home".equals(drawerPage)&&!wide;RelativeLayout.LayoutParams centered=new RelativeLayout.LayoutParams(com.mxlfall.forja.ForjaVisual.menuWidth(activity,width,home),com.mxlfall.forja.ForjaVisual.menuHeight(activity,height,home));centered.addRule(RelativeLayout.CENTER_IN_PARENT);drawerScroll.setLayoutParams(centered);drawerScroll.setBackground(com.mxlfall.forja.ForjaVisual.surface(activity,0xff2c2c2c,3,0xff554b35));
     }
-    private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}setSlotDrawerWidth(false);}
+    private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}drawer.setPadding(dp(6),dp(4),dp(6),dp(4));setSlotDrawerWidth(false);}
     private void closeDrawer(){closePanel();drawerPage="home";drawerScroll.setVisibility(View.GONE);refreshVisibility();}
     boolean backDrawer(){
         if(drawerScroll.getVisibility()!=View.VISIBLE)return false;

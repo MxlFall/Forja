@@ -26,8 +26,7 @@ public final class RpgClassicSlotsPanel {
     }
     private int dp(float x){return Math.round(x*host.getResources().getDisplayMetrics().density);}
     private Button button(String text,Runnable action){
-        Button b=new Button(host);b.setText(text);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(0xffe8dfcd);b.setBackgroundColor(0xff303030);
-        b.setMinHeight(dp(32));b.setMinimumHeight(dp(32));b.setPadding(dp(4),dp(2),dp(4),dp(2));b.setOnClickListener(v->{if(!busy&&!closed)action.run();});return b;
+        return ForjaVisual.menuButton(host,text,true,()->{if(!busy&&!closed)action.run();});
     }
     private void item(String text,Runnable action){drawer.addView(button(text,action),new LinearLayout.LayoutParams(-1,-2));}
     private void note(String text){TextView t=new TextView(host);t.setText(text);t.setTextColor(0xffd7b66d);t.setTextSize(12);t.setPadding(dp(4),dp(5),dp(4),dp(5));drawer.addView(t);}
@@ -69,29 +68,18 @@ public final class RpgClassicSlotsPanel {
         drawer.removeAllViews();note("Cópias de saves RGSS");
         note("Salve primeiro pelo menu do jogo. A miniatura mostra a cena atual; a cópia contém os saves já gravados.");
         if(slots!=null){
-            LinearLayout panels=new LinearLayout(host);panels.setOrientation(LinearLayout.HORIZONTAL);panels.setGravity(Gravity.TOP);
-            boolean paired=host.getResources().getConfiguration().screenWidthDp>=560;
-            for(boolean saving:new boolean[]{true,false}){
-                LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(3),0,dp(3),0);
-                TextView heading=new TextView(host);heading.setText(saving?"Salvar":"Recuperar");heading.setTextColor(0xffd7b66d);heading.setGravity(Gravity.CENTER);heading.setTextSize(14);heading.setPadding(0,dp(6),0,dp(6));panel.addView(heading);
-                LinearLayout pair=null;int index=0;
-                for(int number:new int[]{7,1,2,3,4,5,6}){
-                    if(number==7||!paired||index%2==1){pair=new LinearLayout(host);pair.setGravity(Gravity.TOP);panel.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
-                    index++;
-            RpgClassicSlots.Slot s=slots[number-1];
-            LinearLayout cell=new LinearLayout(host);cell.setOrientation(LinearLayout.VERTICAL);cell.setBackgroundColor(0xff292929);
-            ImageView preview=new ImageView(host);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setBackgroundColor(0xff151515);
-            try{File file=model.preview(s);if(file!=null){android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),bounds);if(bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=320&&bounds.outHeight<=240)preview.setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.getPath()));}}catch(Exception ignored){}
-            cell.addView(preview,new LinearLayout.LayoutParams(-1,dp(44)));
-            Button action=button(label(s),()->{if(saving){if(s.number==RpgClassicSlots.QUICK||!s.occupied())saveWithPreview(s);else confirm("save",s);}else if(s.occupied())confirm("load",s);});
-            action.setEnabled(saving||s.occupied());action.setAlpha(action.isEnabled()?1f:.45f);action.setContentDescription((saving?"Salvar cópia ":"Recuperar cópia ")+label(s));cell.addView(action,new LinearLayout.LayoutParams(-1,-2));
-            if(!saving&&s.occupied()){Button more=button("⋮",()->extras(s));more.setContentDescription("Opções do slot "+s.number);cell.addView(more,new LinearLayout.LayoutParams(-1,dp(28)));}
-            else cell.addView(new View(host),new LinearLayout.LayoutParams(-1,dp(28)));
-                    LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);cellParams.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(cell,cellParams);
-                }
-                panels.addView(panel,new LinearLayout.LayoutParams(0,-2,1));
-            }
-            drawer.addView(panels,new LinearLayout.LayoutParams(-1,-2));
+            drawer.addView(ForjaVisual.slotPanels(host,"Recuperar",(number,saving)->{
+                RpgClassicSlots.Slot s=slots[number-1];
+                LinearLayout cell=new LinearLayout(host);cell.setOrientation(LinearLayout.VERTICAL);ForjaVisual.styleSlotCell(cell);
+                ImageView preview=new ImageView(host);ForjaVisual.slotThumb(preview);
+                try{File file=model.preview(s);if(file!=null){android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),bounds);if(bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=320&&bounds.outHeight<=240)preview.setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.getPath()));}}catch(Exception ignored){}
+                cell.addView(preview,new LinearLayout.LayoutParams(-1,ForjaVisual.slotThumbHeight(host)));
+                TextView action=ForjaVisual.text(host,label(s),12,ForjaVisual.FG);action.setPadding(dp(3),dp(3),dp(3),dp(3));action.setMinHeight(dp(36));action.setEnabled(saving||s.occupied());action.setAlpha(action.isEnabled()?1f:.45f);action.setContentDescription((saving?"Salvar cópia ":"Recuperar cópia ")+label(s));
+                if(action.isEnabled()){Runnable perform=()->{if(busy||closed)return;if(saving){if(s.number==RpgClassicSlots.QUICK||!s.occupied())saveWithPreview(s);else confirm("save",s);}else if(s.occupied())confirm("load",s);};action.setFocusable(true);action.setOnClickListener(v->perform.run());preview.setOnClickListener(v->perform.run());}
+                cell.addView(action,new LinearLayout.LayoutParams(-1,-2));
+                if(!saving&&s.occupied())cell.addView(ForjaVisual.slotMore(host,s.number,()->{if(!busy&&!closed)extras(s);}),new LinearLayout.LayoutParams(-1,dp(24)));else cell.addView(new View(host),new LinearLayout.LayoutParams(-1,dp(24)));
+                return cell;
+            }),new LinearLayout.LayoutParams(-1,-2));
         }
         item("Voltar ao Forja",back);
     }

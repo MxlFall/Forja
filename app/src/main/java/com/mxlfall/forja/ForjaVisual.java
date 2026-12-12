@@ -55,22 +55,77 @@ public final class ForjaVisual {
         if(s.contains("desempenho")||s.contains("velocidade"))return "flash";
         return "settings";
     }
+    public static boolean compact(Context c){
+        android.content.res.Configuration config=c.getResources().getConfiguration();
+        return config.screenWidthDp>config.screenHeightDp&&config.screenHeightDp<=600;
+    }
+    public static int menuColumns(Context c){return compact(c)?4:3;}
+    public static int menuWidth(Context c,int available,boolean home){return Math.max(1,Math.min(dp(c,home?520:640),(int)(available*.92f)));}
+    public static int menuHeight(Context c,int available,boolean home){return Math.max(1,Math.min((int)(available*.95f),dp(c,home?(compact(c)?190:390):640)));}
+    public static View modalShade(Context c){
+        View shade=new View(c);shade.setBackgroundColor(0x99000000);shade.setClickable(true);shade.setOnClickListener(v->{});shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);shade.setVisibility(View.GONE);return shade;
+    }
+    // Raise only when opening: a subsequently opened floating keyboard must stay above the panel.
+    public static void showModal(View shade,View panel,boolean show){
+        if(shade==null||panel==null)return;
+        boolean opening=show&&shade.getVisibility()!=View.VISIBLE;
+        shade.setVisibility(show?View.VISIBLE:View.GONE);
+        if(opening){shade.bringToFront();panel.bringToFront();}
+    }
+    public static android.widget.Button menuButton(Context c,String label,boolean enabled,Runnable action){
+        android.widget.Button b=new android.widget.Button(c);b.setText(label);b.setAllCaps(false);b.setTextSize(compact(c)?13:15);b.setTextColor(enabled?FG:0xff777777);b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);b.setPadding(dp(c,12),dp(c,4),dp(c,12),dp(c,4));b.setMinHeight(dp(c,compact(c)?36:48));b.setMinimumHeight(dp(c,compact(c)?36:48));b.setBackground(press(c,0xff2c2c2c,0,0));b.setEnabled(enabled);
+        String key=label.equals("Voltar")||label.startsWith("Voltar ")? "back":label.equals("Cancelar")||label.equals("Fechar")?"close":label.equals("Confirmar")||label.startsWith("Salvar")?"save":rowIcon(label);
+        int id=c.getResources().getIdentifier("forja_ui_"+key,"drawable",c.getPackageName());if(id!=0){Drawable d=c.getDrawable(id);if(d!=null){d=d.mutate();d.setTint(GOLD);d.setBounds(0,0,dp(c,18),dp(c,18));b.setCompoundDrawables(d,null,null,null);b.setCompoundDrawablePadding(dp(c,10));}}
+        b.setOnClickListener(v->{if(enabled)action.run();});return b;
+    }
+    public interface SlotCellFactory {View create(int number,boolean saving);}
+    /** Always two panes; on wider screens the six regular slots form three pairs inside each pane.
+     * The factory owns all save operations, revision checks and thumbnail data. */
+    public static LinearLayout slotPanels(Context c,String loadLabel,SlotCellFactory factory){
+        LinearLayout panels=new LinearLayout(c);panels.setOrientation(LinearLayout.HORIZONTAL);panels.setGravity(Gravity.TOP);
+        boolean paired=c.getResources().getConfiguration().screenWidthDp>=540;
+        int gap=dp(c,compact(c)?2:4);
+        for(boolean saving:new boolean[]{true,false}){
+            LinearLayout pane=new LinearLayout(c);pane.setOrientation(LinearLayout.VERTICAL);pane.setPadding(gap,0,gap,0);
+            TextView title=text(c,saving?"Salvar":loadLabel,compact(c)?12:14,GOLD);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,dp(c,compact(c)?5:10),0,dp(c,compact(c)?5:10));title.setBackgroundColor(BAR);pane.addView(title,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout pair=null;
+            for(int number:new int[]{7,1,2,3,4,5,6}){
+                if(number==7||!paired||number%2==1){pair=new LinearLayout(c);pair.setGravity(Gravity.TOP);pane.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
+                View cell=factory.create(number,saving);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(gap,gap,gap,gap);pair.addView(cell,lp);
+            }
+            panels.addView(pane,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        return panels;
+    }
+    public static void styleSlotCell(LinearLayout cell){
+        Context c=cell.getContext();cell.setBackground(surface(c,0xff232323,4,0xff655a44));cell.setPadding(dp(c,compact(c)?4:6),dp(c,compact(c)?4:6),dp(c,compact(c)?4:6),dp(c,compact(c)?4:6));
+    }
+    public static int slotThumbHeight(Context c){return dp(c,compact(c)?44:64);}
+    public static void slotThumb(android.widget.ImageView image){
+        Context c=image.getContext();image.setBackground(surface(c,0xff171717,3,0));image.setClipToOutline(true);
+        image.setImageResource(c.getResources().getIdentifier("forja_ui_screen","drawable",c.getPackageName()));
+        image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+    public static View slotMore(Context c,int number,Runnable action){
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(c);frame.setBackground(press(c,0xff2c2c2c,3,0));frame.setContentDescription("Opções do slot "+number);frame.setFocusable(true);frame.setOnClickListener(v->action.run());frame.addView(icon(c,"more",GOLD),new android.widget.FrameLayout.LayoutParams(dp(c,18),dp(c,18),Gravity.CENTER));return frame;
+    }
     public static void gameMenu(LinearLayout parent,String[] labels,String[] icons,Runnable[] actions,Runnable close){
-        Context c=parent.getContext();parent.removeAllViews();parent.setGravity(Gravity.TOP);parent.setPadding(dp(c,12),dp(c,8),dp(c,12),dp(c,8));
-        TextView title=text(c,"Menu do jogo",18,FG);title.setTypeface(null,Typeface.BOLD);title.setPadding(dp(c,2),dp(c,4),0,dp(c,12));parent.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        int cols=c.getResources().getConfiguration().screenWidthDp>=540?4:2;
+        Context c=parent.getContext();parent.removeAllViews();parent.setGravity(Gravity.TOP);boolean shortScreen=compact(c);parent.setPadding(dp(c,shortScreen?6:12),dp(c,shortScreen?4:8),dp(c,shortScreen?6:12),dp(c,shortScreen?4:8));
+        TextView title=text(c,"Menu do jogo",shortScreen?15:20,FG);title.setTypeface(null,Typeface.NORMAL);title.setPadding(dp(c,4),dp(c,shortScreen?2:6),0,dp(c,shortScreen?5:12));parent.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        int cols=menuColumns(c);
         LinearLayout row=null;
         for(int n=0;n<labels.length;n++){
             if(n%cols==0){row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);parent.addView(row,new LinearLayout.LayoutParams(-1,-2));}
-            final Runnable action=actions[n];LinearLayout cell=new LinearLayout(c);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);cell.setPadding(dp(c,3),dp(c,4),dp(c,3),dp(c,4));
+            final Runnable action=actions[n];LinearLayout cell=new LinearLayout(c);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);cell.setPadding(dp(c,3),dp(c,shortScreen?1:4),dp(c,3),dp(c,shortScreen?1:4));
             cell.setBackground(press(c,0xff2b2b2b,5,0xff766340));cell.setEnabled(action!=null);
-            cell.addView(icon(c,icons[n],action==null?0xff777777:FG),new LinearLayout.LayoutParams(dp(c,23),dp(c,23)));
-            TextView t=text(c,labels[n],12,action==null?0xff777777:FG);t.setGravity(Gravity.CENTER);t.setMaxLines(2);cell.addView(t,new LinearLayout.LayoutParams(-1,-2));
+            cell.addView(icon(c,icons[n],action==null?0xff777777:FG),new LinearLayout.LayoutParams(dp(c,shortScreen?18:29),dp(c,shortScreen?18:29)));
+            TextView t=text(c,labels[n],shortScreen?10:11,action==null?0xff777777:FG);t.setGravity(Gravity.CENTER);t.setMaxLines(2);cell.addView(t,new LinearLayout.LayoutParams(-1,-2));
             cell.setContentDescription(labels[n]+(action==null?" — indisponível":""));if(action!=null){cell.setFocusable(true);cell.setOnClickListener(v->action.run());}
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(c,57),1);lp.setMargins(dp(c,3),dp(c,3),dp(c,3),dp(c,3));row.addView(cell,lp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(c,shortScreen?42:72),1);int gap=dp(c,shortScreen?2:3);lp.setMargins(gap,gap,gap,gap);row.addView(cell,lp);
         }
         if(row!=null)for(int n=labels.length%cols;n>0&&n<cols;n++){row.addView(new View(c),new LinearLayout.LayoutParams(0,1,1));}
-        TextView end=text(c,"FECHAR",14,GOLD);end.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);end.setPadding(dp(c,10),0,dp(c,8),0);end.setFocusable(true);end.setOnClickListener(v->close.run());parent.addView(end,new LinearLayout.LayoutParams(-1,dp(c,40)));
+        TextView end=text(c,"FECHAR",14,GOLD);end.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);end.setPadding(dp(c,10),0,dp(c,8),0);end.setFocusable(true);end.setOnClickListener(v->close.run());parent.addView(end,new LinearLayout.LayoutParams(-1,dp(c,shortScreen?30:40)));
     }
     public static final String[] MENU_LABELS={"Continuar","Salvar / Carregar","Reiniciar","Ocultar","Captura","Velocidade","Config. do jogo","Config. do console","Config. gerais","Teclado","Tradução","Sair"};
     public static final String[] MENU_ICONS={"play","save","restart","eye","screen","flash","settings","chip","settings","key","globe","close"};
