@@ -1,0 +1,84 @@
+name: Forja - diagnostico isolado do Android virtual
+on:
+  push:
+    branches: [forja-rebuild]
+    paths:
+      - '.github/workflows/forja-emulator-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: forja-emulator-preflight-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  boot:
+    if: ${{ github.repository == 'MxlFall/Forja' && github.ref == 'refs/heads/forja-rebuild' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator system-images;android-29;default;x86_64'
+          log-accepted-android-sdk-licenses: false
+      - name: Inicializar Android 10 sem compilar o Forja
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p forja-emulator-report
+          REPORT="$PWD/forja-emulator-report"
+          EMU="$ANDROID_HOME/emulator/emulator"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/forja-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$EMU" -version > "$REPORT/version.txt" 2>&1
+          ls -l /dev/kvm > "$REPORT/kvm.txt" 2>&1 || true
+          if test -c /dev/kvm; then sudo chmod a+rw /dev/kvm || true; fi
+          if test -r /dev/kvm && test -w /dev/kvm && "$EMU" -accel-check >> "$REPORT/kvm.txt" 2>&1; then
+            ACCEL=auto
+          else
+            ACCEL=off
+            export ANDROID_I_WANT_MY_TCG=yes
+          fi
+          echo "Modo: $ACCEL" | tee "$REPORT/result.txt"
+          echo no | avdmanager create avd --force --name forja_preflight --package 'system-images;android-29;default;x86_64' --device pixel_2
+          adb start-server
+          "$EMU" -avd forja_preflight -port 5554 -accel "$ACCEL" -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 2048 -partition-size 2048 > "$REPORT/emulator.log" 2>&1 &
+          PID=$!
+          cleanup() {
+            adb devices -l > "$REPORT/devices.txt" 2>&1 || true
+            adb -s emulator-5554 logcat -d -t 300 > "$REPORT/logcat.txt" 2>&1 || true
+            kill "$PID" 2>/dev/null || true
+            wait "$PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for ((i=0;i<180;i++)); do
+            if ! kill -0 "$PID" 2>/dev/null; then
+              echo 'FALHA: processo do emulador encerrou antes do boot.' | tee -a "$REPORT/result.txt"
+              tail -80 "$REPORT/emulator.log"
+              exit 1
+            fi
+            if test "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1; then
+              echo 'OK: Android iniciou.' | tee -a "$REPORT/result.txt"
+              timeout 20 adb -s emulator-5554 shell getprop ro.build.version.sdk | tee "$REPORT/api.txt"
+              timeout 20 adb -s emulator-5554 shell input keyevent 82
+              timeout 20 adb -s emulator-5554 exec-out screencap -p > "$REPORT/boot.png"
+              python3 -c 'from pathlib import Path; p=Path("forja-emulator-report/boot.png"); assert p.stat().st_size > 100 and p.read_bytes()[:8] == bytes.fromhex("89504e470d0a1a0a")'
+              echo 'OK: captura PNG do Android confirmada.' | tee -a "$REPORT/result.txt"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'FALHA: Android nao concluiu boot dentro do limite.' | tee -a "$REPORT/result.txt"
+          tail -80 "$REPORT/emulator.log"
+          exit 1
+      - name: Guardar diagnostico (sem APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forja-android-boot-preflight
+          path: forja-emulator-report/
+          retention-days: 3
+          if-no-files-found: warn
