@@ -4,6 +4,7 @@ on:
     branches: [controls-v050, forja-rebuild]
     paths:
       - 'app/src/main/java/**'
+      - 'app/src/test/java/**'
       - 'app/src/main/assets/forja-art/**'
       - 'app/src/main/assets/forja-modern-performance.js'
       - 'tests/rpgm_modern_performance_test.js'
@@ -176,3 +177,6 @@ jobs:
           javac -encoding UTF-8 -source 8 -target 8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/forja-module/classes" $(find "$RUNNER_TEMP/forja-module/library" -name '*.java') "$RUNNER_TEMP/forja-module/app/org/renpy/android/ForjaEdgeControls.java" "$RUNNER_TEMP/forja-module/app/org/renpy/android/ForjaCompactKeyboard.java"
       - name: Validar compilação Java Android
         run: gradle :app:compileDebugJavaWithJavac --no-daemon
+      - name: Validar extração 7Z com dependências reais
+        if: github.ref_name == 'forja-rebuild'
+        run: gradle :app:testDebugUnitTest --tests 'com.mxlfall.forja.ForjaSevenZipImportTest' --no-daemon

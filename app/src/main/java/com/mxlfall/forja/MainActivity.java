@@ -1233,7 +1233,7 @@ public class MainActivity extends Activity {
     private void chooseImportSystem(){importMenu();}
     private void importMenu(){
         if(scanning){toast("Importação em andamento.");return;}
-        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo ou ZIP","Selecionar pasta do jogo"},(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo, ZIP ou 7Z","Selecionar pasta do jogo"},(d,w)->{
             pendingSystem=system;
             if(w==1&&!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
             Intent i=new Intent(w==0?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);
@@ -1270,10 +1270,10 @@ public class MainActivity extends Activity {
     }
     private void inspectFile(Uri uri,String name,String target){
         String ext=ForjaImport.ext(name);
-        if(Arrays.asList("rar","7z","tar","gz").contains(ext)){importError("Formato ainda sem leitor nativo: "+ext.toUpperCase(Locale.ROOT)+". Extraia antes de selecionar a pasta ou ROM.");return;}
-        if("zip".equals(ext)){
+        if(Arrays.asList("rar","tar","gz").contains(ext)){importError("Formato ainda sem leitor nativo: "+ext.toUpperCase(Locale.ROOT)+". Extraia antes de selecionar a pasta ou ROM.");return;}
+        if("zip".equals(ext)||"7z".equals(ext)){
             if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
-            new AlertDialog.Builder(this).setTitle("Inspecionar ZIP").setMessage("O conteúdo será extraído em uma área temporária para identificar o jogo. O arquivo original será preservado.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->inspectZip(uri,name)).show();return;
+            new AlertDialog.Builder(this).setTitle("Inspecionar "+ext.toUpperCase(Locale.ROOT)).setMessage("O conteúdo será extraído em uma área temporária para identificar o jogo. O arquivo original será preservado.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->inspectArchive(uri,name,ext)).show();return;
         }
         scanning=true;importStatus="Identificando arquivo...";render();
         new Thread(()->{try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
@@ -1283,18 +1283,25 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();confirmCandidate(c,uri,name,null);});
         }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}},"forja-import-inspect").start();
     }
-    private void inspectZip(Uri uri,String name){
-        scanning=true;importStatus="Extraindo e reconhecendo ZIP...";render();
+    private void inspectArchive(Uri uri,String name,String format){
+        scanning=true;importStatus="Preparando "+format.toUpperCase(Locale.ROOT)+"...";render();
         new Thread(()->{
             java.io.File stage=null;boolean handed=false;
             try{
                 stage=ForjaImport.stage(this);
-                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
-                    if(in==null)throw new java.io.IOException("ZIP indisponível.");
-                    final java.io.File temp=stage;ForjaZipImport.extract(in,temp,new ForjaZipImport.Progress(){long last;public void bytes(long count)throws java.io.IOException{if(count-last>=8L*1024*1024){last=count;if(temp.getUsableSpace()<32L*1024*1024)throw new java.io.IOException("Espaço insuficiente.");}}});
-                }
+                final java.io.File tempStage=stage;
+                ForjaImport.extractArchive(this,uri,format,stage,new ForjaZipImport.Progress(){
+                    long last;
+                    public void bytes(long count)throws java.io.IOException{
+                        if(count-last>=8L*1024*1024){
+                            last=count;
+                            if(tempStage.getUsableSpace()<32L*1024*1024)throw new java.io.IOException("Espaço insuficiente.");
+                            runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&importProgress!=null)importProgress.setText("Extraindo: "+android.text.format.Formatter.formatFileSize(MainActivity.this,count));});
+                        }
+                    }
+                });
                 ArrayList<ForjaImport.Candidate> candidates=new ArrayList<>();ForjaImport.collect(stage,candidates,0,new int[]{0});
-                if(candidates.size()!=1)throw new java.io.IOException(candidates.isEmpty()?"Nenhum jogo reconhecido no ZIP.":"O ZIP contém mais de um jogo. Extraia e adicione separadamente.");
+                if(candidates.size()!=1)throw new java.io.IOException(candidates.isEmpty()?"Nenhum jogo reconhecido no compactado.":"O compactado contém mais de um jogo. Extraia e adicione separadamente.");
                 ForjaImport.Candidate candidate=candidates.get(0);
                 if(candidate.local.equals(stage)&&candidate.name.equals(stage.getName()))candidate=new ForjaImport.Candidate(candidate.system,ForjaRomMetadata.baseName(name),candidate.version,stage);
                 final ForjaImport.Candidate result=candidate;final java.io.File temp=stage;
@@ -1302,7 +1309,7 @@ public class MainActivity extends Activity {
                 handed=true;
             }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}
             finally{if(!handed&&stage!=null)ForjaZipImport.clean(stage);}
-        },"forja-zip-inspect").start();
+        },"forja-archive-inspect").start();
     }
     private void validateAndAddPc(Uri uri,String target){
         scanning=true;importStatus="Verificando arquivos-base...";render();

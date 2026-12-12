@@ -406,7 +406,7 @@ def inject(project):
     s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",lambda m:m.group(1)+str(APP_VERSION_CODE),s)
     s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",lambda m:m.group(1)+'"'+APP_VERSION+'"',s)
     # Same pinned provider as the standalone Android test app.
-    s += "\n dependencies { implementation 'com.google.mlkit:translate:17.0.3' }\n"
+    s += "\n dependencies { implementation 'com.google.mlkit:translate:17.0.3'; implementation 'org.apache.commons:commons-compress:1.27.1'; implementation 'org.tukaani:xz:1.10' }\n"
     gradle.write_text(s)
     properties=project/"gradle.properties"
     properties.write_text((properties.read_text() if properties.exists() else "")+"\nandroid.useAndroidX=true\n")

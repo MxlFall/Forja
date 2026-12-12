@@ -52,6 +52,33 @@ final class ForjaImport {
         File stage=new File(cache,".import-"+UUID.randomUUID());
         if(!stage.mkdir())throw new IOException("Não foi possível criar área de importação.");return stage;
     }
+    static void extractArchive(Context c,Uri uri,String format,File output,ForjaZipImport.Progress progress)throws IOException{
+        if("zip".equals(format)){
+            try(InputStream in=c.getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException("ZIP indisponível.");
+                ForjaZipImport.extract(in,output,progress);
+            }
+            return;
+        }
+        if(!"7z".equals(format))throw new IOException("Formato ainda não suportado.");
+        // A 7z reader needs seekable input. Materialize only in a separate staging
+        // directory so the compressed source never enters the installed game.
+        File packed=stage(c);
+        try{
+            File file=new File(packed,"archive.7z");long total=0;
+            try(InputStream in=c.getContentResolver().openInputStream(uri);OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){
+                if(in==null)throw new IOException("7Z indisponível.");
+                byte[] buffer=new byte[65536];int n;
+                while((n=in.read(buffer))!=-1){
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Importação cancelada.");
+                    total+=n;if(total>ForjaZipImport.MAX_ENTRY)throw new IOException("Limite de arquivo compactado atingido.");
+                    if((total&0x7fffff)<n&&packed.getUsableSpace()<32L*1024*1024)throw new IOException("Espaço insuficiente.");
+                    out.write(buffer,0,n);
+                }
+            }
+            ForjaSevenZipImport.extract(file,output,progress);
+        }finally{ForjaZipImport.clean(packed);}
+    }
     static void collect(File folder,List<Candidate> out,int depth,int[] count)throws IOException{
         if(depth>40||++count[0]>ForjaZipImport.MAX_ENTRIES)throw new IOException("Limite de reconhecimento atingido.");
         Candidate pc=pc(folder);if(pc!=null){out.add(pc);return;}
