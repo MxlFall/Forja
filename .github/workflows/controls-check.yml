@@ -179,4 +179,4 @@ jobs:
         run: gradle :app:compileDebugJavaWithJavac --no-daemon
       - name: Validar extração 7Z com dependências reais
         if: github.ref_name == 'forja-rebuild'
-        run: gradle :app:testDebugUnitTest --tests 'com.mxlfall.forja.ForjaSevenZipImportTest' --no-daemon
+        run: gradle :app:testDebugUnitTest --tests 'com.mxlfall.forja.ForjaSevenZipImportTest' --tests 'com.mxlfall.forja.ForjaRarImportTest' --no-daemon

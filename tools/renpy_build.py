@@ -53,6 +53,9 @@ def inject(project):
     if "getPackageManager().getPackageInfo(getPackageName(),0).versionName" not in label.read_text(encoding="utf-8"):
         raise RuntimeError("Launcher must read the actual installed version")
     shutil.copytree(source/"res",app/"res",dirs_exist_ok=True)
+    licenses=app/"assets"/"forja-licenses"
+    licenses.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(source/"assets/forja-licenses/junrar-LICENSE.txt",licenses/"junrar-LICENSE.txt")
     # Package the verified current control artwork. Old paths are supplied by its migration aliases.
     buttons=source/"assets/forja-art/Forja_Botoes.zip"
     if buttons.is_file():
@@ -412,7 +415,7 @@ def inject(project):
     s=re.sub(r"(?m)^([ \t]*versionCode[ \t]*=?[ \t]*)\d+",lambda m:m.group(1)+str(APP_VERSION_CODE),s)
     s=re.sub(r"(?m)^([ \t]*versionName[ \t]*=?[ \t]*)[\x22\x27][^\x22\x27]+[\x22\x27]",lambda m:m.group(1)+'"'+APP_VERSION+'"',s)
     # Same pinned provider as the standalone Android test app.
-    s += "\n dependencies { implementation 'com.google.mlkit:translate:17.0.3'; implementation 'org.apache.commons:commons-compress:1.27.1'; implementation 'org.tukaani:xz:1.10' }\n"
+    s += "\n dependencies { implementation 'com.google.mlkit:translate:17.0.3'; implementation 'org.apache.commons:commons-compress:1.27.1'; implementation 'org.tukaani:xz:1.10'; implementation 'com.github.junrar:junrar:7.5.5' }\n"
     gradle.write_text(s)
     properties=project/"gradle.properties"
     properties.write_text((properties.read_text() if properties.exists() else "")+"\nandroid.useAndroidX=true\n")

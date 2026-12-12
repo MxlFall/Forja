@@ -72,8 +72,8 @@ public class MainActivity extends Activity {
     private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff54482e);l.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private boolean nestedLibrary(){return family!=null||system!=null||globalSearch;}
-    private void selectTab(int tab){gamePage=0;sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
-    private void selectConsole(String name){gamePage=0;sectionPage="";system=name;filter="";globalSearch=false;render();}
+    private void selectTab(int tab){if(scanning){toast("Operação em andamento.");return;}gamePage=0;sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
+    private void selectConsole(String name){if(scanning){toast("Operação em andamento.");return;}gamePage=0;sectionBack.clear();sectionPage="";system=name;filter="";globalSearch=false;render();}
     private void render(){
         if(continuousGrid!=null){
             savedScrollKey=continuousKey;savedScrollPosition=continuousGrid.getFirstVisiblePosition();continuousGrid=null;
@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
     }
     private void openFiles(){if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}fileFolder=null;filePage=0;fileQuery="";fileFilter=0;openSection("files");}
     private void closeSection(){
+        if(scanning){toast("Operação em andamento.");return;}
         if("files".equals(sectionPage)&&fileFolder!=null)try{java.io.File base=ForjaFolders.root();if(!fileFolder.equals(base)){fileFolder=fileFolder.getParentFile();filePage=0;fileQuery="";render();return;}}catch(Exception ignored){}
         sectionPage=sectionBack.isEmpty()?"":sectionBack.pop();sectionGeneration++;render();
     }
@@ -516,6 +517,7 @@ public class MainActivity extends Activity {
             .setNeutralButton("Limpar",(d,w)->{filter="";globalSearch=false;render();}).setNegativeButton("Cancelar",null).show();
     }
     private void goBack(){
+        if(scanning){toast("Operação em andamento.");return;}
         if(!sectionPage.isEmpty()){closeSection();return;}
         if(globalSearch){globalSearch=false;filter="";}
         else if(system!=null){system=null;filter="";}
@@ -1423,7 +1425,7 @@ public class MainActivity extends Activity {
     private void chooseImportSystem(){importMenu();}
     private void importMenu(){
         if(scanning){toast("Importação em andamento.");return;}
-        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo, ZIP ou 7Z","Selecionar pasta do jogo"},(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo, ZIP, 7Z ou RAR4","Selecionar pasta do jogo"},(d,w)->{
             pendingSystem=system;
             if(w==1&&!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
             Intent i=new Intent(w==0?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);
@@ -1441,14 +1443,32 @@ public class MainActivity extends Activity {
     }
     private void cleanupImport(java.io.File stage){if(stage!=null)new Thread(()->ForjaZipImport.clean(stage),"forja-import-clean").start();}
     private void confirmCandidate(ForjaImport.Candidate c,Uri uri,String fileName,java.io.File stage){
-        String info=c.system+"\n"+c.name+(c.version.isEmpty()?"":"\nVersão/revisão: "+c.version)+"\nO arquivo ou pasta original será mantido.";
-        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Jogo identificado").setMessage(info).setNegativeButton("Cancelar",(d,w)->cleanupImport(stage));
-        if(stage!=null)dialog.setPositiveButton("Extrair para o Forja",(d,w)->finishImport(c,uri,fileName,stage));
-        else{
-            dialog.setPositiveButton("Manter no local",(d,w)->imported(c.game(uri.toString())));
-            if(RenPyGames.hasStorageAccess(this)&&(PcGameValidator.pc(c.system)?c.local!=null:!Arrays.asList("cue","gdi","m3u").contains(ForjaImport.ext(fileName))))dialog.setNeutralButton("Copiar para o Forja",(d,w)->finishImport(c,uri,fileName,null));
+        String info=c.system+"\n"+c.name+(c.version.isEmpty()?"":"\nVersão/revisão: "+c.version);
+        if(stage!=null){
+            AlertDialog a=new AlertDialog.Builder(this).setTitle("Jogo identificado").setMessage(info+"\nO compactado original será mantido.").setNegativeButton("Cancelar",(d,w)->cleanupImport(stage)).setPositiveButton("Extrair para o Forja",(d,w)->finishImport(c,uri,fileName,stage)).create();
+            a.setOnCancelListener(d->cleanupImport(stage));a.show();return;
         }
-        AlertDialog a=dialog.create();a.setOnCancelListener(d->cleanupImport(stage));a.show();
+        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+        labels.add("Manter no local");actions.add(()->imported(c.game(uri.toString())));
+        if(RenPyGames.hasStorageAccess(this)&&(PcGameValidator.pc(c.system)?c.local!=null:!Arrays.asList("cue","gdi","m3u").contains(ForjaImport.ext(fileName)))){
+            labels.add("Copiar para o Forja");actions.add(()->finishImport(c,uri,fileName,null));
+        }
+        try{
+            ForjaLocalMove.eligible(this,uri,c,games);
+            labels.add("Mover para o Forja");actions.add(()->new AlertDialog.Builder(this).setTitle("Mover jogo?")
+                .setMessage("Os arquivos sairão do local original e ficarão na pasta do console em Documents/.Forja. Não será criada uma segunda cópia. A operação está limitada a jogos novos na memória interna.")
+                .setNegativeButton("Cancelar",(d,w)->confirmCandidate(c,uri,fileName,null)).setPositiveButton("Mover",(d,w)->finishMove(c,uri)).show());
+        }catch(Exception ignored){}
+        new AlertDialog.Builder(this).setTitle(info).setItems(labels.toArray(new String[0]),(d,w)->actions.get(w).run()).setNegativeButton("Cancelar",null).show();
+    }
+    private void finishMove(ForjaImport.Candidate c,Uri uri){
+        if(scanning)return;
+        final ArrayList<Game> registered=new ArrayList<>(games);
+        scanning=true;importStatus="Movendo jogo para o Forja...";render();
+        new Thread(()->{try{
+            Game g=ForjaLocalMove.move(this,uri,c,registered);
+            runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){scanning=false;imported(g);}});
+        }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}},"forja-local-move").start();
     }
     private void finishImport(ForjaImport.Candidate c,Uri uri,String name,java.io.File stage){
         scanning=true;importStatus="Organizando arquivos do jogo...";render();
@@ -1461,8 +1481,8 @@ public class MainActivity extends Activity {
     private void inspectFile(Uri uri,String name,String target){inspectFile(uri,name,target,null);}
     private void inspectFile(Uri uri,String name,String target,java.io.File local){
         String ext=ForjaImport.ext(name);
-        if(Arrays.asList("rar","tar","gz").contains(ext)){importError("Formato ainda sem leitor nativo: "+ext.toUpperCase(Locale.ROOT)+". Extraia antes de selecionar a pasta ou ROM.");return;}
-        if("zip".equals(ext)||"7z".equals(ext)){
+        if(Arrays.asList("tar","gz").contains(ext)){importError("Formato ainda sem leitor nativo: "+ext.toUpperCase(Locale.ROOT)+". Extraia antes de selecionar a pasta ou ROM.");return;}
+        if("zip".equals(ext)||"7z".equals(ext)||"rar".equals(ext)){
             if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
             new AlertDialog.Builder(this).setTitle("Inspecionar "+ext.toUpperCase(Locale.ROOT)).setMessage("O conteúdo será extraído em uma área temporária para identificar o jogo. O arquivo original será preservado.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->inspectArchive(uri,name,ext,local)).show();return;
         }

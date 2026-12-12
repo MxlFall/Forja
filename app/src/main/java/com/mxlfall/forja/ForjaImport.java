@@ -69,14 +69,14 @@ final class ForjaImport {
             }
             return;
         }
-        if(!"7z".equals(format))throw new IOException("Formato ainda não suportado.");
+        if(!"7z".equals(format)&&!"rar".equals(format))throw new IOException("Formato ainda não suportado.");
         // A 7z reader needs seekable input. Materialize only in a separate staging
         // directory so the compressed source never enters the installed game.
         File packed=stage(c);
         try{
-            File file=new File(packed,"archive.7z");long total=0;
+            File file=new File(packed,"archive."+format);long total=0;
             try(InputStream in=openSource(c,uri,local);OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){
-                if(in==null)throw new IOException("7Z indisponível.");
+                if(in==null)throw new IOException("Compactado indisponível.");
                 byte[] buffer=new byte[65536];int n;
                 while((n=in.read(buffer))!=-1){
                     if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Importação cancelada.");
@@ -85,7 +85,7 @@ final class ForjaImport {
                     out.write(buffer,0,n);
                 }
             }
-            ForjaSevenZipImport.extract(file,output,progress);
+            if("rar".equals(format))ForjaRarImport.extract(file,output,progress);else ForjaSevenZipImport.extract(file,output,progress);
         }finally{ForjaZipImport.clean(packed);}
     }
     static void collect(File folder,List<Candidate> out,int depth,int[] count)throws IOException{
