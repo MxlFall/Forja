@@ -74,6 +74,15 @@ jobs:
           persist-credentials: false
       - name: Confirmar código aprovado
         run: test "$(git rev-parse HEAD)" = 93f9b6bdf47bc2bc79b00d8b6254aefd4fe3e828
+      - name: Confirmar permissao criando rascunho privado antes da compilacao
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v0.6.1-teste-titular-93f9b6bd-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "93f9b6bdf47bc2bc79b00d8b6254aefd4fe3e828" --draft --prerelease --title "Forja v0.6.1 — teste do titular" --notes "Somente teste pessoal do titular. Não publicar. Compilação integrada e vistoria automatizada aprovadas; funcionamento real, orientação horizontal e controles físicos ainda precisam de teste. Faça backup dos saves. Não publique sem revisar licenças e fontes correspondentes."
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName | jq -e --arg tag "$TAG" '.isDraft and .isPrerelease and .tagName == $tag'
+          echo "FORJA_DRAFT_TAG=$TAG" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           repository: BookerRues9/mkxp-z-android-reworked
@@ -272,14 +281,13 @@ jobs:
           Path("dist/Forja-v0.6.1-relatorio.json").write_text(json.dumps(report, indent=2))
           PY
           (cd dist && sha256sum *.apk *.tar.gz *.json > SHA256SUMS.txt)
-      - name: Criar somente rascunho para teste do titular
+      - name: Entregar arquivos assinados somente no rascunho confirmado
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v0.6.1-teste-titular-93f9b6bd"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Rascunho existente; não sobrescrever."
-            exit 1
-          fi
-          gh release create "$TAG" dist/Forja-v0.6.1-assinado.apk dist/Forja-v0.6.1-fontes-RGSS.tar.gz dist/Forja-v0.6.1-relatorio.json dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "93f9b6bdf47bc2bc79b00d8b6254aefd4fe3e828" --draft --prerelease --title "Forja v0.6.1 — teste do titular" --notes "Somente teste pessoal pelo titular. Compilação integrada, vistoria automatizada da biblioteca e certificado original verificados. Orientação em paisagem e funcionamento real dos jogos ainda requerem teste físico. Execução em jogos reais, controles físicos e aparelho ARM ainda requer testes. Faça backup dos saves. Não publique este rascunho sem revisar licenças, recursos e fonte correspondente completa. Não houve mudança de licença."
+          TAG="$FORJA_DRAFT_TAG"
+          test -n "$TAG"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName | jq -e --arg tag "$TAG" '.isDraft and .isPrerelease and .tagName == $tag'
+          gh release upload "$TAG" dist/Forja-v0.6.1-assinado.apk dist/Forja-v0.6.1-fontes-RGSS.tar.gz dist/Forja-v0.6.1-relatorio.json dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,url | jq -e '.isDraft and ([.assets[].name] | sort == ["Forja-v0.6.1-assinado.apk","Forja-v0.6.1-fontes-RGSS.tar.gz","Forja-v0.6.1-relatorio.json","SHA256SUMS.txt"])'
