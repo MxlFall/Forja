@@ -24,6 +24,12 @@ jobs:
         with:
           packages: 'platform-tools emulator system-images;android-29;default;x86_64'
           log-accepted-android-sdk-licenses: false
+      - name: Instalar dependencias Linux do emulador
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libpulse0 libnss3 libxkbcommon0 libx11-6 libxcb1 libgl1 libegl1 libxcomposite1 libxcursor1 libxi6 libxrandr2 libxtst6 libasound2t64
+          ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | tee /tmp/forja-qemu-ldd.txt
+          ! grep -q 'not found' /tmp/forja-qemu-ldd.txt
       - name: Inicializar Android 10 sem compilar o Forja
         shell: bash
         run: |
