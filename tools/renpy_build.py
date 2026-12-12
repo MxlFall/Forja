@@ -7,10 +7,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = "8.5.0"
 PRIVATE_CANDIDATE = os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
 VALIDATE_V051 = os.environ.get("FORJA_V051_VALIDATION") == "1"
-if VALIDATE_V051 and not PRIVATE_CANDIDATE:
-    raise RuntimeError("v0.5.1 validation requires the integrated private candidate")
-APP_VERSION = "0.5.1" if VALIDATE_V051 else ("0.5.0" if PRIVATE_CANDIDATE else "0.5.0-lab")
-APP_VERSION_CODE = 39 if VALIDATE_V051 else 38
+VALIDATE_V060 = os.environ.get("FORJA_V060_VALIDATION") == "1"
+if (VALIDATE_V051 or VALIDATE_V060) and not PRIVATE_CANDIDATE:
+    raise RuntimeError("Version validation requires the integrated private candidate")
+if VALIDATE_V051 and VALIDATE_V060:
+    raise RuntimeError("Conflicting version validation flags")
+APP_VERSION = "0.6.0" if VALIDATE_V060 else ("0.5.1" if VALIDATE_V051 else ("0.5.0" if PRIVATE_CANDIDATE else "0.5.0-lab"))
+APP_VERSION_CODE = 40 if VALIDATE_V060 else (39 if VALIDATE_V051 else 38)
 if PRIVATE_CANDIDATE and not os.environ.get("FORJA_RGSS_LAB_DIR"):
     raise RuntimeError("Private candidate requires integrated RGSS payload")
 def run(*args, **kwargs):
@@ -44,8 +47,11 @@ def inject(project):
     source=ROOT/"app/src/main"
     app=project/"app/src/main"
     shutil.copytree(source/"java",app/"java",dirs_exist_ok=True)
+    # The rebuilt launcher reads PackageInfo at runtime. Do not rewrite it
+    # with the obsolete hard-coded v0.3.0 version label.
     label=app/"java/com/mxlfall/forja/MainActivity.java"
-    replace_once(label, 'private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}', 'private String versionLabel(){return "v'+APP_VERSION+'";}')
+    if "getPackageManager().getPackageInfo(getPackageName(),0).versionName" not in label.read_text(encoding="utf-8"):
+        raise RuntimeError("Launcher must read the actual installed version")
     shutil.copytree(source/"res",app/"res",dirs_exist_ok=True)
     # Package the verified current control artwork. Old paths are supplied by its migration aliases.
     buttons=source/"assets/forja-art/Forja_Botoes.zip"
