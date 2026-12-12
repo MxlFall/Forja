@@ -28,6 +28,9 @@ public class MainActivity extends Activity {
     private String sectionPage="";
     private final ArrayDeque<String> sectionBack=new ArrayDeque<>();
     private int filePage=0;
+    private String fileQuery="";
+    private int fileFilter=0;
+    private static final String[] FILE_FILTERS={"Todos","Pastas","Arquivos","Compactados"};
     private static final int FILE_PAGE_SIZE=120;
     private String settingsConsole;
     private Game settingsGame;
@@ -99,9 +102,9 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Perfis do motor").setItems(engines,(d,w)->{profileFilter=engines[w];openSection("profiles");}).setNegativeButton("Cancelar",null).show();
         }
     }
-    private void openFiles(){if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}fileFolder=null;filePage=0;openSection("files");}
+    private void openFiles(){if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}fileFolder=null;filePage=0;fileQuery="";fileFilter=0;openSection("files");}
     private void closeSection(){
-        if("files".equals(sectionPage)&&fileFolder!=null)try{java.io.File base=ForjaFolders.root();if(!fileFolder.equals(base)){fileFolder=fileFolder.getParentFile();filePage=0;render();return;}}catch(Exception ignored){}
+        if("files".equals(sectionPage)&&fileFolder!=null)try{java.io.File base=ForjaFolders.root();if(!fileFolder.equals(base)){fileFolder=fileFolder.getParentFile();filePage=0;fileQuery="";render();return;}}catch(Exception ignored){}
         sectionPage=sectionBack.isEmpty()?"":sectionBack.pop();sectionGeneration++;render();
     }
     private void renderSection(){
@@ -119,8 +122,26 @@ public class MainActivity extends Activity {
     private boolean currentSection(int generation){return generation==sectionGeneration&&!isFinishing()&&!isDestroyed();}
     private void renderFiles(ForjaSectionPage p,int generation){
         final java.io.File requested=fileFolder;
-        final int requestedPage=filePage;
+        final int requestedPage=filePage,mode=fileFilter;
+        final String query=fileQuery.toLowerCase(Locale.ROOT);
         p.note("Documents/.Forja · arquivos locais");
+        importProgress=null;
+        if(scanning){
+            ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+            progress.setIndeterminate(true);p.body.addView(progress,new LinearLayout.LayoutParams(-1,dp(4)));
+            importProgress=p.text(importStatus,12,fg);p.body.addView(importProgress);
+            p.note("Aguarde a conclusão da operação de importação.");
+            return;
+        }
+        p.row("Pesquisar nesta pasta",fileQuery.isEmpty()?"Por nome de arquivo ou pasta":fileQuery,()->{
+            EditText input=new EditText(this);input.setSingleLine(true);input.setText(fileQuery);
+            new AlertDialog.Builder(this).setTitle("Pesquisar nesta pasta").setView(input)
+                .setPositiveButton("Pesquisar",(d,w)->{fileQuery=input.getText().toString().trim();filePage=0;render();})
+                .setNeutralButton("Limpar",(d,w)->{fileQuery="";filePage=0;render();}).setNegativeButton("Cancelar",null).show();
+        });
+        p.row("Filtrar",FILE_FILTERS[mode],()->new AlertDialog.Builder(this).setTitle("Exibir")
+            .setSingleChoiceItems(FILE_FILTERS,mode,(d,w)->{d.dismiss();fileFilter=w;filePage=0;render();}).setNegativeButton("Cancelar",null).show());
+        p.row("Atualizar",null,this::render);
         new Thread(()->{
             try{
                 java.io.File base=ForjaFolders.ensure(this).getCanonicalFile(),folder=requested==null?base:requested.getCanonicalFile();
@@ -128,20 +149,52 @@ public class MainActivity extends Activity {
                 if(!folder.equals(base)&&!folder.getPath().startsWith(base.getPath()+java.io.File.separator))throw new java.io.IOException("Pasta fora do Forja.");
                 java.io.File[] all=folder.listFiles();if(all==null)throw new java.io.IOException("Pasta inacessível.");
                 java.util.Arrays.sort(all,Comparator.comparing((java.io.File f)->!f.isDirectory()).thenComparing(java.io.File::getName,String.CASE_INSENSITIVE_ORDER));
-                ArrayList<java.io.File> safe=new ArrayList<>();for(java.io.File f:all){if(f.getAbsolutePath().equals(f.getCanonicalPath()))safe.add(f);if(safe.size()>=2000)break;}
+                ArrayList<java.io.File> safe=new ArrayList<>();int matches=0,unsafe=0;
+                for(java.io.File f:all){
+                    if(!f.getAbsolutePath().equals(f.getCanonicalPath())||(!f.isDirectory()&&!f.isFile())){unsafe++;continue;}
+                    if(!query.isEmpty()&&!f.getName().toLowerCase(Locale.ROOT).contains(query))continue;
+                    if(mode==1&&!f.isDirectory()||mode==2&&!f.isFile()||mode==3&&(!f.isFile()||!Arrays.asList("zip","7z","rar","tar","gz").contains(ForjaImport.ext(f.getName()))))continue;
+                    matches++;if(safe.size()<2000)safe.add(f);
+                }
+                final int totalMatches=matches,skipped=unsafe;
+                boolean canImport=false;
+                try{String context=ForjaFolders.browserSystem(folder);canImport=PcGameValidator.pc(context);}catch(Exception ignored){}
+                final boolean importFolder=canImport;
                 runOnUiThread(()->{if(!currentSection(generation))return;fileFolder=folder;p.heading(folder.equals(base)?".Forja":folder.getPath().substring(base.getPath().length()+1));
                     p.row("Copiar caminho",null,()->copyPath(folder));if(!folder.equals(base))p.row("Subir um nível",null,this::closeSection);
+                    if(importFolder)p.row("Adicionar pasta como jogo","Verificar arquivos-base sem executar",()->importBrowserSource(folder));
                     int pages=Math.max(1,(safe.size()+FILE_PAGE_SIZE-1)/FILE_PAGE_SIZE);filePage=Math.min(requestedPage,pages-1);int start=filePage*FILE_PAGE_SIZE,end=Math.min(safe.size(),start+FILE_PAGE_SIZE);
-                    if(filePage>0)p.row("Página anterior","Página "+(filePage+1)+" / "+pages,()->{filePage--;render();});
-                    for(int i=start;i<end;i++){java.io.File f=safe.get(i);p.row((f.isDirectory()?"▸  ":"")+f.getName(),f.isDirectory()?"Pasta":android.text.format.Formatter.formatFileSize(this,f.length()),()->{if(f.isDirectory()){fileFolder=f;filePage=0;render();}else showFile(f);});}
-                    if(filePage+1<pages)p.row("Próxima página","Página "+(filePage+1)+" / "+pages,()->{filePage++;render();});
-                    if(safe.isEmpty())p.note("Pasta vazia.");if(safe.size()<all.length)p.note("Exibição limitada a 2.000 entradas seguras.");
+                    p.note(totalMatches+" resultado(s) • página "+(filePage+1)+" / "+pages);
+                    if(filePage>0)p.row("Página anterior",null,()->{filePage--;render();});
+                    for(int i=start;i<end;i++){java.io.File f=safe.get(i);p.row((f.isDirectory()?"▸  ":"")+f.getName(),f.isDirectory()?"Pasta":android.text.format.Formatter.formatFileSize(this,f.length()),()->{if(f.isDirectory()){fileFolder=f;filePage=0;fileQuery="";render();}else showFile(f);});}
+                    if(filePage+1<pages)p.row("Próxima página",null,()->{filePage++;render();});
+                    if(safe.isEmpty())p.note("Nenhum resultado.");
+                    if(totalMatches>2000)p.note("Exibição limitada aos primeiros 2.000 resultados. Refine a pesquisa.");
+                    if(skipped>0)p.note(skipped+" entrada(s) insegura(s) ignorada(s).");
                 });
             }catch(Exception e){runOnUiThread(()->{if(currentSection(generation))p.note("Não foi possível abrir a pasta: "+e.getMessage());});}
         },"forja-files-view").start();
     }
+    private void importBrowserSource(java.io.File f){
+        if(scanning){toast("Importação em andamento.");return;}
+        try{
+            java.io.File checked=ForjaFolders.browserSource(f);String target=ForjaFolders.browserSystem(checked);
+            Uri uri=Uri.parse(ForjaFolders.uri(checked,ForjaFolders.root()));
+            if(checked.isDirectory())validateAndAddPc(uri,target);
+            else inspectFile(uri,checked.getName(),target,checked);
+        }catch(Exception e){importError(e.getMessage());}
+    }
     private void copyPath(java.io.File f){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Forja",f.getAbsolutePath()));toast("Caminho copiado.");}
-    private void showFile(java.io.File f){new AlertDialog.Builder(this).setTitle(f.getName()).setMessage(f.getAbsolutePath()+"\n"+android.text.format.Formatter.formatFileSize(this,f.length())).setPositiveButton("Fechar",null).setNeutralButton("Copiar caminho",(d,w)->copyPath(f)).show();}
+    private void showFile(java.io.File f){
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(f.getName()).setMessage(f.getAbsolutePath()+"\n"+android.text.format.Formatter.formatFileSize(this,f.length())).setNegativeButton("Fechar",null).setNeutralButton("Copiar caminho",(d,w)->copyPath(f));
+        try{
+            ForjaFolders.browserSource(f);
+            String ext=ForjaImport.ext(f.getName());
+            if(Systems.classify(f.getName())!=null||Arrays.asList("zip","7z","rar","iso","chd","pbp","bin","img","m3u","rom").contains(ext))
+                dialog.setPositiveButton("Adicionar jogo",(d,w)->importBrowserSource(f));
+        }catch(Exception ignored){}
+        dialog.show();
+    }
     private interface ProfileWork {void run(ForjaProfileStore store)throws Exception;}
     private interface NameWork {void run(String name);}
     private void profileOperation(ProfileWork work){
@@ -1312,29 +1365,30 @@ public class MainActivity extends Activity {
         }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}
         finally{if(stage!=null)ForjaZipImport.clean(stage);}},"forja-import-install").start();
     }
-    private void inspectFile(Uri uri,String name,String target){
+    private void inspectFile(Uri uri,String name,String target){inspectFile(uri,name,target,null);}
+    private void inspectFile(Uri uri,String name,String target,java.io.File local){
         String ext=ForjaImport.ext(name);
         if(Arrays.asList("rar","tar","gz").contains(ext)){importError("Formato ainda sem leitor nativo: "+ext.toUpperCase(Locale.ROOT)+". Extraia antes de selecionar a pasta ou ROM.");return;}
         if("zip".equals(ext)||"7z".equals(ext)){
             if(!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
-            new AlertDialog.Builder(this).setTitle("Inspecionar "+ext.toUpperCase(Locale.ROOT)).setMessage("O conteúdo será extraído em uma área temporária para identificar o jogo. O arquivo original será preservado.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->inspectArchive(uri,name,ext)).show();return;
+            new AlertDialog.Builder(this).setTitle("Inspecionar "+ext.toUpperCase(Locale.ROOT)).setMessage("O conteúdo será extraído em uma área temporária para identificar o jogo. O arquivo original será preservado.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->inspectArchive(uri,name,ext,local)).show();return;
         }
         scanning=true;importStatus="Identificando arquivo...";render();
-        new Thread(()->{try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+        new Thread(()->{try(java.io.InputStream in=ForjaImport.openSource(this,uri,local)){
             if(in==null)throw new java.io.IOException("Arquivo indisponível.");
-            ForjaImport.Candidate c=ForjaImport.rom(name,in,target,null);
+            ForjaImport.Candidate c=ForjaImport.rom(name,in,target,local);
             if(c==null)throw new java.io.IOException("Formato não reconhecido. Para ISO/CHD/BIN ambíguos, abra o console correspondente antes de adicionar.");
             runOnUiThread(()->{if(isFinishing()||isDestroyed())return;scanning=false;render();confirmCandidate(c,uri,name,null);});
         }catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())importError(e.getMessage());});}},"forja-import-inspect").start();
     }
-    private void inspectArchive(Uri uri,String name,String format){
+    private void inspectArchive(Uri uri,String name,String format,java.io.File local){
         scanning=true;importStatus="Preparando "+format.toUpperCase(Locale.ROOT)+"...";render();
         new Thread(()->{
             java.io.File stage=null;boolean handed=false;
             try{
                 stage=ForjaImport.stage(this);
                 final java.io.File tempStage=stage;
-                ForjaImport.extractArchive(this,uri,format,stage,new ForjaZipImport.Progress(){
+                ForjaImport.extractArchive(this,uri,local,format,stage,new ForjaZipImport.Progress(){
                     long last;
                     public void bytes(long count)throws java.io.IOException{
                         if(count-last>=8L*1024*1024){

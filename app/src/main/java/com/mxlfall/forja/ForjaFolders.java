@@ -81,6 +81,24 @@ final class ForjaFolders {
         Uri tree=DocumentsContract.buildTreeDocumentUri(AUTH,"primary:"+REL);
         return DocumentsContract.buildDocumentUriUsingTree(tree,id).toString();
     }
+    static File browserSource(File file)throws IOException{
+        File base=root().getCanonicalFile(),local=file.getCanonicalFile();
+        if(!file.getAbsolutePath().equals(local.getPath())||!local.getPath().startsWith(base.getPath()+File.separator)||!local.exists())
+            throw new IOException("Arquivo fora da biblioteca ou indisponível.");
+        String[] parts=local.getPath().substring(base.getPath().length()+1).split("/");
+        for(String part:parts)if(part.startsWith(".")||part.equals("- Dados")||part.equals("- Capturas de Tela")||part.equals("Capturas de Tela")||part.equals(GameData.DIR))
+            throw new IOException("Esta pasta contém dados internos, não arquivos para importação.");
+        if(!local.isFile()&&!local.isDirectory())throw new IOException("Tipo de arquivo não suportado.");
+        return local;
+    }
+    static String browserSystem(File file)throws IOException{
+        File local=browserSource(file),base=root();
+        String[] parts=local.getPath().substring(base.getPath().length()+1).split("/");
+        if(parts.length<3)return null;
+        for(int i=0;i<FOLDERS.length;i++)if(FOLDERS[i][0].equals(parts[0]))
+            for(int j=1;j<FOLDERS[i].length;j++)if(FOLDERS[i][j].equals(parts[1]))return Systems.GROUPS[i][j];
+        return null;
+    }
     static boolean safe(File f){
         try{return !GameData.DIR.equals(f.getName())&&!f.isHidden()&&f.getAbsolutePath().equals(f.getCanonicalPath());}catch(IOException e){return false;}
     }

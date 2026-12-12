@@ -52,9 +52,18 @@ final class ForjaImport {
         File stage=new File(cache,".import-"+UUID.randomUUID());
         if(!stage.mkdir())throw new IOException("Não foi possível criar área de importação.");return stage;
     }
+    static InputStream openSource(Context c,Uri uri,File local)throws IOException{
+        if(local==null)return c.getContentResolver().openInputStream(uri);
+        File checked=ForjaFolders.browserSource(local);
+        if(!checked.isFile())throw new IOException("Arquivo indisponível.");
+        return new FileInputStream(checked);
+    }
     static void extractArchive(Context c,Uri uri,String format,File output,ForjaZipImport.Progress progress)throws IOException{
+        extractArchive(c,uri,null,format,output,progress);
+    }
+    static void extractArchive(Context c,Uri uri,File local,String format,File output,ForjaZipImport.Progress progress)throws IOException{
         if("zip".equals(format)){
-            try(InputStream in=c.getContentResolver().openInputStream(uri)){
+            try(InputStream in=openSource(c,uri,local)){
                 if(in==null)throw new IOException("ZIP indisponível.");
                 ForjaZipImport.extract(in,output,progress);
             }
@@ -66,7 +75,7 @@ final class ForjaImport {
         File packed=stage(c);
         try{
             File file=new File(packed,"archive.7z");long total=0;
-            try(InputStream in=c.getContentResolver().openInputStream(uri);OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){
+            try(InputStream in=openSource(c,uri,local);OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){
                 if(in==null)throw new IOException("7Z indisponível.");
                 byte[] buffer=new byte[65536];int n;
                 while((n=in.read(buffer))!=-1){
@@ -122,7 +131,7 @@ final class ForjaImport {
             String safe=ForjaRomMetadata.cleanName(ForjaRomMetadata.baseName(fileName)),extension=ext(fileName);
             if(!extension.matches("[a-z0-9]{1,12}"))throw new IOException("Extensão inválida.");
             File f=new File(stage,safe+"."+extension);
-            try(InputStream in=c.getContentResolver().openInputStream(uri);OutputStream out=new BufferedOutputStream(new FileOutputStream(f))){
+            try(InputStream in=openSource(c,uri,candidate.local);OutputStream out=new BufferedOutputStream(new FileOutputStream(f))){
                 if(in==null)throw new IOException("Arquivo indisponível.");byte[] buffer=new byte[65536];long total=0;int n;
                 while((n=in.read(buffer))!=-1){total+=n;if(total>ForjaZipImport.MAX_ENTRY)throw new IOException("Limite de cópia atingido.");if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cópia cancelada.");out.write(buffer,0,n);if((total&0x7fffff)<n&&stage.getUsableSpace()<32L*1024*1024)throw new IOException("Espaço insuficiente.");}
             }
