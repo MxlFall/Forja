@@ -425,6 +425,12 @@ def inject(project):
     if os.environ.get("FORJA_RGSS_LAB_DIR"):
         from rpgm_integrated_lab import install as install_rgss_lab
         install_rgss_lab(project,app)
+    rar5_payload=os.environ.get("FORJA_RAR5_PAYLOAD")
+    if VALIDATE_V060 and not rar5_payload:
+        raise RuntimeError("v0.6.0 requires the validated RAR5 native payload")
+    if rar5_payload:
+        from forja_rar5_payload import install as install_rar5
+        install_rar5(project,app,rar5_payload)
     notice=app/"assets"/"forja-renpy-notice.txt"
     notice.write_text(("Ren'Py 7.8.7 official runtime: https://www.renpy.org/dl/7.8.7/ ; corresponding source tag 7.8.7.25031702.\n" if os.environ.get("FORJA_LEGACY_DIR") else "") + "Ren'Py 8.5.0 official Android runtime. See upstream licenses and corresponding source: https://www.renpy.org/dl/8.5.0/ ; https://github.com/renpy/renpy ; https://github.com/renpy/renpy-build . Forja modifications are provided in this repository.\n")
 def build():
@@ -579,6 +585,12 @@ exec "$HERE/gradlew-original" "$@"
     dest=ROOT/"app/build/outputs/apk/release/app-release-unsigned.apk"
     dest.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(apks[0],dest)
+    rar5_payload=os.environ.get("FORJA_RAR5_PAYLOAD")
+    if VALIDATE_V060 and not rar5_payload:
+        raise RuntimeError("v0.6.0 requires RAR5 in the final APK")
+    if rar5_payload:
+        from forja_rar5_payload import verify as verify_rar5
+        verify_rar5(dest,rar5_payload)
     with zipfile.ZipFile(dest) as z:
         names=set(z.namelist())
         if "lib/arm64-v8a/librenpython.so" not in names: raise RuntimeError("Native Ren'Py runtime missing")

@@ -29,10 +29,17 @@ jobs:
           ref: 88d16d3fbce67e74a0d219e2ab9e81588184b1a2
           path: upstream-mkxp
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: libarchive/libarchive
+          ref: d114ceee6de08a7a60ff1209492ba38bf9436f79
+          path: upstream-libarchive
+          persist-credentials: false
       - name: Testar isolamento e manifesto antes da compilação nativa
         run: |
           python3 -m py_compile tools/rpgm_integrated_lab.py tools/rpgm_private_manifest.py tools/renpy_build.py
           python3 tests/rpgm_private_install_test.py
+          python3 tests/forja_rar5_payload_test.py
           python3 tools/forja_runtime_art.py
           python3 -m py_compile tools/rpgm_smoke_prepare.py tools/renpy7_candidate.py tools/forja_runtime_art.py
       - name: Versões do candidato
@@ -62,6 +69,12 @@ jobs:
           PLATFORM=$(sdkmanager --list 2>/dev/null | grep -o "platforms;${ANDROID_PLATFORM}[^ |]*" | sort -uV | tail -1)
           test -n "$PLATFORM"
           sdkmanager --install "$PLATFORM"
+      - name: Compilar e validar payload RAR5 para Android
+        run: |
+          set -euo pipefail
+          bash tools/build_rar5.sh upstream-libarchive "$RUNNER_TEMP/rar5-android-build" "$RUNNER_TEMP/forja-rar5" android
+          PYTHONPATH=tools python3 -c 'import sys, forja_rar5_payload as p; p.validate(sys.argv[1])' "$RUNNER_TEMP/forja-rar5"
+          echo "FORJA_RAR5_PAYLOAD=$RUNNER_TEMP/forja-rar5" >> "$GITHUB_ENV"
       - name: Testar roteamento de saves no Ruby
         run: |
           ruby tests/rpgm_saves_test.rb
@@ -147,6 +160,15 @@ jobs:
           set -euo pipefail
           APK=app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/rpgm_integrated_lab.py verify "$APK" "$FORJA_RGSS_LAB_DIR"
+          PYTHONPATH=tools python3 -c 'import sys, forja_rar5_payload as p; p.verify(sys.argv[1],sys.argv[2])' "$APK" "$FORJA_RAR5_PAYLOAD"
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as z:
+              names = z.namelist()
+              assert not any(n.rsplit("/",1)[-1] in {"Forja-recursos.zip","console-art.zip","virtual-buttons.zip"} for n in names)
+              assert names.count("assets/forja-licenses/junrar-LICENSE.txt") == 1
+              assert z.read("assets/forja-licenses/junrar-LICENSE.txt") == open("app/src/main/assets/forja-licenses/junrar-LICENSE.txt","rb").read()
+          PY
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           "$TOOLS/aapt" dump badging "$APK" > rpgm-combined-badging.txt
           grep -F "package: name='com.mxlfall.forja' versionCode='40' versionName='0.6.0'" rpgm-combined-badging.txt

@@ -19,6 +19,8 @@ on:
       - 'runtime/rpgm/**'
       - 'runtime/rar5/**'
       - 'tools/build_rar5.sh'
+      - 'tools/forja_rar5_payload.py'
+      - 'tests/forja_rar5_payload_test.py'
       - 'tests/ForjaRar5Test.java'
       - 'tests/rgss_dialogue_mask_test.rb'
       - 'tools/rpgm_integrated_lab.py'
@@ -160,6 +162,7 @@ jobs:
           JAVA
           python3 -m py_compile tools/rpgm_integrated_lab.py tools/renpy_build.py
           python3 tests/rpgm_private_install_test.py
+          if test "${{ github.ref_name }}" = forja-rebuild; then python3 tests/forja_rar5_payload_test.py; fi
           python3 tests/forja_vn_runtime_syntax.py
       - name: Testar separação real do módulo RenPy
         run: |
