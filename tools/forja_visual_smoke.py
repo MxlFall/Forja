@@ -146,7 +146,7 @@ def main():
             break
         time.sleep(1)
     tap("Todos")
-    screen("09-library-fixture", "Forja-CI-VN")
+    screen("09-library-fixture", "Forja-CI-VN · 1.0", "Visual Novel")
     note("Library scan and synthetic VN entry verified. Runtime menu/slots require separate in-game visual and interaction verification; this report does not assert them.")
     note("PASS: launcher visual smoke; no production APK published.")
 try:
