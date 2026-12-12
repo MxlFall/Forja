@@ -8,12 +8,13 @@ VERSION = "8.5.0"
 PRIVATE_CANDIDATE = os.environ.get("FORJA_RGSS_PRIVATE_CANDIDATE") == "1"
 VALIDATE_V051 = os.environ.get("FORJA_V051_VALIDATION") == "1"
 VALIDATE_V060 = os.environ.get("FORJA_V060_VALIDATION") == "1"
-if (VALIDATE_V051 or VALIDATE_V060) and not PRIVATE_CANDIDATE:
+VALIDATE_V061 = os.environ.get("FORJA_V061_VALIDATION") == "1"
+if (VALIDATE_V051 or VALIDATE_V060 or VALIDATE_V061) and not PRIVATE_CANDIDATE:
     raise RuntimeError("Version validation requires the integrated private candidate")
-if VALIDATE_V051 and VALIDATE_V060:
+if sum((VALIDATE_V051, VALIDATE_V060, VALIDATE_V061)) > 1:
     raise RuntimeError("Conflicting version validation flags")
-APP_VERSION = "0.6.0" if VALIDATE_V060 else ("0.5.1" if VALIDATE_V051 else ("0.5.0" if PRIVATE_CANDIDATE else "0.5.0-lab"))
-APP_VERSION_CODE = 40 if VALIDATE_V060 else (39 if VALIDATE_V051 else 38)
+APP_VERSION = "0.6.1" if VALIDATE_V061 else "0.6.0" if VALIDATE_V060 else ("0.5.1" if VALIDATE_V051 else ("0.5.0" if PRIVATE_CANDIDATE else "0.5.0-lab"))
+APP_VERSION_CODE = 41 if VALIDATE_V061 else 40 if VALIDATE_V060 else (39 if VALIDATE_V051 else 38)
 if PRIVATE_CANDIDATE and not os.environ.get("FORJA_RGSS_LAB_DIR"):
     raise RuntimeError("Private candidate requires integrated RGSS payload")
 def run(*args, **kwargs):
@@ -426,7 +427,7 @@ def inject(project):
         from rpgm_integrated_lab import install as install_rgss_lab
         install_rgss_lab(project,app)
     rar5_payload=os.environ.get("FORJA_RAR5_PAYLOAD")
-    if VALIDATE_V060 and not rar5_payload:
+    if (VALIDATE_V060 or VALIDATE_V061) and not rar5_payload:
         raise RuntimeError("v0.6.0 requires the validated RAR5 native payload")
     if rar5_payload:
         from forja_rar5_payload import install as install_rar5
@@ -586,7 +587,7 @@ exec "$HERE/gradlew-original" "$@"
     dest.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(apks[0],dest)
     rar5_payload=os.environ.get("FORJA_RAR5_PAYLOAD")
-    if VALIDATE_V060 and not rar5_payload:
+    if (VALIDATE_V060 or VALIDATE_V061) and not rar5_payload:
         raise RuntimeError("v0.6.0 requires RAR5 in the final APK")
     if rar5_payload:
         from forja_rar5_payload import verify as verify_rar5

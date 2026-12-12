@@ -13,12 +13,12 @@ concurrency:
 env:
   FORJA_RGSS_LAB_ABIS: arm64-v8a,armeabi-v7a,x86_64
   FORJA_RGSS_PRIVATE_CANDIDATE: '1'
-  FORJA_V060_VALIDATION: '1'
+  FORJA_V061_VALIDATION: '1'
 jobs:
   combined:
     if: ${{ github.repository == 'MxlFall/Forja' && github.ref == 'refs/heads/forja-rebuild' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -171,7 +171,7 @@ jobs:
           PY
           TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           "$TOOLS/aapt" dump badging "$APK" > rpgm-combined-badging.txt
-          grep -F "package: name='com.mxlfall.forja' versionCode='40' versionName='0.6.0'" rpgm-combined-badging.txt
+          grep -F "package: name='com.mxlfall.forja' versionCode='41' versionName='0.6.1'" rpgm-combined-badging.txt
           ! grep -q application-debuggable rpgm-combined-badging.txt
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/candidate-manifest.txt"
           ! grep -E 'Forja(Smoke|DirectSmoke)Activity|RpgModernSmokeActivity' "$RUNNER_TEMP/candidate-manifest.txt"
@@ -184,6 +184,44 @@ jobs:
           java -cp "$RUNNER_TEMP/control-tests" ForjaInputStateTest
           java -cp "$RUNNER_TEMP/control-tests" ForjaProfileRulesTest
           java -cp "$RUNNER_TEMP/control-tests" ForjaPlayerInputTest
+      - name: Preparar APK para teste descartável no emulador
+        run: |
+          set -euo pipefail
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/forja-visual-test.jks" -storepass disposable -keypass disposable -alias test-only -dname "CN=Forja CI Test Only" -keyalg RSA -keysize 2048 -validity 2
+          "$TOOLS/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/forja-visual-aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/forja-visual-test.jks" --ks-pass pass:disposable --key-pass pass:disposable --out "$RUNNER_TEMP/forja-visual-test.apk" "$RUNNER_TEMP/forja-visual-aligned.apk"
+          "$TOOLS/apksigner" verify "$RUNNER_TEMP/forja-visual-test.apk"
+          rm -f "$RUNNER_TEMP/forja-visual-test.jks" "$RUNNER_TEMP/forja-visual-aligned.apk"
+          mkdir -p forja-visual-report
+          df -h
+      - name: Permitir KVM para Android virtual
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Vistoria Android API 29 (biblioteca, configurações, arquivos e VN)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -partition-size 2048 -no-metrics
+          ram-size: 2048M
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: python3 tools/forja_visual_smoke.py "$RUNNER_TEMP/forja-visual-test.apk"
+      - name: Guardar somente evidência visual e relatório (sem APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forja-v061-visual-report
+          path: forja-visual-report/
+          retention-days: 3
+          if-no-files-found: warn
       - name: Registrar validação e descartar binário
         run: |
           set -euo pipefail
@@ -192,5 +230,5 @@ jobs:
           sha256sum "$APK" >> "$GITHUB_STEP_SUMMARY"
           bytes=$(stat -c%s "$APK")
           echo "Tamanho APK integrado (não assinado): $bytes bytes; diferença em relação ao APK anterior (180751181 bytes): $((bytes - 180751181)) bytes." >> "$GITHUB_STEP_SUMMARY"
-          echo "Compilação integrada da reconstrução (candidato v0.6.0, não distribuído): três ABIs; sem assinatura permanente, sem upload, sem release. Testes em dispositivo ainda pendentes." >> "$GITHUB_STEP_SUMMARY"
-          rm -f "$APK"
+          echo "Compilação integrada da reconstrução (candidato v0.6.1, não distribuído): três ABIs; sem assinatura permanente, sem upload de APK, sem release. Relatório do Android virtual separado; teste físico ainda pendente." >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$APK" "$RUNNER_TEMP/forja-visual-test.apk"
