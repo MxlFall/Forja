@@ -24,7 +24,7 @@ final class ForjaProfileMappingDraft {
         if(scope==null){
             String[] labels={"Visual Novel • comandos individuais","RPG Maker XP / VX / VX Ace","RPG Maker MV / MZ"};
             String[] scopes={"Visual Novel","RPG Maker XP","RPG Maker MV"};
-            new AlertDialog.Builder(host).setTitle("Motor de referência").setItems(labels,(d,w)->new ForjaProfileMappingDraft(host,scopes[w],values,save).show()).setNegativeButton("Cancelar",null).show();
+            ForjaVisual.dialog(host).setTitle("Motor de referência").setItems(labels,(d,w)->new ForjaProfileMappingDraft(host,scopes[w],values,save).show()).setNegativeButton("Cancelar",null).show();
         }else new ForjaProfileMappingDraft(host,scope,values,save).show();
     }
     private ForjaProfileMappingDraft(Activity host,String scope,Map<String,String> values,ForjaProfileDraft.Save save){
@@ -77,7 +77,7 @@ final class ForjaProfileMappingDraft {
             String state=!draft.containsKey(PREFIX+id)?" • herdado / padrão":"off".equals(value)?" • desativado":ForjaProfileRules.normalizeTouchBinding(engine,value)==null?" • incompatível":"";
             labels[i+1]=label(id)+state;
         }
-        new AlertDialog.Builder(host).setTitle("Mapeamentos virtuais • "+scope)
+        ForjaVisual.dialog(host).setTitle("Mapeamentos virtuais • "+scope)
             .setAdapter(ForjaControlPreviews.mappingRows(host,labels,i->i==0?null:icon(ids.get(i-1)),i->i==0?null:ForjaControlPreviews.comboLine(host,art,engine,definition(ids.get(i-1)),icon(ids.get(i-1)),label(ids.get(i-1)),gold)),(d,w)->{
                 if(w==0){
                     int count=0;for(String key:draft.keySet())if(key.startsWith(PREFIX)&&ForjaProfileRules.extraTouchId(key.substring(PREFIX.length()))&&!"off".equals(draft.get(key)))count++;
@@ -93,25 +93,25 @@ final class ForjaProfileMappingDraft {
         labels.add("Desativar botão");actions.add(()->{draft.put(PREFIX+id,"off");show();});
         labels.add("Herdar / restaurar padrão");actions.add(()->{draft.remove(PREFIX+id);draft.remove(ForjaProfileRules.TOUCH_NAME_PREFIX+id);show();});
         if(ForjaProfileRules.extraTouchId(id)){
-            labels.add("Remover definição personalizada");actions.add(()->new AlertDialog.Builder(host).setTitle("Remover botão?")
+            labels.add("Remover definição personalizada");actions.add(()->ForjaVisual.dialog(host).setTitle("Remover botão?")
                 .setMessage("Remove a definição deste rascunho; não altera o jogo. Se existir um botão herdado com o mesmo ID, ele poderá reaparecer.")
                 .setPositiveButton("Remover",(d,w)->{draft.remove(PREFIX+id);draft.remove(ForjaProfileRules.TOUCH_NAME_PREFIX+id);draft.remove("skin.v1."+id);for(String key:new ArrayList<>(draft.keySet()))if(key.startsWith("layout.v1."+id+"."))draft.remove(key);show();})
                 .setCancelable(false).setNegativeButton("Cancelar",(d,w)->options(id)).show());
         }
-        new AlertDialog.Builder(host).setTitle(label(id)).setItems(labels.toArray(new String[0]),(d,w)->actions.get(w).run()).setCancelable(false).setNegativeButton("Voltar",(d,w)->show()).show();
+        ForjaVisual.dialog(host).setTitle(label(id)).setItems(labels.toArray(new String[0]),(d,w)->actions.get(w).run()).setCancelable(false).setNegativeButton("Voltar",(d,w)->show()).show();
     }
     private void rename(String id){
         EditText input=new EditText(host);input.setSingleLine(true);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});input.setText(ForjaProfileRules.controlName(draft.get(ForjaProfileRules.TOUCH_NAME_PREFIX+id)));
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Nome do botão").setView(input).setPositiveButton("Aplicar",(d,w)->{draft.put(ForjaProfileRules.TOUCH_NAME_PREFIX+id,ForjaProfileRules.controlName(input.getText().toString()));show();}).setNegativeButton("Voltar",(d,w)->show()).create();
-        dialog.setOnCancelListener(d->show());dialog.show();
+        AlertDialog dialog=ForjaVisual.dialog(host).setTitle("Nome do botão").setView(input).setPositiveButton("Aplicar",(d,w)->{draft.put(ForjaProfileRules.TOUCH_NAME_PREFIX+id,ForjaProfileRules.controlName(input.getText().toString()));show();}).setNegativeButton("Voltar",(d,w)->show()).create();
+        dialog.setOnCancelListener(d->show());ForjaVisual.showDialog(dialog);
     }
     private void choose(String id){
         String[] commands=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
         if(engine==ForjaProfileRules.CommandEngine.RENPY){
-            new AlertDialog.Builder(host).setTitle("Comando • "+label(id)).setAdapter(ForjaControlPreviews.rows(host,labels,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(host,art,i,engine),gold)),(d,w)->store(id,commands[w]))
+            ForjaVisual.dialog(host).setTitle("Comando • "+label(id)).setAdapter(ForjaControlPreviews.rows(host,labels,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(host,art,i,engine),gold)),(d,w)->store(id,commands[w]))
                 .setCancelable(false).setNegativeButton("Voltar",(d,w)->show()).show();return;
         }
-        new AlertDialog.Builder(host).setTitle("Comandos • "+label(id)).setItems(new String[]{"Simultâneos • pressionar juntos","Sequenciais / mistos • por etapas"},(d,w)->{
+        ForjaVisual.dialog(host).setTitle("Comandos • "+label(id)).setItems(new String[]{"Simultâneos • pressionar juntos","Sequenciais / mistos • por etapas"},(d,w)->{
             if(w==0)held(id);
             else ForjaControlPreviews.editTimedCombo(host,art,engine,definition(id),icon(id),label(id),gold,value->store(id,value),this::show);
         }).setCancelable(false).setNegativeButton("Voltar",(d,w)->show()).show();
@@ -120,14 +120,14 @@ final class ForjaProfileMappingDraft {
         String[] commands=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
         List<String> existing=Arrays.asList(definition(id).split(","));boolean[] checked=new boolean[commands.length];
         for(int i=0;i<commands.length;i++)checked[i]=existing.contains(commands[i]);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Pressionar juntos • "+label(id))
+        AlertDialog dialog=ForjaVisual.dialog(host).setTitle("Pressionar juntos • "+label(id))
             .setView(ForjaControlPreviews.comboChoices(host,labels,checked,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(host,art,i,engine),gold),art,engine,icon(id),label(id),gold))
             .setCancelable(false).setPositiveButton("Aplicar",null).setNegativeButton("Voltar",(d,w)->show()).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             List<String> selected=new ArrayList<>();for(int i=0;i<commands.length;i++)if(checked[i])selected.add(commands[i]);
             if(selected.isEmpty()){toast("Selecione ao menos um comando.");return;}
             dialog.dismiss();store(id,String.join(",",selected));
-        }));dialog.show();
+        }));ForjaVisual.showDialog(dialog);
     }
     private void store(String id,String value){
         String normalized=ForjaProfileRules.normalizeTouchBinding(engine,value);

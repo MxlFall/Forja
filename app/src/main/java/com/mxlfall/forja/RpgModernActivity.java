@@ -959,17 +959,17 @@ public final class RpgModernActivity extends Activity {
     private String keyboardScope(){return keyboardPositionScope;}
     private void showKeyboardSettings(){
         if(!canEditGameControls()||controlPrefs==null)return;
-        new AlertDialog.Builder(this).setTitle("Teclado do jogo").setItems(new String[]{
+        ForjaVisual.dialog(this).setTitle("Teclado do jogo").setItems(new String[]{
             "Modo • "+ForjaProfileRules.keyboardLabels()[ForjaProfileRules.keyboardIndex(keyboardMode())],
             "Tamanho • "+(keyboardMedium()?"Médio":"Pequeno")
-        },(d,i)->{if(i==0)chooseKeyboardMode();else new AlertDialog.Builder(this).setTitle("Tamanho do teclado")
+        },(d,i)->{if(i==0)chooseKeyboardMode();else ForjaVisual.dialog(this).setTitle("Tamanho do teclado")
             .setSingleChoiceItems(new String[]{"Pequeno","Médio"},keyboardMedium()?1:0,(dialog,n)->{
                 dialog.dismiss();if(!canEditGameControls())return;controlPrefs.edit().putString("keyboard.size",n==1?"medium":"small").apply();
             }).setNegativeButton("Cancelar",null).show();}).setNegativeButton("Fechar",null).show();
     }
     private void chooseKeyboardMode(){
         if(!canEditGameControls()||controlPrefs==null)return;
-        new AlertDialog.Builder(this).setTitle("Teclado do jogo")
+        ForjaVisual.dialog(this).setTitle("Teclado do jogo")
             .setSingleChoiceItems(ForjaProfileRules.keyboardLabels(),ForjaProfileRules.keyboardIndex(keyboardMode()),(d,i)->{
                 d.dismiss();if(!canEditGameControls())return;
                 controlPrefs.edit().putString(ForjaProfileRules.KEYBOARD_MODE,ForjaProfileRules.keyboardModes()[i]).apply();
@@ -982,7 +982,7 @@ public final class RpgModernActivity extends Activity {
     }
     private void chooseControlColor(){
         if(!canEditGameControls()||controlPrefs==null)return;
-        new AlertDialog.Builder(this).setTitle("Cor dos controles").setSingleChoiceItems(new String[]{"Branco","Dourado"},goldColor()?1:0,(d,i)->{
+        ForjaVisual.dialog(this).setTitle("Cor dos controles").setSingleChoiceItems(new String[]{"Branco","Dourado"},goldColor()?1:0,(d,i)->{
             d.dismiss();if(!canEditGameControls())return;
             controlPrefs.edit().putString(ForjaControlPreviews.COLOR_KEY,i==1?"gold":"white").apply();
             refreshSkins(inheritedSkins);
@@ -1008,13 +1008,13 @@ public final class RpgModernActivity extends Activity {
         if(ids.isEmpty()){Toast.makeText(this,"Nenhuma imagem de controle disponível.",Toast.LENGTH_SHORT).show();return;}
         String[] labels=new String[ids.size()+1];labels[0]="Cor dos controles • "+(goldColor()?"Dourado":"Branco");
         for(int i=1;i<labels.length;i++)labels[i]=String.valueOf(skinButtons.get(ids.get(i-1)).getContentDescription());
-        new AlertDialog.Builder(this).setTitle("Aparência dos botões").setAdapter(ForjaControlPreviews.rows(this,labels,i->i==0?null:ForjaControlPreviews.view(skinButtons.get(ids.get(i-1)))),(d,i)->{if(i==0)chooseControlColor();else chooseSkinCategory(ids.get(i-1));}).setNegativeButton("Fechar",null).show();
+        ForjaVisual.dialog(this).setTitle("Aparência dos botões").setAdapter(ForjaControlPreviews.rows(this,labels,i->i==0?null:ForjaControlPreviews.view(skinButtons.get(ids.get(i-1)))),(d,i)->{if(i==0)chooseControlColor();else chooseSkinCategory(ids.get(i-1));}).setNegativeButton("Fechar",null).show();
     }
     private void chooseSkinCategory(String id){
         List<String> categories=buttonArt.categories();
         List<String> labels=new ArrayList<>();labels.add("Restaurar aparência padrão");
         for(String category:categories)labels.add(category.substring(3).replace('_',' '));
-        new AlertDialog.Builder(this).setTitle("Escolher categoria")
+        ForjaVisual.dialog(this).setTitle("Escolher categoria")
             .setItems(labels.toArray(new String[0]),(d,i)->{
                 if(i==0)saveSkin(id,"");else chooseSkinImage(id,categories.get(i-1));
             }).setNegativeButton("Voltar",(d,i)->chooseButtonSkin()).show();
@@ -1023,9 +1023,7 @@ public final class RpgModernActivity extends Activity {
         List<String> paths=buttonArt.inCategory(category);
         String[] labels=new String[paths.size()];
         for(int i=0;i<labels.length;i++)labels[i]=paths.get(i).substring(category.length()+1).replace(".png","").replace('_',' ');
-        new AlertDialog.Builder(this).setTitle("Escolher imagem")
-            .setAdapter(ForjaControlPreviews.rows(this,labels,i->ForjaControlPreviews.tinted(buttonArt.load(paths.get(i)),goldColor())),(d,i)->previewSkin(id,paths.get(i)))
-            .setNegativeButton("Voltar",(d,i)->chooseSkinCategory(id)).show();
+        ForjaControlPreviews.catalog(this,"Escolher imagem",labels,i->ForjaControlPreviews.tinted(buttonArt.load(paths.get(i)),goldColor()),i->previewSkin(id,paths.get(i)),()->chooseSkinCategory(id));
     }
     private void previewSkin(String id,String path){
         android.graphics.Bitmap bitmap=buttonArt.load(path);
@@ -1033,7 +1031,7 @@ public final class RpgModernActivity extends Activity {
         ImageView preview=new ImageView(this);preview.setImageBitmap(bitmap);preview.setColorFilter(ForjaControlPreviews.filter(goldColor()));
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setAdjustViewBounds(true);
         preview.setMaxHeight(dp(120));preview.setPadding(dp(16),dp(8),dp(16),dp(8));
-        new AlertDialog.Builder(this).setTitle("Prévia do botão").setView(preview)
+        ForjaVisual.dialog(this).setTitle("Prévia do botão").setView(preview)
             .setPositiveButton("Aplicar",(d,i)->saveSkin(id,path))
             .setNegativeButton("Cancelar",null).show();
     }
@@ -1070,7 +1068,7 @@ public final class RpgModernActivity extends Activity {
     private void chooseStickModel(){
         if(!canEditGameControls()||virtualStick==null)return;
         String[] labels={"Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
-        new AlertDialog.Builder(this).setTitle("Modelo do joystick")
+        ForjaVisual.dialog(this).setTitle("Modelo do joystick")
             .setAdapter(ForjaControlPreviews.rows(this,stickLabels(labels),i->ForjaControlPreviews.tinted(ForjaControlPreviews.stick(this,i+1),goldColor())),(dialog,index)->{
                 dialog.dismiss();releaseKeys();
                 if(controlPrefs!=null)controlPrefs.edit().putInt("joystick.model",index+1).apply();

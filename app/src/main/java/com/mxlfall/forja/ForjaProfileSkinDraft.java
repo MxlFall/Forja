@@ -19,7 +19,7 @@ final class ForjaProfileSkinDraft {
     static void open(Activity host,String scope,Map<String,String> values,ForjaProfileDraft.Save save){
         if(scope==null){
             String[] names={"Visual Novel","RPG Maker XP / VX / VX Ace","RPG Maker MV / MZ"},scopes={"Visual Novel","RPG Maker XP","RPG Maker MV"};
-            new AlertDialog.Builder(host).setTitle("Motor de referência").setItems(names,(d,w)->new ForjaProfileSkinDraft(host,scopes[w],values,save).show()).setNegativeButton("Cancelar",null).show();
+            ForjaVisual.dialog(host).setTitle("Motor de referência").setItems(names,(d,w)->new ForjaProfileSkinDraft(host,scopes[w],values,save).show()).setNegativeButton("Cancelar",null).show();
         }else new ForjaProfileSkinDraft(host,scope,values,save).show();
     }
     private ForjaProfileSkinDraft(Activity host,String scope,Map<String,String> values,ForjaProfileDraft.Save save){
@@ -49,30 +49,30 @@ final class ForjaProfileSkinDraft {
         for(int i=0;i<ids.size();i++)names[i+1]=labels.get(ids.get(i));
         int model=1;try{model=Integer.parseInt(draft.getOrDefault("joystick.model","1"));}catch(NumberFormatException ignored){}
         final int selected=Math.max(1,Math.min(5,model));
-        new AlertDialog.Builder(host).setTitle("Aparência dos controles • "+scope).setAdapter(ForjaControlPreviews.rows(host,names,i->i==0?ForjaControlPreviews.tinted(ForjaControlPreviews.stick(host,selected),gold):icon(ids.get(i-1))),(d,w)->{if(w==0)stick();else categories(ids.get(w-1));})
+        ForjaVisual.dialog(host).setTitle("Aparência dos controles • "+scope).setAdapter(ForjaControlPreviews.rows(host,names,i->i==0?ForjaControlPreviews.tinted(ForjaControlPreviews.stick(host,selected),gold):icon(ids.get(i-1))),(d,w)->{if(w==0)stick();else categories(ids.get(w-1));})
             .setPositiveButton("Aplicar ao rascunho",(d,w)->save.save(new LinkedHashMap<>(draft))).setNegativeButton("Cancelar",null).show();
     }
     private void stick(){
         String[] names={"Herdar / não definir","Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
-        new AlertDialog.Builder(host).setTitle("Modelo do joystick").setAdapter(ForjaControlPreviews.rows(host,names,i->i==0?null:ForjaControlPreviews.tinted(ForjaControlPreviews.stick(host,i),gold)),(d,w)->{if(w==0)draft.remove("joystick.model");else draft.put("joystick.model",Integer.toString(w));show();}).setCancelable(false).setNegativeButton("Voltar",(d,w)->show()).show();
+        ForjaVisual.dialog(host).setTitle("Modelo do joystick").setAdapter(ForjaControlPreviews.rows(host,names,i->i==0?null:ForjaControlPreviews.tinted(ForjaControlPreviews.stick(host,i),gold)),(d,w)->{if(w==0)draft.remove("joystick.model");else draft.put("joystick.model",Integer.toString(w));show();}).setCancelable(false).setNegativeButton("Voltar",(d,w)->show()).show();
     }
     private void categories(String id){
         List<String> cats=art.categories();ArrayList<String> names=new ArrayList<>(Arrays.asList("Herdar aparência","Restaurar desenho padrão"));
         for(String c:cats)names.add(c.replace('_',' '));
-        new AlertDialog.Builder(host).setTitle(labels.get(id)+" • Categoria").setItems(names.toArray(new String[0]),(d,w)->{
+        ForjaVisual.dialog(host).setTitle(labels.get(id)+" • Categoria").setItems(names.toArray(new String[0]),(d,w)->{
             if(w==0){draft.remove("skin.v1."+id);show();}else if(w==1){draft.put("skin.v1."+id,"");show();}else images(id,cats.get(w-2));
         }).setCancelable(false).setNegativeButton("Voltar",(d,w)->show()).show();
     }
     private void images(String id,String cat){
         List<String> paths=art.inCategory(cat);String[] names=new String[paths.size()];
         for(int i=0;i<names.length;i++)names[i]=paths.get(i).substring(cat.length()+1).replace(".png","").replace('_',' ');
-        new AlertDialog.Builder(host).setTitle("Escolher imagem").setAdapter(ForjaControlPreviews.rows(host,names,i->ForjaControlPreviews.tinted(art.load(paths.get(i)),gold)),(d,w)->preview(id,cat,paths.get(w))).setCancelable(false).setNegativeButton("Voltar",(d,w)->categories(id)).show();
+        ForjaControlPreviews.catalog(host,"Escolher imagem",names,i->ForjaControlPreviews.tinted(art.load(paths.get(i)),gold),w->preview(id,cat,paths.get(w)),()->categories(id));
     }
     private void preview(String id,String cat,String path){
         Bitmap bitmap=art.load(path);
         if(bitmap==null){Toast.makeText(host,"Imagem indisponível.",Toast.LENGTH_SHORT).show();images(id,cat);return;}
         ImageView view=new ImageView(host);view.setImageBitmap(bitmap);view.setColorFilter(ForjaControlPreviews.filter(gold));view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setAdjustViewBounds(true);
         int height=Math.round(120*host.getResources().getDisplayMetrics().density);view.setMaxHeight(height);
-        new AlertDialog.Builder(host).setTitle("Prévia • "+labels.get(id)).setView(view).setPositiveButton("Aplicar",(d,w)->{draft.put("skin.v1."+id,path);show();}).setCancelable(false).setNegativeButton("Voltar",(d,w)->images(id,cat)).show();
+        ForjaVisual.dialog(host).setTitle("Prévia • "+labels.get(id)).setView(view).setPositiveButton("Aplicar",(d,w)->{draft.put("skin.v1."+id,path);show();}).setCancelable(false).setNegativeButton("Voltar",(d,w)->images(id,cat)).show();
     }
 }

@@ -264,7 +264,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         List<String> ids=new ArrayList<>(comboButtons);
         String[] labels=new String[ids.size()+1];labels[0]="Adicionar botão personalizado";
         for(int i=0;i<ids.size();i++){String id=ids.get(i);labels[i+1]=displayName(id)+" • "+comboLabel(snapshotDefinition(id));}
-        new AlertDialog.Builder(activity).setTitle("Mapear botões virtuais")
+        ForjaVisual.dialog(activity).setTitle("Mapear botões virtuais")
             .setAdapter(ForjaControlPreviews.mappingRows(activity,labels,i->i==0?null:ForjaControlPreviews.view(buttons.get(ids.get(i-1))),i->{if(i==0)return null;String id=ids.get(i-1);return ForjaControlPreviews.comboLine(activity,art,commandEngine,snapshotDefinition(id),ForjaControlPreviews.view(buttons.get(id)),displayName(id),goldColor());}),(dialog,i)->{
                 if(i==0){if(ForjaProfileRules.extraTouchCommands(commandEngine,extraDefinitions()).size()>=ForjaProfileRules.MAX_EXTRA_BUTTONS){Toast.makeText(activity,"Limite de 12 botões extras.",Toast.LENGTH_SHORT).show();return;}chooseTouchCombo(null);}
                 else showTouchOptions(ids.get(i-1));
@@ -282,8 +282,8 @@ public final class ForjaEngineOverlay extends FrameLayout {
         labels.add("Configurar comandos");actions.add(()->chooseTouchCombo(id));
         labels.add("Renomear");actions.add(()->ForjaControlPreviews.editControlName(activity,customName(id),name->{if(editable())prefs.edit().putString(ForjaProfileRules.TOUCH_NAME_PREFIX+id,name).apply();}));
         labels.add("Escolher aparência");actions.add(()->chooseCategory(id));
-        labels.add("Remover botão");actions.add(()->new AlertDialog.Builder(activity).setTitle("Remover botão?").setPositiveButton("Remover",(d,i)->saveCombo(id,"off")).setNegativeButton("Cancelar",null).show());
-        new AlertDialog.Builder(activity).setTitle(displayName(id)).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("Voltar",(d,i)->showTouchCombos()).show();
+        labels.add("Remover botão");actions.add(()->ForjaVisual.dialog(activity).setTitle("Remover botão?").setPositiveButton("Remover",(d,i)->saveCombo(id,"off")).setNegativeButton("Cancelar",null).show());
+        ForjaVisual.dialog(activity).setTitle(displayName(id)).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("Voltar",(d,i)->showTouchCombos()).show();
     }
     private String comboLabel(String value){
         if("off".equals(value))return "Desativado";
@@ -298,20 +298,20 @@ public final class ForjaEngineOverlay extends FrameLayout {
         String current=id==null?"":snapshotDefinition(id);
         if(discreteAction!=null){
             String[] commands=ForjaProfileRules.commandIds(commandEngine),labels=ForjaProfileRules.commandLabels(commandEngine);
-            AlertDialog.Builder builder=new AlertDialog.Builder(activity).setTitle("Comando do botão • Visual Novel")
+            AlertDialog.Builder builder=ForjaVisual.dialog(activity).setTitle("Comando do botão • Visual Novel")
                 .setAdapter(ForjaControlPreviews.rows(activity,labels,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,art,i,commandEngine),goldColor())),(dialog,i)->saveCombo(id,commands[i])).setNegativeButton("Cancelar",null);
             if(id!=null&&!ForjaProfileRules.extraTouchId(id))builder.setNeutralButton("Padrão",(dialog,i)->saveCombo(id,ForjaProfileRules.defaultTouchAction(id)));
             builder.show();return;
         }
         Runnable timed=()->ForjaControlPreviews.editTimedCombo(activity,art,commandEngine,current,id==null?null:ForjaControlPreviews.view(buttons.get(id)),id==null?"Novo botão":buttonLabels.get(id),goldColor(),value->saveCombo(id,value));
-        new AlertDialog.Builder(activity).setTitle("Tipo de combinação").setItems(new String[]{"Simultânea • pressionar junto","Sequencial / mista • por etapas"},(d,i)->{if(i==0)chooseHeldTouchCombo(id);else timed.run();}).setNegativeButton("Cancelar",null).show();
+        ForjaVisual.dialog(activity).setTitle("Tipo de combinação").setItems(new String[]{"Simultânea • pressionar junto","Sequencial / mista • por etapas"},(d,i)->{if(i==0)chooseHeldTouchCombo(id);else timed.run();}).setNegativeButton("Cancelar",null).show();
     }
     private void chooseHeldTouchCombo(String id){
         if(!editable())return;
         String[] ids=ForjaProfileRules.commandIds(commandEngine),labels=ForjaProfileRules.commandLabels(commandEngine);
         java.util.Set<String> current=new java.util.HashSet<>(java.util.Arrays.asList((id==null?"confirm":snapshotDefinition(id)).split(",")));
         boolean[] checked=new boolean[ids.length];for(int i=0;i<ids.length;i++)checked[i]=current.contains(ids[i]);
-        AlertDialog.Builder dialogBuilder=new AlertDialog.Builder(activity).setTitle(id==null?"Novo botão":"Comandos • "+buttonLabels.get(id))
+        AlertDialog.Builder dialogBuilder=ForjaVisual.dialog(activity).setTitle(id==null?"Novo botão":"Comandos • "+buttonLabels.get(id))
             .setView(ForjaControlPreviews.comboChoices(activity,labels,checked,i->ForjaControlPreviews.tinted(ForjaControlPreviews.command(activity,art,i,commandEngine),goldColor()),art,commandEngine,id==null?null:ForjaControlPreviews.view(buttons.get(id)),id==null?"Novo botão":buttonLabels.get(id),goldColor()))
             .setPositiveButton("Salvar",(dialog,w)->{
                 List<String> selected=new ArrayList<>();for(int i=0;i<ids.length;i++)if(checked[i])selected.add(ids[i]);
@@ -362,7 +362,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         for(int i=0;i<ids.size();i++){
             String id=ids.get(i),requested=definition(id);labels[i]=buttonLabels.get(id);enabled[i]=!"off".equals(requested)&&compatible(id,requested);
         }
-        new AlertDialog.Builder(activity).setTitle("Botões disponíveis")
+        ForjaVisual.dialog(activity).setTitle("Botões disponíveis")
             .setView(ForjaControlPreviews.choices(activity,labels,enabled,i->ForjaControlPreviews.view(buttons.get(ids.get(i)))))
             .setPositiveButton("Salvar",(d,w)->{
                 if(!editable())return;
@@ -378,12 +378,12 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     public void showJoystickOptions(){
         if(stick==null||!editable())return;
-        new AlertDialog.Builder(activity).setTitle("Controle direcional")
+        ForjaVisual.dialog(activity).setTitle("Controle direcional")
             .setItems(new String[]{"Direcionais","Joystick","Modelo do joystick"},(dialog,index)->{
                 if(!editable())return;
                 if(index==2){
                     String[] models={"Modelo 1","Modelo 2","Modelo 3","Modelo 4","Modelo 5"};
-                    new AlertDialog.Builder(activity).setTitle("Modelo do joystick")
+                    ForjaVisual.dialog(activity).setTitle("Modelo do joystick")
                         .setAdapter(ForjaControlPreviews.rows(activity,modelsWithCurrent(models,stick.model()),i->ForjaControlPreviews.tinted(ForjaControlPreviews.stick(activity,i+1),goldColor())),(d,i)->{
                             d.dismiss();if(!editable())return;
                             prefs.edit().putInt("joystick.model",i+1).apply();applyJoystick();
@@ -405,17 +405,17 @@ public final class ForjaEngineOverlay extends FrameLayout {
     public String keyboardScope(){return gameId;}
     public void showKeyboardSettings(){
         if(!editable())return;
-        new AlertDialog.Builder(activity).setTitle("Teclado do jogo").setItems(new String[]{
+        ForjaVisual.dialog(activity).setTitle("Teclado do jogo").setItems(new String[]{
             "Modo • "+ForjaProfileRules.keyboardLabels()[ForjaProfileRules.keyboardIndex(keyboardMode())],
             "Tamanho • "+(keyboardMedium()?"Médio":"Pequeno")
-        },(d,i)->{if(i==0)chooseKeyboardMode();else new AlertDialog.Builder(activity).setTitle("Tamanho do teclado")
+        },(d,i)->{if(i==0)chooseKeyboardMode();else ForjaVisual.dialog(activity).setTitle("Tamanho do teclado")
             .setSingleChoiceItems(new String[]{"Pequeno","Médio"},keyboardMedium()?1:0,(dialog,n)->{
                 dialog.dismiss();if(!editable())return;prefs.edit().putString("keyboard.size",n==1?"medium":"small").apply();notifyChanged();
             }).setNegativeButton("Cancelar",null).show();}).setNegativeButton("Fechar",null).show();
     }
     private void chooseKeyboardMode(){
         if(!editable())return;
-        new AlertDialog.Builder(activity).setTitle("Teclado do jogo")
+        ForjaVisual.dialog(activity).setTitle("Teclado do jogo")
             .setSingleChoiceItems(ForjaProfileRules.keyboardLabels(),ForjaProfileRules.keyboardIndex(keyboardMode()),(d,i)->{
                 d.dismiss();if(!editable())return;
                 prefs.edit().putString(ForjaProfileRules.KEYBOARD_MODE,ForjaProfileRules.keyboardModes()[i]).apply();
@@ -429,7 +429,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
     }
     private void chooseColor(){
         if(!editable())return;
-        new AlertDialog.Builder(activity).setTitle("Cor dos controles").setSingleChoiceItems(new String[]{"Branco","Dourado"},goldColor()?1:0,(d,i)->{
+        ForjaVisual.dialog(activity).setTitle("Cor dos controles").setSingleChoiceItems(new String[]{"Branco","Dourado"},goldColor()?1:0,(d,i)->{
             d.dismiss();if(!editable())return;
             prefs.edit().putString(ForjaControlPreviews.COLOR_KEY,i==1?"gold":"white").apply();
             for(String id:skins.keySet())applySkin(id);
@@ -463,7 +463,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         if(ids.isEmpty())return;
         String[] labels=new String[ids.size()+1];labels[0]="Cor dos controles • "+(goldColor()?"Dourado":"Branco");
         for(int i=1;i<labels.length;i++)labels[i]=skins.get(ids.get(i-1)).label;
-        new AlertDialog.Builder(activity).setTitle("Aparência dos botões")
+        ForjaVisual.dialog(activity).setTitle("Aparência dos botões")
             .setAdapter(ForjaControlPreviews.rows(activity,labels,i->i==0?null:ForjaControlPreviews.view(skins.get(ids.get(i-1)).view)),(d,i)->{if(i==0)chooseColor();else chooseCategory(ids.get(i-1));}).setNegativeButton("Fechar",null).show();
     }
     private void chooseCategory(String id){
@@ -471,7 +471,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         List<String> categories=art.categories(),labels=new ArrayList<>();
         labels.add("Restaurar aparência padrão");
         for(String category:categories)labels.add(category.replace('_',' '));
-        new AlertDialog.Builder(activity).setTitle("Categoria")
+        ForjaVisual.dialog(activity).setTitle("Categoria")
             .setItems(labels.toArray(new String[0]),(d,i)->{
                 if(i==0)saveSkin(id,"");else chooseImage(id,categories.get(i-1));
             }).setNegativeButton("Voltar",(d,i)->showSkins()).show();
@@ -481,9 +481,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         List<String> paths=art.inCategory(category);
         String[] names=new String[paths.size()];
         for(int i=0;i<names.length;i++)names[i]=paths.get(i).substring(category.length()+1).replace(".png","").replace('_',' ');
-        new AlertDialog.Builder(activity).setTitle("Escolher imagem")
-            .setAdapter(ForjaControlPreviews.rows(activity,names,i->ForjaControlPreviews.tinted(art.load(paths.get(i)),goldColor())),(d,i)->preview(id,paths.get(i)))
-            .setNegativeButton("Voltar",(d,i)->chooseCategory(id)).show();
+        ForjaControlPreviews.catalog(activity,"Escolher imagem",names,i->ForjaControlPreviews.tinted(art.load(paths.get(i)),goldColor()),i->preview(id,paths.get(i)),()->chooseCategory(id));
     }
     private void preview(String id,String path){
         if(!editable())return;
@@ -492,7 +490,7 @@ public final class ForjaEngineOverlay extends FrameLayout {
         ImageView view=new ImageView(activity);view.setImageBitmap(image);view.setColorFilter(ForjaControlPreviews.filter(goldColor()));
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setAdjustViewBounds(true);view.setMaxHeight(dp(120));
         view.setPadding(dp(12),dp(8),dp(12),dp(8));
-        new AlertDialog.Builder(activity).setTitle("Prévia do botão").setView(view)
+        ForjaVisual.dialog(activity).setTitle("Prévia do botão").setView(view)
             .setPositiveButton("Aplicar",(d,i)->saveSkin(id,path)).setNegativeButton("Cancelar",null).show();
     }
     private void saveSkin(String id,String path){

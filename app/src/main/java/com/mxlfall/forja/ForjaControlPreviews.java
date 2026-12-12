@@ -154,9 +154,9 @@ final class ForjaControlPreviews {
         }
         final LinearLayout body=new LinearLayout(c);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
         final FrameLayout preview=new FrameLayout(c);body.addView(preview,new LinearLayout.LayoutParams(-1,-2));
-        final TextView count=new TextView(c);body.addView(count);
+        final TextView count=ForjaVisual.text(c,"",12,ForjaVisual.GOLD);count.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));body.addView(count);
         ScrollView scroll=new ScrollView(c);final LinearLayout steps=new LinearLayout(c);steps.setOrientation(LinearLayout.VERTICAL);scroll.addView(steps);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        Button add=new Button(c);add.setText("+ Adicionar etapa");add.setAllCaps(false);body.addView(add);
+        Button add=ForjaVisual.menuButton(c,"Adicionar etapa",true,()->{});body.addView(add);
         final Runnable[] refresh={null};
         final java.util.function.IntConsumer edit=index->{
             String[] old=index<0?new String[]{"80","40","confirm"}:draft.get(index).split("/",-1);
@@ -168,7 +168,7 @@ final class ForjaControlPreviews {
             EditText hold=numberField(c,"Pressionar (ms)",old[0]),gap=numberField(c,"Intervalo (ms)",old[1]);
             timing.addView(hold,new LinearLayout.LayoutParams(0,-2,1));timing.addView(gap,new LinearLayout.LayoutParams(0,-2,1));fields.addView(timing);
             fields.addView(choices(c,labels,checked,i->tinted(command(c,art,i,engine),gold)),new LinearLayout.LayoutParams(-1,0,1));
-            AlertDialog stepDialog=new AlertDialog.Builder(c).setTitle(index<0?"Nova etapa":"Editar etapa "+(index+1)).setView(fields).setPositiveButton("Aplicar",null).setNegativeButton("Cancelar",null).create();
+            AlertDialog stepDialog=ForjaVisual.dialog(c).setTitle(index<0?"Nova etapa":"Editar etapa "+(index+1)).setView(fields).setPositiveButton("Aplicar",null).setNegativeButton("Cancelar",null).create();
             stepDialog.setOnShowListener(dialog->stepDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 java.util.List<String> chosen=new java.util.ArrayList<>();
                 for(int i=0;i<ids.length;i++)if(checked[i])chosen.add(ids[i]);
@@ -180,7 +180,7 @@ final class ForjaControlPreviews {
                 }
                 draft.clear();draft.addAll(candidate);stepDialog.dismiss();refresh[0].run();
             }));
-            stepDialog.show();
+            ForjaVisual.showDialog(stepDialog);
         };
         refresh[0]=()->{
             int actions=0;for(String item:draft)actions+=item.split("/",-1)[2].split(",").length;
@@ -190,12 +190,12 @@ final class ForjaControlPreviews {
             steps.removeAllViews();
             for(int i=0;i<draft.size();i++){
                 final int index=i;String[] fields=draft.get(i).split("/",-1);
-                TextView heading=new TextView(c);heading.setText("Etapa "+(i+1)+" • "+fields[0]+" ms / "+fields[1]+" ms");heading.setPadding(0,dp(c,8),0,0);steps.addView(heading);
+                TextView heading=ForjaVisual.text(c,"Etapa "+(i+1)+" • "+fields[0]+" ms / "+fields[1]+" ms",13,ForjaVisual.GOLD);heading.setPadding(0,dp(c,8),0,0);steps.addView(heading);
                 steps.addView(comboLine(c,art,engine,fields[2],null,"Etapa "+(i+1),gold));
                 LinearLayout actionsRow=new LinearLayout(c);
                 String[] names={"Editar","↑","↓","Remover"};
                 for(int n=0;n<names.length;n++){
-                    final int action=n;Button button=new Button(c);button.setAllCaps(false);button.setText(names[n]);button.setTextSize(12);button.setMinWidth(0);button.setMinimumWidth(0);
+                    final int action=n;Button button=new Button(c);button.setAllCaps(false);button.setText(names[n]);button.setTextSize(12);button.setTextColor(ForjaVisual.FG);button.setBackground(ForjaVisual.press(c,0xff292929,4,0xff554b35));button.setMinWidth(0);button.setMinimumWidth(0);
                     button.setEnabled(n!=1&&n!=2||n==1&&i>0||n==2&&i<draft.size()-1);
                     button.setOnClickListener(v->{if(action==0){edit.accept(index);return;}if(action==1&&index>0)java.util.Collections.swap(draft,index,index-1);if(action==2&&index<draft.size()-1)java.util.Collections.swap(draft,index,index+1);if(action==3)draft.remove(index);refresh[0].run();});
                     actionsRow.addView(button,new LinearLayout.LayoutParams(0,dp(c,44),action==0||action==3?1.5f:0.7f));
@@ -205,26 +205,26 @@ final class ForjaControlPreviews {
             add.setEnabled(draft.size()<ForjaProfileRules.MAX_COMBO_STEPS&&actions<ForjaProfileRules.MAX_COMBO_ACTIONS);
         };
         add.setOnClickListener(v->edit.accept(-1));refresh[0].run();
-        AlertDialog dialog=new AlertDialog.Builder(c).setTitle("Combo sequencial / misto").setView(body).setPositiveButton("Salvar",null).setNegativeButton("Cancelar",(d,w)->{if(canceled!=null)canceled.run();}).create();
+        AlertDialog dialog=ForjaVisual.dialog(c).setTitle("Combo sequencial / misto").setView(body).setPositiveButton("Salvar",null).setNegativeButton("Cancelar",(d,w)->{if(canceled!=null)canceled.run();}).create();
         if(canceled!=null)dialog.setOnCancelListener(d->canceled.run());
         dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String result=ForjaProfileRules.TIMED_COMBO_PREFIX+android.text.TextUtils.join(";",draft);
             if(ForjaProfileRules.parseTimedCombo(engine,result)==null){Toast.makeText(c,"Adicione pelo menos uma etapa válida.",Toast.LENGTH_SHORT).show();return;}
             dialog.dismiss();saved.accept(result);
         }));
-        dialog.show();
+        ForjaVisual.showDialog(dialog);
     }
     static void editControlName(android.app.Activity c,String current,java.util.function.Consumer<String> saved){
         EditText field=new EditText(c);field.setSingleLine(true);field.setHint("Nome personalizado (opcional)");
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});field.setText(current);
         LinearLayout body=new LinearLayout(c);body.setPadding(dp(c,16),dp(c,8),dp(c,16),0);body.addView(field,new LinearLayout.LayoutParams(-1,-2));
-        AlertDialog dialog=new AlertDialog.Builder(c).setTitle("Nome do botão / combo").setView(body)
+        AlertDialog dialog=ForjaVisual.dialog(c).setTitle("Nome do botão / combo").setView(body)
             .setPositiveButton("Salvar",null).setNeutralButton("Padrão",(d,i)->saved.accept("")).setNegativeButton("Cancelar",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String raw=field.getText().toString(),name=ForjaProfileRules.controlName(raw);
             if(!raw.trim().isEmpty()&&name.isEmpty()){field.setError("Nome inválido");return;}
             dialog.dismiss();saved.accept(name);
-        }));dialog.show();
+        }));ForjaVisual.showDialog(dialog);
     }
     private static EditText numberField(Context c,String hint,String value){
         EditText field=new EditText(c);field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);field.setHint(hint);field.setText(value);field.setContentDescription(hint);return field;
@@ -270,6 +270,29 @@ final class ForjaControlPreviews {
                 return row;
             }
         };
+    }
+    /** Recycled artwork picker, matching the V12/V24 catalog.
+     * Only visible cells decode artwork; cached previews have a bounded byte budget. */
+    static void catalog(android.app.Activity c,String title,String[] labels,IntFunction<Bitmap> images,java.util.function.IntConsumer chosen,Runnable back){
+        GridView grid=new GridView(c);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(c,compact(c)?72:80));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(c,6));grid.setVerticalSpacing(dp(c,6));grid.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
+        grid.setAdapter(new BaseAdapter(){
+            final android.util.LruCache<Integer,Bitmap> cache=new android.util.LruCache<Integer,Bitmap>(512*1024){@Override protected int sizeOf(Integer k,Bitmap b){return b.getAllocationByteCount();}};
+            final java.util.HashSet<Integer> missing=new java.util.HashSet<>();
+            public int getCount(){return labels.length;}public Object getItem(int p){return labels[p];}public long getItemId(int p){return p;}
+            public View getView(int pos,View old,ViewGroup parent){
+                LinearLayout cell;
+                if(old instanceof LinearLayout)cell=(LinearLayout)old;else{
+                    cell=new LinearLayout(c);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);cell.setPadding(dp(c,4),dp(c,5),dp(c,4),dp(c,5));cell.setBackground(ForjaVisual.press(c,0xff2c2c2c,4,0));cell.setMinimumHeight(dp(c,compact(c)?68:86));
+                    ImageView icon=new ImageView(c);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);cell.addView(icon,new LinearLayout.LayoutParams(dp(c,compact(c)?38:48),dp(c,compact(c)?38:48)));
+                    TextView name=ForjaVisual.text(c,"",10,ForjaVisual.FG);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(name,new LinearLayout.LayoutParams(-1,-2));
+                }
+                Bitmap image=cache.get(pos);if(image==null&&!missing.contains(pos)){Bitmap original=images.apply(pos);if(original==null)missing.add(pos);else{float scale=Math.min(1f,96f/Math.max(original.getWidth(),original.getHeight()));image=Bitmap.createScaledBitmap(original,Math.max(1,Math.round(original.getWidth()*scale)),Math.max(1,Math.round(original.getHeight()*scale)),true);cache.put(pos,image);}}
+                ((ImageView)cell.getChildAt(0)).setImageBitmap(image);((TextView)cell.getChildAt(1)).setText(labels[pos]);cell.setContentDescription(labels[pos]);return cell;
+            }
+        });
+        LinearLayout content=new LinearLayout(c);content.setOrientation(LinearLayout.VERTICAL);content.addView(grid,new LinearLayout.LayoutParams(-1,Math.max(dp(c,90),Math.min(dp(c,340),c.getResources().getDisplayMetrics().heightPixels/2))));
+        AlertDialog d=ForjaVisual.dialog(c).setTitle(title).setView(content).setNegativeButton("Voltar",(x,y)->back.run()).create();d.setOnCancelListener(x->back.run());
+        grid.setOnItemClickListener((parent,v,pos,id)->{d.dismiss();chosen.accept(pos);});ForjaVisual.showDialog(d);
     }
     static android.widget.ListAdapter rows(Context c,String[] labels,IntFunction<Bitmap> images){
         return new BaseAdapter(){

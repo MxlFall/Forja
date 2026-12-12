@@ -56,6 +56,25 @@ public final class ForjaVisual {
         if(s.contains("desempenho")||s.contains("velocidade"))return "flash";
         return "settings";
     }
+    /** A shared dialog presentation usable inside the separately staged Ren'Py module.
+     * Retains Android's list, button, cancellation and IME behavior. */
+    static android.app.AlertDialog.Builder dialog(Context c){
+        return new android.app.AlertDialog.Builder(c,android.R.style.Theme_Material_Dialog_Alert){
+            @Override public android.app.AlertDialog show(){android.app.AlertDialog d=create();showDialog(d);return d;}
+            @Override public android.app.AlertDialog.Builder setTitle(CharSequence name){
+                TextView title=text(getContext(),name==null?"":name.toString(),compact(getContext())?15:20,FG);
+                title.setPadding(dp(getContext(),16),dp(getContext(),12),dp(getContext(),16),dp(getContext(),8));title.setMaxLines(3);
+                return setCustomTitle(title);
+            }
+        };
+    }
+    static void showDialog(android.app.AlertDialog d){
+        d.show();Context c=d.getContext();android.view.Window w=d.getWindow();
+        if(w!=null){w.setBackgroundDrawable(surface(c,0xff2c2c2c,3,0xff554b35));w.setLayout(Math.max(1,Math.min(dp(c,520),(int)(c.getResources().getDisplayMetrics().widthPixels*.92f))),-2);w.setDimAmount(.56f);}
+        for(int id:new int[]{android.content.DialogInterface.BUTTON_POSITIVE,android.content.DialogInterface.BUTTON_NEGATIVE,android.content.DialogInterface.BUTTON_NEUTRAL}){
+            android.widget.Button button=d.getButton(id);if(button!=null){button.setTextColor(GOLD);button.setTextSize(compact(c)?12:14);}
+        }
+    }
     public static boolean compact(Context c){
         android.content.res.Configuration config=c.getResources().getConfiguration();
         return config.screenWidthDp>config.screenHeightDp&&config.screenHeightDp<=600;

@@ -85,7 +85,7 @@ final class ForjaProfileMenu {
             actions.add(()->profile(p,state));
         }
         String title=state.universalActive?"Perfis • "+(universal==null?"universal ativo":universal.name+" (universal)"): "Perfis • "+system+(selected==null?"":" • "+selected.name);
-        new AlertDialog.Builder(activity).setTitle(title)
+        ForjaVisual.dialog(activity).setTitle(title)
             .setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run())
             .setNegativeButton("Fechar",null).show();
     }
@@ -93,18 +93,18 @@ final class ForjaProfileMenu {
         String title=scope==null?"Configurações gerais":scope;
         Map<String,String> existing=scope==null?state.general:state.systems.get(scope);
         String[] labels={"Salvar controles atuais como padrão","Limpar padrão "+(scope==null?"geral":"do sistema")};
-        new AlertDialog.Builder(activity).setTitle(title+(existing==null||existing.isEmpty()?" • padrão de fábrica":" • personalizado"))
+        ForjaVisual.dialog(activity).setTitle(title+(existing==null||existing.isEmpty()?" • padrão de fábrica":" • personalizado"))
             .setItems(labels,(d,i)->{
                 if(i==0){
                     if(state.universalActive){toast("Desative o universal antes de salvar um padrão.");display(state);return;}
-                    new AlertDialog.Builder(activity).setTitle("Salvar padrão?")
+                    ForjaVisual.dialog(activity).setTitle("Salvar padrão?")
                         .setMessage("Os controles atuais serão usados como base "+(scope==null?"dos sistemas compatíveis":"dos jogos deste sistema")+". Perfis e ajustes individuais continuam prioritários.")
                         .setPositiveButton("Salvar",(a,b)->{
                             Map<String,String> captured=new LinkedHashMap<>(host.capture());
                             perform(()->store.updateDefaults(scope,existing,captured,false),true);
                         }).setNegativeButton("Cancelar",null).show();
                 }else{
-                    new AlertDialog.Builder(activity).setTitle("Limpar padrão?")
+                    ForjaVisual.dialog(activity).setTitle("Limpar padrão?")
                         .setMessage("Somente este nível será restaurado. Perfis e ajustes dos jogos permanecem intactos.")
                         .setPositiveButton("Limpar",(a,b)->perform(()->store.updateDefaults(scope,existing,Collections.emptyMap(),true),true))
                         .setNegativeButton("Cancelar",null).show();
@@ -123,7 +123,7 @@ final class ForjaProfileMenu {
     }
     private void profile(ForjaProfileRules.Profile p,ForjaProfileStore.Snapshot state){
         String[] choices={p.universal()?"Selecionar universal":"Usar neste jogo","Renomear","Duplicar","Atualizar com controles atuais","Excluir"};
-        new AlertDialog.Builder(activity).setTitle(p.name).setItems(choices,(d,i)->{
+        ForjaVisual.dialog(activity).setTitle(p.name).setItems(choices,(d,i)->{
             switch(i){
                 case 0:
                     perform(()->{if(p.universal())store.selectUniversal(p.id);else store.select(system,gameId,p.id);},true);break;
@@ -131,14 +131,14 @@ final class ForjaProfileMenu {
                 case 2:nameDialog("Duplicar perfil",p.name+" (cópia)",n->perform(()->store.duplicate(p.id,n),true),()->profile(p,state));break;
                 case 3:
                     if(state.universalActive){toast("Desative o universal antes de editar os controles.");display(state);break;}
-                    new AlertDialog.Builder(activity).setTitle("Atualizar perfil?")
+                    ForjaVisual.dialog(activity).setTitle("Atualizar perfil?")
                         .setMessage("Os controles atuais serão copiados para o perfil. Jogos vinculados receberão essas alterações; ajustes individuais serão preservados.")
                         .setNegativeButton("Cancelar",null).setPositiveButton("Atualizar",(a,b)->{
                             Map<String,String> captured=new LinkedHashMap<>(host.capture());
                             perform(()->store.updateCaptured(p.id,p.settings,captured),true);
                         }).show();break;
                 case 4:
-                    new AlertDialog.Builder(activity).setTitle("Excluir perfil?")
+                    ForjaVisual.dialog(activity).setTitle("Excluir perfil?")
                         .setMessage("Os vínculos com os jogos serão removidos. Ajustes individuais não serão apagados.")
                         .setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(a,b)->perform(()->store.delete(p.id,true),true)).show();break;
             }
@@ -147,13 +147,13 @@ final class ForjaProfileMenu {
     private void nameDialog(String title,String initial,NameAction action,Runnable cancel){
         EditText input=new EditText(activity);input.setSingleLine(true);input.setText(initial);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(title).setView(input)
+        AlertDialog dialog=ForjaVisual.dialog(activity).setTitle(title).setView(input)
             .setNegativeButton("Cancelar",(d,i)->cancel.run()).setPositiveButton("Salvar",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String name=input.getText().toString().trim();
             if(name.isEmpty()){input.setError("Informe um nome.");return;}
             dialog.dismiss();action.run(name);
         }));
-        dialog.show();
+        ForjaVisual.showDialog(dialog);
     }
 }

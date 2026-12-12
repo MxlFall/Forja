@@ -84,7 +84,7 @@ final class ForjaTranslationCenter {
         task(label,()->{String s;try{s=w.run();}catch(Exception e){s="Não concluído: "+e.getMessage();}reload();return s;},this::render,false);
     }
     private void confirm(String title,String msg,Runnable yes){
-        new AlertDialog.Builder(host).setTitle(title).setMessage(msg).setPositiveButton("Confirmar",(d,w)->yes.run()).setNegativeButton("Cancelar",null).show();
+        ForjaVisual.dialog(host).setTitle(title).setMessage(msg).setPositiveButton("Confirmar",(d,w)->yes.run()).setNegativeButton("Cancelar",null).show();
     }
     private void chooseLanguage(Result selected){
         final String[] codes;
@@ -93,7 +93,7 @@ final class ForjaTranslationCenter {
         String[] labels=new String[codes.length];int initial=0;
         for(int i=0;i<codes.length;i++){labels[i]=ForjaOfflineModels.name(codes[i]);if(codes[i].equals(language))initial=i;}
         final int[] choice={initial};
-        new AlertDialog.Builder(host).setTitle("Idioma do texto de origem").setSingleChoiceItems(labels,initial,(d,w)->choice[0]=w)
+        ForjaVisual.dialog(host).setTitle("Idioma do texto de origem").setSingleChoiceItems(labels,initial,(d,w)->choice[0]=w)
             .setPositiveButton("Continuar",(d,w)->{language=codes[choice[0]];selected.done(language);}).setNegativeButton("Cancelar",null).show();
     }
     private void market(){
@@ -105,14 +105,14 @@ final class ForjaTranslationCenter {
             StringBuilder list=new StringBuilder("Fornecedor: Google ML Kit • tradução no aparelho após o download. Português genérico, sujeito a revisão PT-BR. Os modelos ocupam espaço; o português é compartilhado entre idiomas. O fornecedor pode coletar dados técnicos de uso conforme seus termos.\n\n");
             if(installed.length==0)list.append("Nenhum modelo baixado.");
             for(String c:installed)list.append(ForjaOfflineModels.name(c)).append('\n');
-            new AlertDialog.Builder(host).setTitle("Mercado de modelos").setMessage(list.toString())
+            ForjaVisual.dialog(host).setTitle("Mercado de modelos").setMessage(list.toString())
                 .setPositiveButton("Baixar",(d,w)->chooseLanguage(code->download(code)))
                 .setNeutralButton("Remover",(d,w)->removeModel(installed)).setNegativeButton("Voltar",null).show();
         },false);
     }
     private void download(String code){
         String[] choices={"Somente Wi-Fi","Wi-Fi ou dados móveis"};
-        new AlertDialog.Builder(host).setTitle("Baixar "+ForjaOfflineModels.name(code)+" → português").setItems(choices,(d,w)->
+        ForjaVisual.dialog(host).setTitle("Baixar "+ForjaOfflineModels.name(code)+" → português").setItems(choices,(d,w)->
             task("Baixando modelos. A conexão é necessária somente para instalar os modelos.",()->{
                 ForjaOfflineModels.download(code,w==0);
                 return ForjaOfflineModels.ready(code)?"Modelos prontos para tradução local.":"Download terminou, mas o modelo ainda não está disponível.";
@@ -121,12 +121,12 @@ final class ForjaTranslationCenter {
     private void removeModel(String[] installed){
         if(installed.length==0){message("Nenhum modelo instalado.");return;}
         String[] labels=new String[installed.length];for(int i=0;i<labels.length;i++)labels[i]=ForjaOfflineModels.name(installed[i]);
-        new AlertDialog.Builder(host).setTitle("Remover modelo").setItems(labels,(d,w)->confirm("Remover "+labels[w]+"?","Outros idiomas que usam este modelo podem precisar baixá-lo novamente. Traduções e rascunhos serão mantidos.",()->
+        ForjaVisual.dialog(host).setTitle("Remover modelo").setItems(labels,(d,w)->confirm("Remover "+labels[w]+"?","Outros idiomas que usam este modelo podem precisar baixá-lo novamente. Traduções e rascunhos serão mantidos.",()->
             task("Removendo modelo...",()->{ForjaOfflineModels.remove(installed[w]);return "Modelo removido.";},this::message,false))).setNegativeButton("Cancelar",null).show();
     }
     private void selectLanguage(String mode){
         if(exists){message("Já existe um rascunho. Retome, aplique ou descarte-o primeiro.");return;}
-        new AlertDialog.Builder(host).setTitle("Idioma do jogo").setItems(new String[]{"Já está em português — manter textos","Outro idioma — traduzir para português"},(d,w)->{
+        ForjaVisual.dialog(host).setTitle("Idioma do jogo").setItems(new String[]{"Já está em português — manter textos","Outro idioma — traduzir para português"},(d,w)->{
             if(w==0){message("Nenhum texto alterado. O catálogo e a tradução existente foram preservados.");return;}
             chooseLanguage(code->confirm("Iniciar tradução local?","O original do catálogo será usado. Revise o resultado antes de aplicar; textos atuais permanecerão intactos.",()->batch(mode,code)));
         }).setNegativeButton("Cancelar",null).show();
@@ -165,22 +165,22 @@ final class ForjaTranslationCenter {
         LinearLayout form=column();EditText search=new EditText(host);search.setSingleLine(true);search.setHint("Buscar original ou tradução");search.setText(query);form.addView(search);
         TextView header=text(total+" resultados • página "+(page+1));form.addView(header);
         ScrollView scroll=new ScrollView(host);LinearLayout items=column();scroll.addView(items);
-        form.addView(scroll,new LinearLayout.LayoutParams(-1,dp(270)));
+        form.addView(scroll,new LinearLayout.LayoutParams(-1,Math.max(dp(90),Math.min(dp(270),host.getResources().getDisplayMetrics().heightPixels/2))));
         final int count=total;
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Revisar textos").setView(form).setNegativeButton("Voltar",null).create();
+        AlertDialog dialog=ForjaVisual.dialog(host).setTitle("Revisar textos").setView(form).setNegativeButton("Voltar",null).create();
         form.addView(button("Buscar",()->{dialog.dismiss();editor(search.getText().toString(),0);}));
         for(String source:rows)items.addView(button((current(source).isEmpty()?"Sem tradução: ":"Traduzido: ")+preview(source),()->{dialog.dismiss();edit(source);}));
         if(page>0)form.addView(button("Página anterior",()->{dialog.dismiss();editor(query,page-1);}));
         if((page+1)*pageSize<count)form.addView(button("Próxima página",()->{dialog.dismiss();editor(query,page+1);}));
-        dialog.show();
+        ForjaVisual.showDialog(dialog);
     }
     private void edit(String source){
         LinearLayout form=column();form.setPadding(dp(12),0,dp(12),0);
         form.addView(text("Texto do catálogo:"));form.addView(text(source));
         EditText field=new EditText(host);field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);field.setMinLines(3);field.setText(current(source));form.addView(field);
         ScrollView scroll=new ScrollView(host);scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Editar tradução").setView(scroll)
-            .setPositiveButton("Salvar no rascunho",null).setNegativeButton("Cancelar",null).create();dialog.show();
+        AlertDialog dialog=ForjaVisual.dialog(host).setTitle("Editar tradução").setView(scroll)
+            .setPositiveButton("Salvar no rascunho",null).setNegativeButton("Cancelar",null).create();ForjaVisual.showDialog(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String target=field.getText().toString();
             if(!ForjaTranslations.safeText(source,target,rpg)){field.setError("Preserve os marcadores e não deixe o texto vazio.");return;}
@@ -195,7 +195,7 @@ final class ForjaTranslationCenter {
         int count=Math.min(100,history.length);String[] labels=new String[count];File[] files=Arrays.copyOf(history,count);
         DateFormat df=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.MEDIUM,new Locale("pt","BR"));
         for(int i=0;i<count;i++)labels[i]=df.format(new Date(files[i].lastModified()))+" • "+(i+1);
-        new AlertDialog.Builder(host).setTitle("Histórico • "+count+" mais recentes").setItems(labels,(d,w)->confirm("Restaurar versão?","A tradução atual também será guardada. O rascunho existente pode ficar incompatível.",()->mutate("Restaurando...",()->{
+        ForjaVisual.dialog(host).setTitle("Histórico • "+count+" mais recentes").setItems(labels,(d,w)->confirm("Restaurar versão?","A tradução atual também será guardada. O rascunho existente pode ficar incompatível.",()->mutate("Restaurando...",()->{
             ForjaTranslationStudio.restore(dir,files[w].getName(),rpg);return "Versão restaurada. Aplicada na próxima abertura.";
         }))).setNegativeButton("Voltar",null).show();
     }
