@@ -205,39 +205,78 @@ jobs:
           rm -f "$RUNNER_TEMP/forja-visual-test.jks" "$RUNNER_TEMP/forja-visual-aligned.apk"
           mkdir -p forja-visual-report
           df -h
-      - name: Detectar aceleração Android e preparar alternativa por software
+      - name: Instalar Android virtual API 29
+        run: sdkmanager --install emulator 'system-images;android-29;default;x86_64'
+      - name: Instalar dependencias Linux do emulador
         run: |
-          set -euo pipefail
+          sudo apt-get update -y
+          sudo apt-get install -y libpulse0 libnss3 libxkbcommon0 libx11-6 libxcb1 libgl1 libegl1 libxcomposite1 libxcursor1 libxi6 libxrandr2 libxtst6 libasound2t64
           mkdir -p forja-visual-report
-          {
-            echo "Diagnóstico do runner:"
-            uname -a
-            grep -m1 -E '(^flags.* (vmx|svm)( |$))' /proc/cpuinfo || true
-            ls -l /dev/kvm || true
-            if test -c /dev/kvm; then
-              sudo chmod a+rw /dev/kvm || true
+          # The SDK launcher sets its own library search path; raw ldd on QEMU
+          # without those paths reports bundled Qt/Android libraries as missing.
+          LD_LIBRARY_PATH="$ANDROID_HOME/emulator/lib64:$ANDROID_HOME/emulator/lib64/qt/lib:$ANDROID_HOME/emulator/lib64/gles_swiftshader" ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | tee forja-visual-report/qemu-ldd.txt
+          # The actual SDK launcher below is the authoritative executable test.
+          "$ANDROID_HOME/emulator/emulator" -version 2>&1 | tee forja-visual-report/launcher-version.txt
+      - name: Vistoria Android API 29 com boot validado e APK integrado
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p forja-visual-report
+          REPORT="$PWD/forja-visual-report"
+          EMU="$ANDROID_HOME/emulator/emulator"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/forja-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          # Explicitly install the emulator separately from the system image.
+          sdkmanager --install emulator 'system-images;android-29;default;x86_64'
+          ls -l "$ANDROID_HOME/emulator" | tee "$REPORT/emulator-files.txt"
+          test -x "$EMU"
+          # Keep stderr visible even if the binary cannot start.
+          "$EMU" -version 2>&1 | tee "$REPORT/version.txt"
+          ls -l /dev/kvm > "$REPORT/kvm.txt" 2>&1 || true
+          if test -c /dev/kvm; then sudo chmod a+rw /dev/kvm || true; fi
+          if test -r /dev/kvm && test -w /dev/kvm && "$EMU" -accel-check >> "$REPORT/kvm.txt" 2>&1; then
+            ACCEL=auto
+          else
+            ACCEL=off
+            export ANDROID_I_WANT_MY_TCG=yes
+          fi
+          echo "Modo: $ACCEL" | tee "$REPORT/result.txt"
+          avdmanager create avd --force --name forja_preflight --package 'system-images;android-29;default;x86_64' --device pixel_2 < /dev/null
+          adb start-server
+          "$EMU" -avd forja_preflight -port 5554 -accel "$ACCEL" -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 2048 -partition-size 2048 > "$REPORT/emulator.log" 2>&1 &
+          PID=$!
+          cleanup() {
+            adb devices -l > "$REPORT/devices.txt" 2>&1 || true
+            timeout 10 adb -s emulator-5554 logcat -d -t 300 > "$REPORT/logcat.txt" 2>&1 || true
+            kill "$PID" 2>/dev/null || true
+            wait "$PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for ((i=0;i<180;i++)); do
+            if ! kill -0 "$PID" 2>/dev/null; then
+              echo 'FALHA: processo do emulador encerrou antes do boot.' | tee -a "$REPORT/result.txt"
+              tail -80 "$REPORT/emulator.log"
+              exit 1
             fi
-            if test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm && "${ANDROID_HOME}/emulator/emulator" -accel-check; then
-              echo "FORJA_EMULATOR_ACCEL=-accel auto" >> "$GITHUB_ENV"
-              echo "KVM disponível."
-            else
-              echo "FORJA_EMULATOR_ACCEL=-accel off" >> "$GITHUB_ENV"
-              echo "KVM indisponível: tentativa de Android x86_64 por software, sem simular aprovação."
+            if test "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1; then
+              echo 'OK: Android iniciou.' | tee -a "$REPORT/result.txt"
+              timeout 20 adb -s emulator-5554 shell getprop ro.build.version.sdk | tee "$REPORT/api.txt"
+              timeout 20 adb -s emulator-5554 shell input keyevent 82
+              timeout 20 adb -s emulator-5554 exec-out screencap -p > "$REPORT/boot.png"
+              python3 -c 'from pathlib import Path; p=Path("forja-visual-report/boot.png"); assert p.stat().st_size > 100 and p.read_bytes()[:8] == bytes.fromhex("89504e470d0a1a0a")'
+              echo 'OK: captura PNG do Android confirmada.' | tee -a "$REPORT/result.txt"
+              export ANDROID_SERIAL=emulator-5554
+              timeout 20 adb shell settings put global window_animation_scale 0
+              timeout 20 adb shell settings put global transition_animation_scale 0
+              timeout 20 adb shell settings put global animator_duration_scale 0
+              python3 tools/forja_visual_smoke.py "$RUNNER_TEMP/forja-visual-test.apk"
+              exit 0
             fi
-          } 2>&1 | tee forja-visual-report/runner.txt
-          cat forja-visual-report/runner.txt >> "$GITHUB_STEP_SUMMARY"
-      - name: Vistoria Android API 29 (biblioteca, configurações, arquivos e VN)
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 29
-          arch: x86_64
-          target: default
-          profile: pixel_2
-          emulator-options: ${{ env.FORJA_EMULATOR_ACCEL }} -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -partition-size 2048 -no-metrics
-          ram-size: 2048M
-          emulator-boot-timeout: 1800
-          disable-animations: true
-          script: python3 tools/forja_visual_smoke.py "$RUNNER_TEMP/forja-visual-test.apk"
+            sleep 5
+          done
+          echo 'FALHA: Android nao concluiu boot dentro do limite.' | tee -a "$REPORT/result.txt"
+          tail -80 "$REPORT/emulator.log"
+          exit 1
       - name: Guardar somente evidência visual e relatório (sem APK)
         if: always()
         uses: actions/upload-artifact@v4
