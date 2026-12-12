@@ -166,7 +166,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         side=virtualW>0&&virtualH>0?Math.max(0,(w-(int)Math.round((double)h*virtualW/virtualH))/2):0;
         controlEditor.insets(safeLeft,safeTop,safeRight,safeBottom);
         LayoutParams lp;
-        int drawerWidth=Math.min(dp(220),Math.max(dp(160),w/3));
+        int drawerWidth=mode.isEmpty()?Math.min(dp(220),Math.max(dp(160),w/3)):Math.max(1,Math.min(dp(640),w-safeLeft-safeRight));
         lp=at(drawerWidth,-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP);lp.setMargins(0,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);
     }
     private void updateVisibility(){
@@ -281,7 +281,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         return slots==null?"":slots.toString();
     }
     private LinearLayout slotCard(int n,JSONObject s,boolean enabled,Runnable click){
-        LinearLayout row=row();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(4),dp(2),dp(4));
+        LinearLayout row=column();row.setGravity(Gravity.CENTER_HORIZONTAL);row.setPadding(dp(2),dp(4),dp(2),dp(4));
         boolean filled=s!=null&&s.optBoolean("occupied");
         ImageView thumb=new ImageView(host);thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
         thumb.setBackgroundColor(0xff151515);
@@ -297,12 +297,12 @@ public final class ForjaEdgeControls extends RelativeLayout {
                 }
             }
         }
-        row.addView(thumb,new LinearLayout.LayoutParams(dp(56),dp(35)));
+        row.addView(thumb,new LinearLayout.LayoutParams(-1,dp(44)));
         LinearLayout labels=column();labels.setGravity(Gravity.LEFT);labels.setPadding(dp(5),0,0,0);
         TextView name=title((n==7?"Slot rápido":"Slot "+String.format(Locale.ROOT,"%02d",n))+(n!=7&&filled&&!s.optString("name","").isEmpty()?" • "+s.optString("name"):""));
         name.setTextSize(12);name.setPadding(0,0,0,0);name.setMaxLines(2);labels.addView(name);
         TextView date=new TextView(host);date.setTextSize(11);date.setTextColor(0xffb9b4a9);date.setText(filled?s.optString("time","Salvo"):"Vazio");labels.addView(date);
-        row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.setBackgroundColor(0xff292929);
+        row.addView(labels,new LinearLayout.LayoutParams(-1,-2));row.setBackgroundColor(0xff292929);
         row.setEnabled(enabled);row.setAlpha(enabled?1f:.5f);row.setOnClickListener(v->{if(enabled)click.run();});
         return row;
     }
@@ -338,28 +338,33 @@ public final class ForjaEdgeControls extends RelativeLayout {
     }
     private void renderMenu(){
         renderedSlots=slotSignature();
+        updateSize(getWidth(),getHeight());
         menu.removeAllViews();
         if(!mode.isEmpty()){
             menu.addView(title("Salvar / carregar slots"));
             JSONArray slots=state.optJSONArray("slots");
-            for(int i:new int[]{7,1,2,3,4,5,6}){
-                final int n=i;final JSONObject s=slots==null?null:slots.optJSONObject(n-1);
+            LinearLayout panels=new LinearLayout(host);panels.setOrientation(LinearLayout.HORIZONTAL);panels.setGravity(Gravity.TOP);
+            boolean paired=getWidth()>=dp(560);
+            for(boolean saving:new boolean[]{true,false}){
+                LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(3),0,dp(3),0);
+                TextView heading=new TextView(host);heading.setText(saving?"Salvar":"Carregar");heading.setTextColor(0xffd7b66d);heading.setGravity(Gravity.CENTER);heading.setTextSize(14);heading.setPadding(0,dp(6),0,dp(6));panel.addView(heading);
+                LinearLayout pair=null;int index=0;
+                for(int number:new int[]{7,1,2,3,4,5,6}){
+                    if(number==7||!paired||index%2==1){pair=new LinearLayout(host);pair.setGravity(Gravity.TOP);panel.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
+                    index++;
+                final int n=number;final JSONObject s=slots==null?null:slots.optJSONObject(n-1);
                 boolean filled=s!=null&&s.optBoolean("occupied");
                 LinearLayout cell=column();cell.setBackgroundColor(0xff292929);
-                cell.setPadding(dp(2),dp(2),dp(2),dp(2));
-                LinearLayout info=slotCard(n,s,true,()->{});info.setClickable(false);
-                if(filled){Button more=new Button(host);more.setText("⋮");more.setTextColor(0xffd7b66d);more.setTextSize(16);more.setPadding(0,0,0,0);more.setMinWidth(0);more.setMinimumWidth(0);more.setBackgroundColor(0xff292929);more.setContentDescription("Opções do slot "+n);info.addView(more,new LinearLayout.LayoutParams(dp(28),dp(36)));more.setOnClickListener(v->slotExtras(n,s));}
+                Runnable action=()->{if(s==null)return;if(saving&&n==7)sendSlot("quick_save");else if(filled)confirmSlot(saving?"save":"load",n,s);else if(saving)sendSlot("save:"+n+":"+s.optString("revision","-"));};
+                LinearLayout info=slotCard(n,s,s!=null&&(saving||filled),action);
                 cell.addView(info,new LinearLayout.LayoutParams(-1,-2));
-                LinearLayout actions=row();
-                for(String action:new String[]{"save","load"}){
-                    boolean save=action.equals("save");Button button=new Button(host);button.setAllCaps(false);button.setTextSize(12);button.setMinHeight(0);button.setMinimumHeight(0);button.setPadding(0,0,0,0);button.setText(save?"Salvar":"Carregar");button.setTextColor(0xffd7b66d);button.setBackgroundColor(0xff353535);
-                    button.setContentDescription((save?"Salvar ":"Carregar ")+(n==7?"slot rápido":"slot "+n));button.setEnabled(s!=null&&(save||filled));button.setAlpha(button.isEnabled()?1f:.45f);
-                    button.setOnClickListener(v->{if(s==null)return;if(save&&n==7)sendSlot("quick_save");else if(filled)confirmSlot(action,n,s);else if(save)sendSlot("save:"+n+":"+s.optString("revision","-"));});
-                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(32),1);lp.setMargins(dp(2),0,dp(2),0);actions.addView(button,lp);
+                if(filled&&!saving){Button more=new Button(host);more.setText("⋮");more.setTextColor(0xffd7b66d);more.setTextSize(14);more.setMinHeight(0);more.setMinimumHeight(0);more.setPadding(0,0,0,0);more.setContentDescription("Opções do slot "+n);more.setOnClickListener(v->slotExtras(n,s));cell.addView(more,new LinearLayout.LayoutParams(-1,dp(28)));}
+                else {View spacer=new View(host);cell.addView(spacer,new LinearLayout.LayoutParams(-1,dp(28)));}
+                    LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);cellParams.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(cell,cellParams);
                 }
-                cell.addView(actions,new LinearLayout.LayoutParams(-1,-2));
-                LinearLayout.LayoutParams block=new LinearLayout.LayoutParams(-1,-2);block.setMargins(0,0,0,dp(4));menu.addView(cell,block);
+                panels.addView(panel,new LinearLayout.LayoutParams(0,-2,1));
             }
+            menu.addView(panels,new LinearLayout.LayoutParams(-1,-2));
             item("Voltar",true,()->{mode="";renderMenu();});return;
         }
         if("controls".equals(menuPage)){

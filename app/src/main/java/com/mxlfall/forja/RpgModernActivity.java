@@ -1178,7 +1178,7 @@ public final class RpgModernActivity extends Activity {
         if(icon!=0){android.graphics.drawable.Drawable d=getDrawable(icon);if(d!=null){d=d.mutate();d.setTint(0xffD7B66D);d.setBounds(0,0,dp(17),dp(17));button.setCompoundDrawables(d,null,null,null);button.setCompoundDrawablePadding(dp(7));}}
         drawer.addView(button,new LinearLayout.LayoutParams(-1,-2));button.setOnClickListener(v->action.run());
     }
-    private void closeDrawer(){drawerPage="home";quickLoadPending=false;slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
+    private void closeDrawer(){slotDrawerWidth(false);drawerPage="home";quickLoadPending=false;slotsOpen=false;drawerContainer.setVisibility(View.GONE);if(keyboard!=null)keyboard.dismiss();refreshControlVisibility();}
     private void options(){
         releaseKeys();
         if(slotsBusy)return;
@@ -1186,8 +1186,16 @@ public final class RpgModernActivity extends Activity {
         if(drawerContainer.getVisibility()==View.VISIBLE){closeDrawer();return;}
         drawerContainer.setVisibility(View.VISIBLE);refreshControlVisibility();renderHomeMenu();
     }
+    private void slotDrawerWidth(boolean wide){
+        if(drawerContainer==null)return;
+        android.view.ViewGroup.LayoutParams lp=drawerContainer.getLayoutParams();
+        int available=getResources().getDisplayMetrics().widthPixels;
+        if(lp instanceof android.view.ViewGroup.MarginLayoutParams){android.view.ViewGroup.MarginLayoutParams m=(android.view.ViewGroup.MarginLayoutParams)lp;available-=m.leftMargin+m.rightMargin;}
+        lp.width=wide?Math.max(1,Math.min(dp(640),available)):Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3));
+        drawerContainer.setLayoutParams(lp);
+    }
     private void beginDrawerPage(String page,String title){
-        drawerPage=page;drawer.removeAllViews();drawerContainer.scrollTo(0,0);
+        slotDrawerWidth("slots".equals(page)||"slotDetail".equals(page));drawerPage=page;drawer.removeAllViews();drawerContainer.scrollTo(0,0);
         TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(13);heading.setTextColor(0xffd4b66c);heading.setPadding(dp(6),dp(4),dp(6),dp(4));drawer.addView(heading,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderSettingsMenu(){
@@ -1270,7 +1278,7 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Fechar",()->closeDrawer());
     }
     private LinearLayout slotCard(org.json.JSONObject slot){
-        LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(2),dp(4),dp(2),dp(4));card.setBackgroundColor(0xff292929);
+        LinearLayout card=column();card.setGravity(Gravity.CENTER_HORIZONTAL);card.setPadding(dp(2),dp(4),dp(2),dp(4));card.setBackgroundColor(0xff292929);
         ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundColor(0xff151515);
         String thumb=slot.optString("thumb","");
         if(thumb.startsWith("data:image/png;base64,")&&thumb.length()<=120000){
@@ -1280,29 +1288,40 @@ public final class RpgModernActivity extends Activity {
                 if(bounds.outWidth>0&&bounds.outWidth<=160&&bounds.outHeight>0&&bounds.outHeight<=120)image.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length));
             }catch(Exception ignored){}
         }
-        card.addView(image,new LinearLayout.LayoutParams(dp(56),dp(35)));
+        card.addView(image,new LinearLayout.LayoutParams(-1,dp(44)));
         TextView label=new TextView(this);label.setTextSize(12);label.setTextColor(0xffe8dfcd);label.setPadding(dp(5),0,0,0);
         String name=slot.optString("name","");long time=slot.optLong("time",0);
         label.setText((slot.optInt("id")==7?"Slot rápido":String.format(Locale.ROOT,"Slot %02d",slot.optInt("id")))+(name.isEmpty()?"":" • "+name)+"\n"+(!slot.optBoolean("occupied")?"Vazio":time>0?new java.text.SimpleDateFormat("dd/MM/yy HH:mm",Locale.ROOT).format(new Date(time)):"Salvo • data indisponível"));
-        card.addView(label,new LinearLayout.LayoutParams(0,-2,1));return card;
+        card.addView(label,new LinearLayout.LayoutParams(-1,-2));return card;
     }
     private void renderNativeSlots(){
         beginDrawerPage("slots","Salvar / carregar slots");
-        for(int number:new int[]{7,1,2,3,4,5,6}){
+        LinearLayout panels=new LinearLayout(this);panels.setOrientation(LinearLayout.HORIZONTAL);panels.setGravity(Gravity.TOP);
+        boolean paired=getResources().getConfiguration().screenWidthDp>=560;
+        for(boolean saving:new boolean[]{true,false}){
+            LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(3),0,dp(3),0);
+            TextView heading=new TextView(this);heading.setText(saving?"Salvar":"Carregar");heading.setTextColor(0xffd7b66d);heading.setGravity(Gravity.CENTER);heading.setTextSize(14);heading.setPadding(0,dp(6),0,dp(6));panel.addView(heading);
+            LinearLayout pair=null;int index=0;
+            for(int number:new int[]{7,1,2,3,4,5,6}){
+                if(number==7||!paired||index%2==1){pair=new LinearLayout(this);pair.setGravity(Gravity.TOP);panel.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
+                index++;
             org.json.JSONObject slot=null;for(int i=0;i<nativeSlots.length();i++){org.json.JSONObject candidate=nativeSlots.optJSONObject(i);if(candidate!=null&&candidate.optInt("id")==number){slot=candidate;break;}}
-            if(slot==null)continue;
-            final org.json.JSONObject selectedSlot=slot;int id=slot.optInt("id");boolean filled=slot.optBoolean("occupied");
+            final org.json.JSONObject selectedSlot=slot;
             LinearLayout cell=column();cell.setBackgroundColor(0xff292929);
-            LinearLayout info=slotCard(slot);
-            if(filled){Button more=new Button(this);more.setText("⋮");more.setMinWidth(0);more.setMinimumWidth(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setBackgroundColor(0xff292929);more.setContentDescription("Opções do slot "+id);info.addView(more,new LinearLayout.LayoutParams(dp(28),dp(35)));more.setOnClickListener(v->nativeSlotExtras(selectedSlot));}
-            cell.addView(info,new LinearLayout.LayoutParams(-1,-2));LinearLayout actions=row();
-            for(String action:new String[]{"save","load"}){
-                boolean save=action.equals("save");Button button=new Button(this);button.setAllCaps(false);button.setTextSize(12);button.setMinHeight(0);button.setMinimumHeight(0);button.setPadding(0,0,0,0);button.setText(save?"Salvar":"Carregar");button.setTextColor(0xffd7b66d);button.setBackgroundColor(0xff353535);button.setEnabled(save||filled);button.setAlpha(button.isEnabled()?1f:.45f);button.setContentDescription((save?"Salvar ":"Carregar ")+(id==7?"slot rápido":"slot "+id));
-                button.setOnClickListener(v->{if(save&&id==7)requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(action,selectedSlot);else if(save)requestSlots("save",id,"-","");});
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(32),1);lp.setMargins(dp(2),0,dp(2),0);actions.addView(button,lp);
+            if(slot!=null){
+                boolean filled=slot.optBoolean("occupied");int id=slot.optInt("id");
+                LinearLayout info=slotCard(slot);info.setEnabled(saving||filled);info.setAlpha(info.isEnabled()?1f:.45f);
+                info.setContentDescription((saving?"Salvar ":"Carregar ")+(id==7?"slot rápido":"slot "+id));
+                info.setOnClickListener(v->{if(!saving&&!filled)return;if(saving&&id==7)requestSlots("quick_save",id,"-","");else if(filled)confirmNativeSlot(saving?"save":"load",selectedSlot);else if(saving)requestSlots("save",id,"-","");});
+                cell.addView(info,new LinearLayout.LayoutParams(-1,-2));
+                if(filled&&!saving){Button more=new Button(this);more.setText("⋮");more.setMinHeight(0);more.setMinimumHeight(0);more.setPadding(0,0,0,0);more.setTextColor(0xffd7b66d);more.setContentDescription("Opções do slot "+id);more.setOnClickListener(v->nativeSlotExtras(selectedSlot));cell.addView(more,new LinearLayout.LayoutParams(-1,dp(28)));}
+                else cell.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(28)));
+            }else{TextView unavailable=new TextView(this);unavailable.setText("Slot "+number+" indisponível");cell.addView(unavailable);}
+                LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);cellParams.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(cell,cellParams);
             }
-            cell.addView(actions,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams block=new LinearLayout.LayoutParams(-1,-2);block.setMargins(0,0,0,dp(4));drawer.addView(cell,block);
+            panels.addView(panel,new LinearLayout.LayoutParams(0,-2,1));
         }
+        drawer.addView(panels,new LinearLayout.LayoutParams(-1,-2));
         drawerItem("Voltar",()->{closeDrawer();options();});
     }
     private void confirmNativeSlot(String action,org.json.JSONObject slot){

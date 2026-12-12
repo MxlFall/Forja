@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
     }
     private void renderGameSettings(ForjaSectionPage p,Game g){
         if(g==null){p.note("Nenhum jogo selecionado.");return;}p.note(g.name+" · "+g.system);
-        if(PcGameValidator.pc(g.system)){p.heading("Controles");p.row("Configuração dos controles","Criar, editar ou vincular perfil deste jogo",()->chooseGameProfile(g));p.note("Ajustes locais do jogo têm prioridade, exceto quando o perfil universal está ativo.");}
+        if(PcGameValidator.pc(g.system)){p.heading("Tradução");p.row("Central de tradução","Preparar, exportar, importar e revisar",()->translationOptions(g));p.heading("Controles");p.row("Configuração dos controles","Criar, editar ou vincular perfil deste jogo",()->chooseGameProfile(g));p.note("Ajustes locais do jogo têm prioridade, exceto quando o perfil universal está ativo.");}
         if("Visual Novel".equals(g.system)){p.heading("Configuração");p.row(GameData.hasConfig(this,g)?"Editar configuração":"Criar configuração",null,()->editRenPyConfig(g));if(GameData.hasConfig(this,g))p.row("Usar configuração geral",null,()->new AlertDialog.Builder(this).setMessage("Remover somente a configuração individual?").setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",(d,w)->{try{GameData.clearConfig(this,g);render();}catch(Exception e){toast(e.getMessage());}}).show());p.heading("Motor");if(legacyAvailable()){p.row("Motor do jogo",null,()->chooseEngine(g));p.row("Executar com Ren’Py 7",null,()->playRenPy(g,RenPyEngineChoice.LEGACY));}}
         else if("RPG Maker".equals(g.system)){p.heading("Desempenho");p.row("XP / VX / VX Ace",null,()->RpgClassicPerformance.editGame(this,g.name,g.uri));p.row("MV / MZ",null,()->RpgModernPerformance.editGame(this,g));p.heading("Compatibilidade");p.row("MV / MZ",null,()->RpgModernConfig.edit(this,g));p.row("Preparar configuração RGSS",null,()->prepareRpgLaunch(g));p.heading("Controles");p.row("Preferências dos controles RGSS",null,()->rpgControlsConfig(g));}
         else p.note("Motor ainda não integrado.");
@@ -1010,7 +1010,8 @@ public class MainActivity extends Activity {
             int saved=ForjaTranslations.patch(dir).length();
             boolean enabled=ForjaTranslations.enabled(dir);
             translationToggle.setText(enabled?"Desativar tradução":"Ativar tradução");
-            String msg=(enabled?"Ativada":"Desativada")+" • "+saved+" textos importados.";
+            boolean hasCatalog=ForjaTranslations.file(dir,"catalog.json").isFile()||ForjaTranslations.file(dir,"rgss-catalog.hex").isFile();
+            String msg=(enabled?"Tradução ativada":"Tradução desativada")+" • "+saved+" textos importados.\n"+(hasCatalog?"Catálogo encontrado.":"Catálogo ainda não preparado.");
             if(saved==0)msg+=" Nenhum texto importado ou aplicado. Consulte a central local para gerenciar modelos.";
             if("Visual Novel".equals(g.system)){
                 java.io.File home=dir.getParentFile().getParentFile();
@@ -1040,6 +1041,7 @@ public class MainActivity extends Activity {
             try{java.io.File dir=ForjaTranslations.folder(this,g);ForjaTranslations.enable(dir,!ForjaTranslations.enabled(dir));updateTranslationPanel(g);translationStatus.append("\nAplicado na próxima abertura.");}
             catch(Exception e){translationMessage(e.getMessage());}
         });
+        translationStatus=text("",13,fg);translationStatus.setPadding(dp(8),dp(8),dp(8),dp(8));form.addView(translationStatus);line(form);
         form.addView(item("CATÁLOGO DO JOGO",gold,8));
         translationButton(form,"Preparar / extrair diálogos",android.R.drawable.ic_menu_agenda,()->{if(translationBusy||ForjaTranslationCenter.working())return;catalogOnly=true;prepareExport(g,false);});
         form.addView(item("TRADUÇÃO POR IA EXTERNA • PT-BR",gold,8));
@@ -1062,7 +1064,6 @@ public class MainActivity extends Activity {
             if(translationBusy||ForjaTranslationCenter.working())return;
             studioAfterExtract=true;prepareExport(g,false);
         });
-        translationStatus=text("",13,fg);translationStatus.setPadding(dp(8),dp(10),dp(8),dp(10));form.addView(translationStatus);
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
         translationPanel=new AlertDialog.Builder(this).setView(scroll).create();
         translationPanel.setCancelable(false);translationPanel.setCanceledOnTouchOutside(false);

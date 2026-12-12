@@ -295,7 +295,7 @@ final class ForjaRpgSharedControls {
         }
     }
     private void openSlotPanel(String action){
-        closePanel();drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();
+        closePanel();drawerPage="slots";setSlotDrawerWidth(true);drawerScroll.setVisibility(View.VISIBLE);refreshVisibility();
         try{
             if(action.isEmpty())panelClose=activity.showForjaSlots(drawer,overlay,this::renderHome);
             else panelClose=activity.showForjaQuickSlot(drawer,overlay,this::closeDrawer,action);
@@ -305,7 +305,13 @@ final class ForjaRpgSharedControls {
         drawerPage="quit";closePanel();drawer.removeAllViews();item("Encerrar o jogo? Salve primeiro.",()->{});
         item("Confirmar",()->MainActivity.nativeRequestQuit());item("Cancelar",()->renderHome());
     }
-    private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}}
+    private void setSlotDrawerWidth(boolean wide){
+        if(drawerScroll==null)return;
+        android.view.ViewGroup.LayoutParams lp=drawerScroll.getLayoutParams();
+        int width=overlay.getWidth()>0?overlay.getWidth():activity.getResources().getDisplayMetrics().widthPixels;
+        lp.width=wide?Math.max(1,Math.min(dp(640),width)):dp(220);drawerScroll.setLayoutParams(lp);
+    }
+    private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}setSlotDrawerWidth(false);}
     private void closeDrawer(){closePanel();drawerPage="home";drawerScroll.setVisibility(View.GONE);refreshVisibility();}
     boolean backDrawer(){
         if(drawerScroll.getVisibility()!=View.VISIBLE)return false;

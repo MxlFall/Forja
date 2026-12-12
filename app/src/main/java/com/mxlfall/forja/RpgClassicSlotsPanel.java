@@ -68,22 +68,30 @@ public final class RpgClassicSlotsPanel {
     private void render(){
         drawer.removeAllViews();note("Cópias de saves RGSS");
         note("Salve primeiro pelo menu do jogo. A miniatura mostra a cena atual; a cópia contém os saves já gravados.");
-        if(slots!=null)for(int n:new int[]{7,1,2,3,4,5,6}){
-            RpgClassicSlots.Slot s=slots[n-1];
+        if(slots!=null){
+            LinearLayout panels=new LinearLayout(host);panels.setOrientation(LinearLayout.HORIZONTAL);panels.setGravity(Gravity.TOP);
+            boolean paired=host.getResources().getConfiguration().screenWidthDp>=560;
+            for(boolean saving:new boolean[]{true,false}){
+                LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(3),0,dp(3),0);
+                TextView heading=new TextView(host);heading.setText(saving?"Salvar":"Recuperar");heading.setTextColor(0xffd7b66d);heading.setGravity(Gravity.CENTER);heading.setTextSize(14);heading.setPadding(0,dp(6),0,dp(6));panel.addView(heading);
+                LinearLayout pair=null;int index=0;
+                for(int number:new int[]{7,1,2,3,4,5,6}){
+                    if(number==7||!paired||index%2==1){pair=new LinearLayout(host);pair.setGravity(Gravity.TOP);panel.addView(pair,new LinearLayout.LayoutParams(-1,-2));}
+                    index++;
+            RpgClassicSlots.Slot s=slots[number-1];
             LinearLayout cell=new LinearLayout(host);cell.setOrientation(LinearLayout.VERTICAL);cell.setBackgroundColor(0xff292929);
-            LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
             ImageView preview=new ImageView(host);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setBackgroundColor(0xff151515);
             try{File file=model.preview(s);if(file!=null){android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),bounds);if(bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=320&&bounds.outHeight<=240)preview.setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.getPath()));}}catch(Exception ignored){}
-            line.addView(preview,new LinearLayout.LayoutParams(dp(56),dp(38)));
-            TextView info=new TextView(host);info.setText(label(s));info.setTextSize(12);info.setTextColor(0xffe8dfcd);info.setPadding(dp(4),0,0,0);line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-            if(s.occupied()){Button more=button("⋮",()->extras(s));more.setContentDescription("Opções do slot "+s.number);line.addView(more,new LinearLayout.LayoutParams(dp(32),dp(36)));}
-            cell.addView(line,new LinearLayout.LayoutParams(-1,-2));
-            LinearLayout actions=new LinearLayout(host);
-            Button save=button("Salvar",()->{if(s.number==RpgClassicSlots.QUICK||!s.occupied())saveWithPreview(s);else confirm("save",s);});
-            Button load=button("Recuperar",()->confirm("load",s));load.setEnabled(s.occupied());load.setAlpha(s.occupied()?1f:.45f);
-            save.setContentDescription("Salvar cópia do slot "+s.number);load.setContentDescription("Recuperar cópia do slot "+s.number);
-            for(Button b:new Button[]{save,load}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(32),1);lp.setMargins(dp(2),0,dp(2),0);actions.addView(b,lp);}
-            cell.addView(actions,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams block=new LinearLayout.LayoutParams(-1,-2);block.setMargins(0,0,0,dp(4));drawer.addView(cell,block);
+            cell.addView(preview,new LinearLayout.LayoutParams(-1,dp(44)));
+            Button action=button(label(s),()->{if(saving){if(s.number==RpgClassicSlots.QUICK||!s.occupied())saveWithPreview(s);else confirm("save",s);}else if(s.occupied())confirm("load",s);});
+            action.setEnabled(saving||s.occupied());action.setAlpha(action.isEnabled()?1f:.45f);action.setContentDescription((saving?"Salvar cópia ":"Recuperar cópia ")+label(s));cell.addView(action,new LinearLayout.LayoutParams(-1,-2));
+            if(!saving&&s.occupied()){Button more=button("⋮",()->extras(s));more.setContentDescription("Opções do slot "+s.number);cell.addView(more,new LinearLayout.LayoutParams(-1,dp(28)));}
+            else cell.addView(new View(host),new LinearLayout.LayoutParams(-1,dp(28)));
+                    LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);cellParams.setMargins(dp(2),dp(2),dp(2),dp(2));pair.addView(cell,cellParams);
+                }
+                panels.addView(panel,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            drawer.addView(panels,new LinearLayout.LayoutParams(-1,-2));
         }
         item("Voltar ao Forja",back);
     }
