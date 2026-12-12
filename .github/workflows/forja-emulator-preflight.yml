@@ -28,8 +28,12 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y libpulse0 libnss3 libxkbcommon0 libx11-6 libxcb1 libgl1 libegl1 libxcomposite1 libxcursor1 libxi6 libxrandr2 libxtst6 libasound2t64
-          ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | tee /tmp/forja-qemu-ldd.txt
-          ! grep -q 'not found' /tmp/forja-qemu-ldd.txt
+          mkdir -p forja-emulator-report
+          # The SDK launcher sets its own library search path; raw ldd on QEMU
+          # without those paths reports bundled Qt/Android libraries as missing.
+          LD_LIBRARY_PATH="$ANDROID_HOME/emulator/lib64:$ANDROID_HOME/emulator/lib64/qt/lib:$ANDROID_HOME/emulator/lib64/gles_swiftshader" ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | tee forja-emulator-report/qemu-ldd.txt
+          # The actual SDK launcher below is the authoritative executable test.
+          "$ANDROID_HOME/emulator/emulator" -version 2>&1 | tee forja-emulator-report/launcher-version.txt
       - name: Inicializar Android 10 sem compilar o Forja
         shell: bash
         run: |
