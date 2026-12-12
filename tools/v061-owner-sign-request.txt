@@ -4,3 +4,5 @@ Validação integrada e visual: 48994835883.
 A aprovação manual no ambiente protegido forja-signing permanece obrigatória. Somente rascunho pessoal, sem publicação. Teste físico e orientação horizontal pendentes.
 
 Nova tentativa após ajuste de permissões pelo titular. Criar e verificar rascunho antes da compilação; manter aprovação manual e certificado original.
+
+Entrega por Artifacts autorizada pelo titular após falha HTTP 403 na Release. Repositório público, retenção 3 dias. Mantida aprovação protegida, certificado e código aprovado. Sem nova vistoria virtual.
