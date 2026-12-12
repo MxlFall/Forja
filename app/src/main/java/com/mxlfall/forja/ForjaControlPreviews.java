@@ -274,7 +274,7 @@ final class ForjaControlPreviews {
     /** Recycled artwork picker, matching the V12/V24 catalog.
      * Only visible cells decode artwork; cached previews have a bounded byte budget. */
     static void catalog(android.app.Activity c,String title,String[] labels,IntFunction<Bitmap> images,java.util.function.IntConsumer chosen,Runnable back){
-        GridView grid=new GridView(c);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(c,compact(c)?72:80));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(c,6));grid.setVerticalSpacing(dp(c,6));grid.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
+        GridView grid=new GridView(c);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(c,ForjaVisual.compact(c)?72:80));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(c,6));grid.setVerticalSpacing(dp(c,6));grid.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
         grid.setAdapter(new BaseAdapter(){
             final android.util.LruCache<Integer,Bitmap> cache=new android.util.LruCache<Integer,Bitmap>(512*1024){@Override protected int sizeOf(Integer k,Bitmap b){return b.getAllocationByteCount();}};
             final java.util.HashSet<Integer> missing=new java.util.HashSet<>();
@@ -282,8 +282,8 @@ final class ForjaControlPreviews {
             public View getView(int pos,View old,ViewGroup parent){
                 LinearLayout cell;
                 if(old instanceof LinearLayout)cell=(LinearLayout)old;else{
-                    cell=new LinearLayout(c);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);cell.setPadding(dp(c,4),dp(c,5),dp(c,4),dp(c,5));cell.setBackground(ForjaVisual.press(c,0xff2c2c2c,4,0));cell.setMinimumHeight(dp(c,compact(c)?68:86));
-                    ImageView icon=new ImageView(c);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);cell.addView(icon,new LinearLayout.LayoutParams(dp(c,compact(c)?38:48),dp(c,compact(c)?38:48)));
+                    cell=new LinearLayout(c);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);cell.setPadding(dp(c,4),dp(c,5),dp(c,4),dp(c,5));cell.setBackground(ForjaVisual.press(c,0xff2c2c2c,4,0));cell.setMinimumHeight(dp(c,ForjaVisual.compact(c)?68:86));
+                    ImageView icon=new ImageView(c);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);cell.addView(icon,new LinearLayout.LayoutParams(dp(c,ForjaVisual.compact(c)?38:48),dp(c,ForjaVisual.compact(c)?38:48)));
                     TextView name=ForjaVisual.text(c,"",10,ForjaVisual.FG);name.setGravity(Gravity.CENTER);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(name,new LinearLayout.LayoutParams(-1,-2));
                 }
                 Bitmap image=cache.get(pos);if(image==null&&!missing.contains(pos)){Bitmap original=images.apply(pos);if(original==null)missing.add(pos);else{float scale=Math.min(1f,96f/Math.max(original.getWidth(),original.getHeight()));image=Bitmap.createScaledBitmap(original,Math.max(1,Math.round(original.getWidth()*scale)),Math.max(1,Math.round(original.getHeight()*scale)),true);cache.put(pos,image);}}

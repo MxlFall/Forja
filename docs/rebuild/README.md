@@ -160,3 +160,6 @@ CI 48974318983 (0f0d1c80) concluído com sucesso. Referência direta Hatchable V
 
 ## v0.6.1 — segunda revisão dos processos 6 e 7
 CI 48974868119 aprovado em 9588ca9. Reabertos os estilos Hatchable v12/v14/v24 e os formulários de perfil, mapeamento, editor de combos, escolha de arte e tradução. Catálogo de imagens em grade reciclada, miniaturas com cache limitado e prévia antes de aplicar, usado nos perfis e nos três runtimes. Apresentação compartilhada de diálogos de controles, perfis, combos e tradução local, com manutenção dos listeners, validações, escopos e rascunhos. Revisão de textos adapta altura em paisagem. Nenhuma mudança na interpretação dos comandos, arquivos dos jogos, traduções, motor ou teclado. Falta compilar esta revisão e realizar vistoria em execução, incluindo regressão de toque/IME e confirmação. A estrutura visual foi portada em componentes nativos, não é garantia de igualdade pixel a pixel; funções demonstrativas não são simuladas.
+
+### Correção de compilação do catálogo
+A execução 48975952202 falhou no teste de separação real do módulo RenPy: quatro chamadas compact(c) em ForjaControlPreviews não estavam qualificadas. Corrigidas para ForjaVisual.compact(c), função compartilhada já existente. Nenhum teste foi removido, nem alterada a lógica do catálogo. Nova validação pendente.
