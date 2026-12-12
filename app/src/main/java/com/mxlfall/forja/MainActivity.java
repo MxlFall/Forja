@@ -1425,7 +1425,7 @@ public class MainActivity extends Activity {
     private void chooseImportSystem(){importMenu();}
     private void importMenu(){
         if(scanning){toast("Importação em andamento.");return;}
-        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo, ZIP, 7Z ou RAR4","Selecionar pasta do jogo"},(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Adicionar jogo").setItems(new String[]{"Selecionar arquivo, ZIP, 7Z ou RAR","Selecionar pasta do jogo"},(d,w)->{
             pendingSystem=system;
             if(w==1&&!RenPyGames.hasStorageAccess(this)){requestStorageAccess();return;}
             Intent i=new Intent(w==0?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT_TREE);

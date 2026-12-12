@@ -85,7 +85,7 @@ final class ForjaImport {
                     out.write(buffer,0,n);
                 }
             }
-            if("rar".equals(format))ForjaRarImport.extract(file,output,progress);else ForjaSevenZipImport.extract(file,output,progress);
+            if("rar".equals(format)){if(ForjaRar5Import.matches(file))ForjaRar5Import.extract(file,output,progress);else ForjaRarImport.extract(file,output,progress);}else ForjaSevenZipImport.extract(file,output,progress);
         }finally{ForjaZipImport.clean(packed);}
     }
     static void collect(File folder,List<Candidate> out,int depth,int[] count)throws IOException{
