@@ -28,6 +28,9 @@ public class MainActivity extends Activity {
     private String sectionPage="";
     private final ArrayDeque<String> sectionBack=new ArrayDeque<>();
     private int filePage=0;
+    private int gamePage=0;
+    private String gamePageSection="";
+    private static final int GAME_PAGE_SIZE=60;
     private String fileQuery="";
     private int fileFilter=0;
     private static final String[] FILE_FILTERS={"Todos","Pastas","Arquivos","Compactados"};
@@ -44,7 +47,7 @@ public class MainActivity extends Activity {
     private boolean translationBusy,studioAfterExtract,catalogOnly;
     private String exportMode=ForjaTranslationStudio.REVIEW;
     private static final String TRANSLATION_COMMAND="Traduza conforme as instruções contidas no ZIP e devolva o arquivo traduzido, pronto para importar no Forja.";
-    private final java.util.concurrent.ExecutorService coverWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ThreadPoolExecutor coverWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<Runnable>(32));
     private final HashSet<String> coverAttempts=new HashSet<>();
     private final android.util.LruCache<String,android.graphics.Bitmap> artworkCache=new android.util.LruCache<String,android.graphics.Bitmap>(8*1024*1024){@Override protected int sizeOf(String key,android.graphics.Bitmap value){return value.getByteCount();}};
     private boolean scanning=false;
@@ -53,7 +56,7 @@ public class MainActivity extends Activity {
     private boolean launchedEngine=false;
     private boolean bundledArtChecked=false;
     private String importStatus="";
-    private String versionLabel(){return getPackageName().endsWith(".lab")?"v0.3.0-beta1 LAB":"v0.3.0";}
+    private String versionLabel(){try{String version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;return "v"+(version==null?"?":version)+(getPackageName().endsWith(".lab")?" LAB":"");}catch(Exception e){return "versão indisponível";}}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){super.onCreate(state);viewOptions=new ForjaLibraryView(getSharedPreferences("forja.library.view",MODE_PRIVATE));hiddenPlatforms=viewOptions.hidden();load();if(state!=null){libraryTab=Math.max(0,Math.min(4,state.getInt("libraryTab",0)));system=state.getString("system");family=state.getString("family");pendingSystem=state.getString("pending");filter=state.getString("filter","");globalSearch=state.getBoolean("globalSearch");String translationUri=state.getString("translationUri");if(translationUri!=null)for(Game g:games)if(g.uri.equals(translationUri)&&PcGameValidator.pc(g.system))pendingTranslation=g;String extractUri=state.getString("extractUri");if(extractUri!=null)for(Game g:games)if(g.uri.equals(extractUri)&&PcGameValidator.pc(g.system))pendingExtraction=g;extractionLaunched=state.getBoolean("extractionLaunched");extractionQuick=state.getBoolean("extractionQuick");studioAfterExtract=state.getBoolean("studioAfterExtract");catalogOnly=state.getBoolean("catalogOnly");exportMode=state.getString("exportMode",ForjaTranslationStudio.REVIEW);String cover=state.getString("coverUri");String coverSystem=state.getString("coverSystem");if(cover!=null)for(Game g:games)if(g.uri.equals(cover)&&g.system.equals(coverSystem))pendingCover=g;if(family==null&&system!=null&&libraryTab==ForjaLibraryChrome.HOME)family=familyFor(system);} render();}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("libraryTab",libraryTab);state.putString("system",system);state.putString("family",family);state.putString("pending",pendingSystem);state.putString("filter",filter);state.putBoolean("globalSearch",globalSearch);if(pendingTranslation!=null)state.putString("translationUri",pendingTranslation.uri);if(pendingExtraction!=null)state.putString("extractUri",pendingExtraction.uri);state.putBoolean("extractionLaunched",extractionLaunched);state.putBoolean("extractionQuick",extractionQuick);state.putBoolean("studioAfterExtract",studioAfterExtract);state.putBoolean("catalogOnly",catalogOnly);state.putString("exportMode",exportMode);if(pendingCover!=null){state.putString("coverUri",pendingCover.uri);state.putString("coverSystem",pendingCover.system);}}
@@ -67,8 +70,8 @@ public class MainActivity extends Activity {
     private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff54482e);l.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private boolean nestedLibrary(){return family!=null||system!=null||globalSearch;}
-    private void selectTab(int tab){sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
-    private void selectConsole(String name){sectionPage="";system=name;filter="";globalSearch=false;render();}
+    private void selectTab(int tab){gamePage=0;sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
+    private void selectConsole(String name){gamePage=0;sectionPage="";system=name;filter="";globalSearch=false;render();}
     private void render(){
         if(!sectionPage.isEmpty()){renderSection();return;}
         root=column();root.setBackgroundColor(bg);setContentView(root);
@@ -390,14 +393,21 @@ public class MainActivity extends Activity {
             if(include&&visiblePlatform(g.system)&&g.name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))list.add(g);
         }
         boolean history=!globalSearch&&system==null&&libraryTab==ForjaLibraryChrome.HISTORY;
+        String pageKey=viewSection()+"\n"+filter+"\n"+viewOptions.mode(viewSection())+"\n"+viewOptions.sort(viewSection(),history)+"\n"+viewOptions.descending(viewSection(),history);
+        if(!gamePageSection.equals(pageKey)){gamePageSection=pageKey;gamePage=0;}
         list.sort(ForjaLibraryView.order(viewOptions.sort(viewSection(),history),viewOptions.descending(viewSection(),history)));
         if(list.isEmpty()){
             TextView t=text(!filter.isEmpty()?"Nenhum resultado":system==null&&!globalSearch&&libraryTab==ForjaLibraryChrome.FAVORITES?"Nenhum favorito":system==null&&!globalSearch&&libraryTab==ForjaLibraryChrome.HISTORY?"Nenhum jogo iniciado":"Nenhum jogo adicionado",16,fg);t.setGravity(Gravity.CENTER);body.addView(t,new LinearLayout.LayoutParams(-1,dp(100)));
             if(system!=null&&!globalSearch)body.addView(action("Adicionar jogo",this::importMenu));
         }
+        int columns=gridColumns(),pageSize=Math.max(columns,(GAME_PAGE_SIZE/columns)*columns);
+        int pages=Math.max(1,(list.size()+pageSize-1)/pageSize);gamePage=Math.max(0,Math.min(gamePage,pages-1));
+        int start=gamePage*pageSize,end=Math.min(list.size(),start+pageSize);
+        if(pages>1){TextView summary=text(list.size()+" jogos • "+(gamePage+1)+"/"+pages,12,gold);summary.setPadding(dp(8),dp(6),dp(8),dp(6));body.addView(summary);if(gamePage>0)body.addView(action("Página anterior",()->{gamePage--;render();}));}
         LinearLayout r=null;int n=0;
-        for(Game g:list){
-            if(n%gridColumns()==0)r=gridRow();
+        for(int index=start;index<end;index++){
+            Game g=list.get(index);
+            if(n%columns==0)r=gridRow();
             boolean vn="Visual Novel".equals(g.system);
             android.graphics.Bitmap image=cover(g);
             LinearLayout card=tile((g.favorite?"★ ":"")+g.name+(g.version.isEmpty()?"":" · "+g.version),globalSearch||system==null?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente",image,vn?"VN":"JOGO",()->{if(vn)playRenPy(g);else if("RPG Maker".equals(g.system))openRpgLab(g);else details(g);});
@@ -405,18 +415,23 @@ public class MainActivity extends Activity {
             TextView more=action("⋮",()->gameOptions(g));more.setTextSize(20);more.setPadding(0,0,0,0);more.setBackground(rounded(0xdd222222,6));more.setContentDescription("Opções de "+g.name);if(isList())card.addView(more,new LinearLayout.LayoutParams(dp(36),dp(44)));else ((FrameLayout)card.getChildAt(0)).addView(more,new FrameLayout.LayoutParams(dp(36),dp(40),Gravity.TOP|Gravity.RIGHT));
             addCell(r,card);n++;
         }
-        if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
+        if(n%columns!=0)fillGrid(r,n%columns);
+        if(gamePage+1<pages)body.addView(action("Próxima página",()->{gamePage++;render();}));
     }
     private void queueAutoCover(Game g){
-        if(!PcGameValidator.pc(g.system)||!RenPyGames.hasStorageAccess(this)||coverWorker.isShutdown()||cover(g)!=null)return;
+        if(!PcGameValidator.pc(g.system)||!RenPyGames.hasStorageAccess(this)||coverWorker.isShutdown()||coverFile(g).isFile()||autoCoverFile(g).isFile())return;
         String key=coverKey(g);if(!coverAttempts.add(key))return;
-        coverWorker.execute(()->{
+        try{coverWorker.execute(()->{
             boolean found=false;
             try{found=GameArtwork.generate(this,g,autoCoverFile(g));}catch(Exception ignored){}
-            if(found)runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&!scanning&&(globalSearch||g.system.equals(system)||system==null&&libraryTab>=ForjaLibraryChrome.ALL))render();});
-        });
+            if(found)runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&!scanning&&sectionPage.isEmpty()&&(globalSearch||g.system.equals(system)||system==null&&libraryTab>=ForjaLibraryChrome.ALL))scheduleCoverRefresh();});
+        });}catch(java.util.concurrent.RejectedExecutionException full){coverAttempts.remove(key);}
     }
-    @Override protected void onDestroy(){coverWorker.shutdownNow();super.onDestroy();}
+    private final android.os.Handler coverRefreshHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable coverRefresh=()->{if(!isFinishing()&&!isDestroyed()&&!scanning&&sectionPage.isEmpty())render();};
+    private void scheduleCoverRefresh(){coverRefreshHandler.removeCallbacks(coverRefresh);coverRefreshHandler.postDelayed(coverRefresh,250);
+    }
+    @Override protected void onDestroy(){coverRefreshHandler.removeCallbacks(coverRefresh);coverWorker.shutdownNow();artworkCache.evictAll();super.onDestroy();}
     private void searchDialog(boolean all){
         EditText e=new EditText(this);e.setSingleLine();e.setText(filter);e.setHint("Nome do jogo");
         new AlertDialog.Builder(this).setTitle(all?"Pesquisar em todos os jogos":"Pesquisar neste sistema").setView(e)

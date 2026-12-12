@@ -13,6 +13,21 @@ import java.util.zip.ZipInputStream;
 final class ForjaButtonArt {
     private static final String PACK="forja-art/Forja_Botoes.zip";
     private final Context context;
+    private static volatile Map<String,String> aliases;
+    private static synchronized Map<String,String> aliases(Context c){
+        if(aliases!=null)return aliases;
+        Map<String,String> map=new HashMap<>();
+        try(ZipInputStream zip=new ZipInputStream(c.getAssets().open(PACK))){
+            ZipEntry e;while((e=zip.getNextEntry())!=null)if("migracao_v4.json".equals(e.getName())){
+                ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;
+                while((n=zip.read(buf))!=-1){if(out.size()+n>1024*1024)return Collections.emptyMap();out.write(buf,0,n);}
+                org.json.JSONObject json=new org.json.JSONObject(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+                if(json.length()>2048)return Collections.emptyMap();
+                Iterator<String> keys=json.keys();while(keys.hasNext()){String key=keys.next(),value=json.optString(key,"");if(selectable(value))map.put(key,value);}break;
+            }
+        }catch(Exception ignored){return Collections.emptyMap();}
+        aliases=Collections.unmodifiableMap(map);return aliases;
+    }
     private final SortedSet<String> entries=new TreeSet<>();
     private final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(4*1024*1024){
         @Override protected int sizeOf(String key,Bitmap b){return b.getAllocationByteCount();}
@@ -59,7 +74,7 @@ final class ForjaButtonArt {
         if(path==null)return null;
         if(!selectable(path)){
             if(!path.matches("[a-z0-9_]+(/[a-z0-9_]+)*[.]png"))return null;
-            try(ZipInputStream zip=new ZipInputStream(context.getAssets().open(PACK))){ZipEntry e;while((e=zip.getNextEntry())!=null)if("migracao_v4.json".equals(e.getName())){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=zip.read(buf))!=-1){if(out.size()+n>1024*1024)return null;out.write(buf,0,n);}String next=new org.json.JSONObject(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8)).optString(path,"");if(selectable(next))return load(next);break;}}catch(Exception ignored){}
+            String next=aliases(context).get(path);if(next!=null)return load(next);
             return null;
         }
         Bitmap b=cache.get(path);if(b!=null)return b;
