@@ -144,16 +144,11 @@ label start:
     return
 ''', encoding="utf-8")
 # Copy exactly the user's button images from the repository's verified bundle.
-pack = ROOT / "Forja-recursos.zip"
-if not pack.is_file():
-    raise RuntimeError("Original artwork bundle missing")
-with zipfile.ZipFile(pack) as outer:
-    import io
-    with zipfile.ZipFile(io.BytesIO(outer.read("virtual-buttons.zip"))) as inner:
-        for name in ("cursores_1/cima.png","cursores_1/baixo.png","cursores_1/esquerda.png","cursores_1/direita.png","03_acao/ok.png","02_funcoes/captura_de_tela.png","02_funcoes/avancar.png","02_funcoes/voltar.png","02_funcoes/menu.png","02_funcoes/ocultar.png","02_funcoes/mostrar.png","11_forja/forja.png"):
-            dst = game / "forja-buttons" / name
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(inner.read(name))
+from forja_runtime_art import VN_BUTTONS, read_buttons
+for name, data in read_buttons(VN_BUTTONS).items():
+    dst = game / "forja-buttons" / name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(data)
 (project / "android.json").write_text(json.dumps(dict(
     package="com.mxlfall.forja.lab7", name="Forja RenPy 7 Lab",
     icon_name="Forja 7 Lab", version="1.0", numeric_version=1,

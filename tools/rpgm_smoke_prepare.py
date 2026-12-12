@@ -55,15 +55,10 @@ repo=pathlib.Path(__file__).resolve().parents[1]
 buttons=app/"src/main/assets/forja-rpg-buttons"
 buttons.mkdir(parents=True,exist_ok=True)
 shutil.copy2(repo/"forja-oval.png",buttons/"forja-oval.png")
-with zipfile.ZipFile(repo/"Forja-recursos.zip") as archive:
-    with zipfile.ZipFile(io.BytesIO(archive.read("virtual-buttons.zip"))) as inner:
-        mapping={"up.png":"cursores_1/cima.png","down.png":"cursores_1/baixo.png",
-                 "left.png":"cursores_1/esquerda.png","right.png":"cursores_1/direita.png",
-                 "ok.png":"03_acao/ok.png","back.png":"02_funcoes/voltar.png",
-                 "advance.png":"02_funcoes/avancar.png","menu.png":"02_funcoes/menu.png","hide.png":"02_funcoes/ocultar.png",
-                 "capture.png":"02_funcoes/captura_de_tela.png"}
-        for name,entry in mapping.items():
-            (buttons/name).write_bytes(inner.read(entry))
+from forja_runtime_art import RGSS_BUTTONS, read_buttons
+images = read_buttons(RGSS_BUTTONS.values())
+for name, entry in RGSS_BUTTONS.items():
+    (buttons/name).write_bytes(images[entry])
 
 # An explicit test-only activity, accepting only a fixture number, never an
 # arbitrary path or external script. The upstream game Activity stays private.

@@ -33,6 +33,8 @@ jobs:
         run: |
           python3 -m py_compile tools/rpgm_integrated_lab.py tools/rpgm_private_manifest.py tools/renpy_build.py
           python3 tests/rpgm_private_install_test.py
+          python3 tools/forja_runtime_art.py
+          python3 -m py_compile tools/rpgm_smoke_prepare.py tools/renpy7_candidate.py tools/forja_runtime_art.py
       - name: Versões do candidato
         working-directory: upstream-mkxp
         run: python3 tools/deps.py ci-env >> "$GITHUB_ENV"
