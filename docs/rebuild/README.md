@@ -75,3 +75,7 @@ O guia integral V29 em `FORJA_V29_REFERENCIA.md` descreve a interface. A decisã
 - A validação da cópia de pastas e do catálogo (run 48902008821) passou.
 
 - CI 48902758080: falha de compilação isolada em `setMaxMemoryLimitKiB`, método indisponível na versão fixada de Commons Compress. Usado construtor com SevenZFileOptions e `withMaxMemoryLimitInKb` mantendo o limite de 64 MiB. Nova validação necessária.
+
+## Gate de integração real dos motores
+- CI 48904122065 verde após a correção 7Z, incluindo teste de extração com dependência real. Até aqui o CI validava componentes e compilação Java, não a montagem nativa completa da reconstrução. Os adaptadores VN/RPGM estão conectados à biblioteca (Ren'Py 7/8 por activities distintas, XP/VX/Ace por RGSS, MV/MZ por activity WebView), mas o funcionamento no novo APK ainda não foi comprovado.
+- Priorizar montagem integrada antes de ampliar recursos periféricos. Novo workflow `forja-rebuild-integrated.yml`, derivado do fluxo de integração anterior, restrito a forja-rebuild, compila RGSS nas três ABIs, integra Ren'Py 7/8, MV/MZ e confere manifesto/recursos/binários. Apenas validação interna, sem secrets, assinatura permanente, publicação ou upload de APK; descarta o binário no runner. Identidade v0.5.1 usada exclusivamente para a validação descartável; versão final deverá ter versionCode superior a 39 e manter certificado original, com autorização protegida. A execução ainda deve confirmar resultado; testes reais no aparelho seguem necessários.
