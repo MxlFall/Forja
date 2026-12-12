@@ -140,6 +140,9 @@ final class ForjaControlPreviews {
     }
     /** A draft is local to this dialog; only a fully validated Save invokes the adapter. */
     static void editTimedCombo(android.app.Activity c,ForjaButtonArt art,ForjaProfileRules.CommandEngine engine,String existing,Bitmap target,String targetLabel,boolean gold,java.util.function.Consumer<String> saved){
+        editTimedCombo(c,art,engine,existing,target,targetLabel,gold,saved,null);
+    }
+    static void editTimedCombo(android.app.Activity c,ForjaButtonArt art,ForjaProfileRules.CommandEngine engine,String existing,Bitmap target,String targetLabel,boolean gold,java.util.function.Consumer<String> saved,Runnable canceled){
         if(engine==ForjaProfileRules.CommandEngine.RENPY)return;
         final String[] ids=ForjaProfileRules.commandIds(engine),labels=ForjaProfileRules.commandLabels(engine);
         final java.util.List<String> draft=new java.util.ArrayList<>();
@@ -202,7 +205,8 @@ final class ForjaControlPreviews {
             add.setEnabled(draft.size()<ForjaProfileRules.MAX_COMBO_STEPS&&actions<ForjaProfileRules.MAX_COMBO_ACTIONS);
         };
         add.setOnClickListener(v->edit.accept(-1));refresh[0].run();
-        AlertDialog dialog=new AlertDialog.Builder(c).setTitle("Combo sequencial / misto").setView(body).setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(c).setTitle("Combo sequencial / misto").setView(body).setPositiveButton("Salvar",null).setNegativeButton("Cancelar",(d,w)->{if(canceled!=null)canceled.run();}).create();
+        if(canceled!=null)dialog.setOnCancelListener(d->canceled.run());
         dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String result=ForjaProfileRules.TIMED_COMBO_PREFIX+android.text.TextUtils.join(";",draft);
             if(ForjaProfileRules.parseTimedCombo(engine,result)==null){Toast.makeText(c,"Adicione pelo menos uma etapa válida.",Toast.LENGTH_SHORT).show();return;}

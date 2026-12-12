@@ -244,6 +244,15 @@ public final class ForjaProfileRules {
         }
         return result;
     }
+    /** Extract the same prefixed keys used by the live adapters. */
+    public static Map<String,String> profileExtraTouchCommands(CommandEngine engine,Map<String,String> profile){
+        Map<String,String> definitions=new LinkedHashMap<>();
+        for(Map.Entry<String,String> entry:profile.entrySet())if(entry.getKey().startsWith("button.v1.")){
+            String id=entry.getKey().substring("button.v1.".length());
+            if(extraTouchId(id))definitions.put(id,entry.getValue());
+        }
+        return extraTouchCommands(engine,definitions);
+    }
     public static String normalizeTouchBinding(CommandEngine engine,String value){
         if(timedComboValue(value))return engine!=CommandEngine.RENPY&&parseTimedCombo(engine,value)!=null?value:null;
         String normalized=normalizeGameCommands(engine,value);

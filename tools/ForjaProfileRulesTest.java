@@ -161,6 +161,10 @@ public final class ForjaProfileRulesTest {
         eq("off",ForjaProfileRules.capturedTouchDefinition("off","confirm"));
         eq("confirm",ForjaProfileRules.capturedTouchDefinition(null,"confirm"));
         eq(sequence,ForjaProfileRules.capturedTouchDefinition(sequence,"off"));
+        Map<String,String> prefixed=map("button.v1."+first,sequence,"button.v1.ok","confirm","layout.v1."+first+".size","120");
+        eq(sequence,ForjaProfileRules.profileExtraTouchCommands(ForjaProfileRules.CommandEngine.RGSS,prefixed).get(first));
+        eq(0,ForjaProfileRules.profileExtraTouchCommands(ForjaProfileRules.CommandEngine.RENPY,prefixed).size());
+        eq(1,ForjaProfileRules.profileExtraTouchCommands(ForjaProfileRules.CommandEngine.RGSS,prefixed).size());
         System.out.println("ForjaProfileRules: OK");
     }
 }

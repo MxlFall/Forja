@@ -32,7 +32,10 @@ final class ForjaProfileDraft {
         Button editor=new Button(host);editor.setAllCaps(false);editor.setText("Editar layout dos controles");editor.setOnClickListener(v->{
             capture.run();ForjaProfileLayoutDraft.open(host,scope,working,values->{working.clear();working.putAll(values);});
         });form.addView(editor);
-        TextView note=new TextView(host);note.setText("As mudanças só serão gravadas ao salvar este perfil. Mapeamentos e combos existentes serão preservados. A edição de mapeamentos continua disponível durante o jogo.");note.setPadding(0,pad,0,pad);form.addView(note);
+        Button mapping=new Button(host);mapping.setAllCaps(false);mapping.setText("Mapear botões e combos");mapping.setOnClickListener(v->{
+            capture.run();ForjaProfileMappingDraft.open(host,scope,working,values->{working.clear();working.putAll(values);});
+        });form.addView(mapping);
+        TextView note=new TextView(host);note.setText("As mudanças só serão gravadas ao salvar este perfil. Layout, mapeamentos virtuais e combos podem ser editados neste rascunho. O mapeamento de controles físicos continua disponível durante o jogo.");note.setPadding(0,pad,0,pad);form.addView(note);
         ScrollView scroll=new ScrollView(host);scroll.addView(form);
         new AlertDialog.Builder(host).setTitle(title).setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
             capture.run();onSave.save(new LinkedHashMap<>(working));

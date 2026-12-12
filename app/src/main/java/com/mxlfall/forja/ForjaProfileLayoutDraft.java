@@ -78,6 +78,11 @@ final class ForjaProfileLayoutDraft {
         control("back","Voltar","02_funcoes/voltar.png",54,24,true,9,57);
         control("menu","Menu","02_funcoes/menu.png",54,24,true,9,33);
         control("hide","Ocultar","02_funcoes/ocultar.png",54,24,true,9,9);
+        if(classic){
+            control("dash","Shift","12_pc/shift.png",36,30,true,75,9);
+            control("pageup","Anterior","12_pc/letra_q.png",36,30,true,120,9);
+            control("pagedown","Próximo","12_pc/letra_w.png",36,30,true,165,9);
+        }
         control("stick","Joystick","",87,87,false,9,9);
         control("quick_save","Salvar rápido","03_comandos/salvamento_rapido.png",54,24,true,75,9);
         control("quick_load","Carregar rápido","03_comandos/carregamento_rapido.png",54,24,true,75,33);
@@ -87,7 +92,7 @@ final class ForjaProfileLayoutDraft {
             else control(id,label,path,46,24,true,75+(i%2)*50,60+(i/2)*25);
         }
         ForjaProfileRules.CommandEngine engine=modern?ForjaProfileRules.CommandEngine.RPG_MODERN:classic?ForjaProfileRules.CommandEngine.RGSS:ForjaProfileRules.CommandEngine.RENPY;
-        Map<String,String> extra=ForjaProfileRules.extraTouchCommands(engine,original);
+        Map<String,String> extra=ForjaProfileRules.profileExtraTouchCommands(engine,original);
         int index=0;
         for(Map.Entry<String,String> entry:extra.entrySet()){
             String id=entry.getKey(),label=ForjaProfileRules.controlName(original.get(ForjaProfileRules.TOUCH_NAME_PREFIX+id));
