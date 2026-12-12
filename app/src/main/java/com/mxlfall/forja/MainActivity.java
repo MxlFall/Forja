@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
         root.addView(chrome.header(nestedLibrary(),()->selectTab(ForjaLibraryChrome.HOME),nestedLibrary()?this::goBack:this::chooseImportSystem,()->searchDialog(system==null),this::options));
         root.addView(chrome.tabs(libraryTab,this::selectTab));
         if(nestedLibrary()){
-            String label=globalSearch?"Resultados da pesquisa":system!=null?system+" ("+count(system)+")":family+" ("+familyCount(family)+")";
+            String label=globalSearch?"Resultados da pesquisa":system!=null?system+" ("+count(system)+")":displayFamily(family)+" ("+familyCount(family)+")";
             root.addView(chrome.section(label,globalSearch?null:system!=null?this::importMenu:this::chooseImportSystem));
         }
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         LinearLayout r=null;int n=0;
         for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++){
             final String name=group[i];if(!visiblePlatform(name))continue;if(n%gridColumns()==0)r=gridRow();
-            addCell(r,tile(name+" ("+count(name)+")",PcGameValidator.pc(name)?null:"Motor pendente",null,group[0],()->selectConsole(name)));n++;
+            addCell(r,platformTile(name,group[0],()->selectConsole(name)));n++;
         }
         if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
     }
@@ -383,16 +383,30 @@ public class MainActivity extends Activity {
         if(bitmap!=null){ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageBitmap(bitmap);art.addView(image,new FrameLayout.LayoutParams(-1,-1));}
         else{TextView icon=text(fallback,12,gold);icon.setTypeface(null,Typeface.BOLD);icon.setGravity(Gravity.CENTER);icon.setMaxLines(2);art.addView(icon,new FrameLayout.LayoutParams(-1,-1));}
         tile.addView(art,new LinearLayout.LayoutParams(list?dp(height+8):-1,dp(height)));
-        LinearLayout words=column();words.setGravity(list?Gravity.CENTER_VERTICAL:Gravity.CENTER);words.setPadding(list?dp(8):0,0,0,0);
-        TextView title=text(name,13,fg);title.setGravity(list?Gravity.CENTER_VERTICAL:Gravity.CENTER);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(title,new LinearLayout.LayoutParams(-1,list?-2:dp(36)));
-        if(subtitle!=null){TextView sub=text(subtitle,10,0xffa6a19a);sub.setGravity(list?Gravity.CENTER_VERTICAL:Gravity.CENTER);sub.setMaxLines(1);words.addView(sub,new LinearLayout.LayoutParams(-1,dp(18)));}
+        LinearLayout words=column();words.setGravity(Gravity.CENTER_VERTICAL);words.setPadding(list?dp(8):0,0,0,0);
+        TextView title=text(name,13,fg);title.setGravity(Gravity.CENTER_VERTICAL);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(title,new LinearLayout.LayoutParams(-1,list?-2:dp(36)));
+        if(subtitle!=null){TextView sub=text(subtitle,10,0xffa6a19a);sub.setGravity(Gravity.CENTER_VERTICAL);sub.setMaxLines(1);words.addView(sub,new LinearLayout.LayoutParams(-1,dp(18)));}
         tile.addView(words,list?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
         tile.setContentDescription(name);tile.setFocusable(true);tile.setOnClickListener(v->open.run());return tile;
     }
+    private String displayFamily(String name){return "Sony".equals(name)?"Sony PlayStation":"Celular".equals(name)?"Celular antigo":name;}
+    private String familyIcon(String name){return "PC".equals(name)?"screen":"Celular".equals(name)?"phone":"game";}
+    private int visibleSystems(String name){int n=0;for(String[] group:Systems.GROUPS)if(group[0].equals(name))for(int i=1;i<group.length;i++)if(visiblePlatform(group[i]))n++;return n;}
+    private LinearLayout platformTile(String name,String brand,Runnable open){return referenceTile(name,familyIcon(brand),count(name)+" jogos",PcGameValidator.pc(name)?"":"Motor pendente",open);}
+    private LinearLayout referenceTile(String name,String icon,String left,String right,Runnable open){
+        boolean list=isList();int height=viewOptions.artHeight(viewSection());
+        LinearLayout card=list?row():column();card.setGravity(Gravity.CENTER_VERTICAL);card.setBackground(ForjaVisual.press(this,panel,10,0));card.setPadding(dp(7),dp(7),dp(7),dp(7));
+        LinearLayout art=column();art.setGravity(Gravity.CENTER);art.addView(ForjaVisual.icon(this,icon,gold),new LinearLayout.LayoutParams(dp(list?26:39),dp(list?26:39)));
+        if(!list){TextView mark=text(name,12,gold);mark.setGravity(Gravity.CENTER);mark.setTypeface(null,android.graphics.Typeface.BOLD);mark.setMaxLines(2);art.addView(mark,new LinearLayout.LayoutParams(-1,dp(37)));}
+        card.addView(art,new LinearLayout.LayoutParams(list?dp(height+8):-1,dp(list?height:height+15)));
+        LinearLayout info=column();info.setPadding(dp(list?8:0),dp(5),0,dp(5));TextView title=text(name,14,fg);title.setMaxLines(2);info.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout stats=row();TextView a=text(left,10,ForjaVisual.MUTED);a.setMaxLines(2);stats.addView(a,new LinearLayout.LayoutParams(0,-2,1));if(right!=null&&!right.isEmpty()){TextView b=text(right,10,ForjaVisual.MUTED);b.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);b.setMaxLines(2);stats.addView(b,new LinearLayout.LayoutParams(0,-2,1));}info.addView(stats);card.addView(info,list?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+        card.setContentDescription(name+", "+left+" "+right);card.setFocusable(true);card.setOnClickListener(v->open.run());return card;
+    }
     private void home(){
-        String[] order={"Nintendo","Sony","PC","SEGA","Atari","Celular"};
+        String[] order={"Nintendo","Sony","Atari","SEGA","PC","Celular"};
         LinearLayout r=null;int n=0;
-        for(String name:order){if(!visibleFamily(name))continue;if(n%gridColumns()==0)r=gridRow();addCell(r,tile(name+" ("+familyCount(name)+")",null,null,name,()->{family=name;system=null;filter="";globalSearch=false;render();}));n++;}
+        for(String name:order){if(!visibleFamily(name))continue;if(n%gridColumns()==0)r=gridRow();addCell(r,referenceTile(displayFamily(name),familyIcon(name),visibleSystems(name)+" plataformas",familyCount(name)+" jogos",()->{family=name;system=null;filter="";globalSearch=false;render();}));n++;}
         if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
     }
     private void familyGrid(){
@@ -402,7 +416,7 @@ public class MainActivity extends Activity {
         for(int i=1;i<group.length;i++){
             final String name=group[i];if(!visiblePlatform(name))continue;if(n%gridColumns()==0)r=gridRow();
             String fallback=name.equals("Visual Novel")?"VN":name.equals("RPG Maker")?"RPG":name;
-            addCell(r,tile(name+" ("+count(name)+")",null,null,fallback,()->{system=name;filter="";render();}));n++;
+            addCell(r,platformTile(name,family,()->{system=name;filter="";render();}));n++;
         }
         if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
     }

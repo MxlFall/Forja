@@ -51,7 +51,7 @@ final class ForjaRpgSharedControls {
     }
     private void refreshVisibility(){
         editor.setControlsVisible(hiddenControlsCover==null&&controlVisible&&drawerScroll.getVisibility()!=View.VISIBLE);
-        editor.setLaunchersVisible(hiddenControlsCover==null);
+        editor.setLaunchersVisible(hiddenControlsCover==null);if(drawerScroll.getVisibility()==View.VISIBLE)drawerScroll.bringToFront();
         if(automaticKeyboard&&!useAutomaticKeyboard())dismissKeyboard();
         maybeOpenKeyboard();
     }
@@ -309,7 +309,8 @@ final class ForjaRpgSharedControls {
         if(drawerScroll==null)return;
         android.view.ViewGroup.LayoutParams lp=drawerScroll.getLayoutParams();
         int width=overlay.getWidth()>0?overlay.getWidth():activity.getResources().getDisplayMetrics().widthPixels;
-        lp.width=wide?Math.max(1,Math.min(dp(640),width)):dp(220);drawerScroll.setLayoutParams(lp);
+        int height=overlay.getHeight()>0?overlay.getHeight():activity.getResources().getDisplayMetrics().heightPixels;
+        boolean home="home".equals(drawerPage)&&!wide;RelativeLayout.LayoutParams centered=new RelativeLayout.LayoutParams(Math.max(1,Math.min(dp(home?600:640),(int)(width*.90f))),Math.max(1,Math.min((int)(height*.90f),dp(home?(width>=dp(540)?285:490):640))));centered.addRule(RelativeLayout.CENTER_IN_PARENT);drawerScroll.setLayoutParams(centered);drawerScroll.setBackground(com.mxlfall.forja.ForjaVisual.surface(activity,com.mxlfall.forja.ForjaVisual.PANEL,3,0xff554b35));
     }
     private void closePanel(){if(panelClose!=null){panelClose.run();panelClose=null;}setSlotDrawerWidth(false);}
     private void closeDrawer(){closePanel();drawerPage="home";drawerScroll.setVisibility(View.GONE);refreshVisibility();}
@@ -353,13 +354,7 @@ final class ForjaRpgSharedControls {
     }
     private void renderHome(){
         drawerPage="home";closePanel();drawer.removeAllViews();
-        item("Continuar jogo",android.R.drawable.ic_media_play,this::closeDrawer);
-        item("Ocultar interface",android.R.drawable.ic_menu_view,this::hideControlsTemporarily);
-        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,()->openSlotPanel(""));
-        item("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,()->renderGameSettings());
-        item("Configurações • RPG Maker  ›",android.R.drawable.ic_menu_preferences,()->renderSettings());
-        item("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard(false);});
-        item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,this::confirmQuit);
+        com.mxlfall.forja.ForjaVisual.gameMenu(drawer,com.mxlfall.forja.ForjaVisual.MENU_LABELS,com.mxlfall.forja.ForjaVisual.MENU_ICONS,new Runnable[]{this::closeDrawer,()->openSlotPanel(""),null,this::hideControlsTemporarily,()->{closeDrawer();capture();},null,this::renderGameSettings,this::renderSettings,()->{closeDrawer();com.mxlfall.forja.RpgClassicPerformance.editGeneral(activity);},()->{closeDrawer();showKeyboard(false);},null,this::confirmQuit},this::closeDrawer);
         drawerScroll.scrollTo(0,0);
     }
 }

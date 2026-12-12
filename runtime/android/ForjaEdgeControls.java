@@ -9,6 +9,7 @@ import java.util.*;
 import org.json.*;
 import com.mxlfall.forja.ForjaEngineOverlay;
 import com.mxlfall.forja.ForjaInputState;
+import com.mxlfall.forja.ForjaVisual;
 
 /** Android window coordinates, independent of the Ren'Py virtual scene. */
 public final class ForjaEdgeControls extends RelativeLayout {
@@ -166,8 +167,9 @@ public final class ForjaEdgeControls extends RelativeLayout {
         side=virtualW>0&&virtualH>0?Math.max(0,(w-(int)Math.round((double)h*virtualW/virtualH))/2):0;
         controlEditor.insets(safeLeft,safeTop,safeRight,safeBottom);
         LayoutParams lp;
-        int drawerWidth=mode.isEmpty()?Math.min(dp(220),Math.max(dp(160),w/3)):Math.max(1,Math.min(dp(640),w-safeLeft-safeRight));
-        lp=at(drawerWidth,-1,ALIGN_PARENT_RIGHT,ALIGN_PARENT_TOP);lp.setMargins(0,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);
+        int availableW=Math.max(1,w-safeLeft-safeRight),availableH=Math.max(1,h-safeTop-safeBottom);boolean home=mode.isEmpty()&&menuPage.isEmpty();
+        int drawerWidth=Math.max(1,Math.min(dp(home?600:640),(int)(availableW*.90f)));int drawerHeight=Math.min(availableH,dp(home?(availableW>=dp(540)?285:490):640));
+        lp=at(drawerWidth,drawerHeight,CENTER_IN_PARENT);lp.setMargins(safeLeft,safeTop,safeRight,safeBottom);drawer.setLayoutParams(lp);drawer.setBackground(ForjaVisual.surface(host,ForjaVisual.PANEL,3,0xff554b35));
     }
     private void updateVisibility(){
         if(interfaceHidden&&controlEditor.editing())controlEditor.finish(false);
@@ -177,7 +179,7 @@ public final class ForjaEdgeControls extends RelativeLayout {
         gamepadBlocked=blocked;
         controlEditor.setLaunchersVisible(ready&&!interfaceHidden);
         controlEditor.setControlsVisible(ready&&!interfaceHidden&&visible&&!opened&&keyboard==null);
-        drawer.setVisibility(ready&&!interfaceHidden&&opened&&!editing?VISIBLE:GONE);
+        drawer.setVisibility(ready&&!interfaceHidden&&opened&&!editing?VISIBLE:GONE);if(drawer.getVisibility()==VISIBLE)drawer.bringToFront();
     }
     private void send(String command){
         if(!ready)return;
@@ -408,16 +410,15 @@ public final class ForjaEdgeControls extends RelativeLayout {
             item(state.optBoolean("hasConfig")?"Desempenho do jogo":"Criar configuração • desempenho",android.R.drawable.ic_menu_preferences,state.optBoolean("gameConfig"),()->closeAndSend("config_game"));
             item("Voltar",android.R.drawable.ic_media_previous,true,()->{menuPage="";renderMenu();drawer.scrollTo(0,0);});return;
         }
-        menu.addView(title("FORJA"));
-        item("Continuar jogo",android.R.drawable.ic_media_play,true,()->{opened=false;updateVisibility();});
-        item("Ocultar interface",android.R.drawable.ic_menu_view,true,()->closeAndSend("hide_interface"));
-        item("Salvar / carregar slots",android.R.drawable.ic_menu_save,true,()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();drawer.scrollTo(0,0);});
-        item("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="game_settings";renderMenu();drawer.scrollTo(0,0);});
-        item("Configurações • Visual Novel  ›",android.R.drawable.ic_menu_preferences,true,()->{menuPage="system_settings";renderMenu();drawer.scrollTo(0,0);});
-        item("Teclado Forja",android.R.drawable.ic_menu_edit,true,()->gameKeyboard());
-        item("Extrair textos para tradução",android.R.drawable.ic_menu_share,true,()->closeAndSend("extract_texts"));
-        item("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,true,()->closeAndSend("quit"));
-        menu.addView(title("Ren’Py "+state.optString("version","")));
+        ForjaVisual.gameMenu(menu,ForjaVisual.MENU_LABELS,ForjaVisual.MENU_ICONS,new Runnable[]{
+            ()->{opened=false;updateVisibility();},
+            ()->{mode="save";slotPanelBusy=false;send("slots");renderMenu();drawer.scrollTo(0,0);},
+            null,()->closeAndSend("hide_interface"),()->closeAndSend("capture"),null,
+            ()->{menuPage="game_settings";renderMenu();drawer.scrollTo(0,0);},
+            ()->{menuPage="system_settings";renderMenu();drawer.scrollTo(0,0);},
+            ()->closeAndSend("config_general"),()->gameKeyboard(),()->closeAndSend("extract_texts"),()->closeAndSend("quit")
+        },()->{opened=false;updateVisibility();});
+
     }
     private final class IconButton extends View {
         private final Bitmap image;

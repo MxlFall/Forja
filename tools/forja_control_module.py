@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 
 SHARED = (
-    "ForjaEngineOverlay", "ForjaInputState", "ForjaControlLayout",
+    "ForjaEngineOverlay", "ForjaInputState", "ForjaControlLayout", "ForjaVisual",
     "ForjaProfileMenu", "ForjaProfileStore", "ForjaProfileRules",
     "ForjaButtonArt", "ForjaVirtualStick", "ForjaGamepad", "ForjaButtonFiles", "ForjaEditorDrag", "ForjaControlPreviews",
 )

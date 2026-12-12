@@ -566,7 +566,7 @@ public final class RpgModernActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xf5222222);scroll.addView(drawer,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,dpLayout);drawerContainer=scroll;scroll.setVisibility(View.GONE);controls.bringToFront();
         root.setOnApplyWindowInsetsListener((v,insets)->{
             controls.insets(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            dpLayout.setMargins(0,insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());scroll.setLayoutParams(dpLayout);
+            if(scroll.getLayoutParams() instanceof FrameLayout.LayoutParams){FrameLayout.LayoutParams current=(FrameLayout.LayoutParams)scroll.getLayoutParams();current.setMargins(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());scroll.setLayoutParams(current);}
             return insets;
         });
         setContentView(root);
@@ -1191,11 +1191,11 @@ public final class RpgModernActivity extends Activity {
         android.view.ViewGroup.LayoutParams lp=drawerContainer.getLayoutParams();
         int available=getResources().getDisplayMetrics().widthPixels;
         if(lp instanceof android.view.ViewGroup.MarginLayoutParams){android.view.ViewGroup.MarginLayoutParams m=(android.view.ViewGroup.MarginLayoutParams)lp;available-=m.leftMargin+m.rightMargin;}
-        lp.width=wide?Math.max(1,Math.min(dp(640),available)):Math.min(dp(230),Math.max(dp(170),getResources().getDisplayMetrics().widthPixels/3));
-        drawerContainer.setLayoutParams(lp);
+        boolean home="home".equals(drawerPage)&&!wide;int h=getResources().getDisplayMetrics().heightPixels;
+        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(Math.max(1,Math.min(dp(home?600:640),(int)(available*.90f))),Math.max(1,Math.min((int)(h*.90f),dp(home?(available>=dp(540)?285:490):640))),Gravity.CENTER);drawerContainer.setLayoutParams(centered);drawerContainer.setBackground(ForjaVisual.surface(this,ForjaVisual.PANEL,3,0xff554b35));
     }
     private void beginDrawerPage(String page,String title){
-        slotDrawerWidth("slots".equals(page)||"slotDetail".equals(page));drawerPage=page;drawer.removeAllViews();drawerContainer.scrollTo(0,0);
+        drawerPage=page;slotDrawerWidth("slots".equals(page)||"slotDetail".equals(page));drawer.removeAllViews();drawerContainer.scrollTo(0,0);
         TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(13);heading.setTextColor(0xffd4b66c);heading.setPadding(dp(6),dp(4),dp(6),dp(4));drawer.addView(heading,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderSettingsMenu(){
@@ -1234,14 +1234,8 @@ public final class RpgModernActivity extends Activity {
         drawerItem("Voltar",android.R.drawable.ic_media_previous,()->renderGameSettingsMenu());
     }
     private void renderHomeMenu(){
-        beginDrawerPage("home","Forja • "+files.engine);
-        drawerItem("Continuar jogo",android.R.drawable.ic_media_play,()->closeDrawer());
-        drawerItem("Ocultar interface",android.R.drawable.ic_menu_view,()->hideScene());
-        drawerItem("Salvar / carregar slots",android.R.drawable.ic_menu_save,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");});
-        drawerItem("Configurações do jogo  ›",android.R.drawable.ic_menu_preferences,()->renderGameSettingsMenu());
-        drawerItem("Configurações • RPG Maker  ›",android.R.drawable.ic_menu_preferences,()->renderSettingsMenu());
-        drawerItem("Teclado Forja",android.R.drawable.ic_menu_edit,()->{closeDrawer();showKeyboard();});
-        drawerItem("Sair do jogo",android.R.drawable.ic_menu_close_clear_cancel,()->quit());
+        beginDrawerPage("home","Menu do jogo");
+        ForjaVisual.gameMenu(drawer,ForjaVisual.MENU_LABELS,ForjaVisual.MENU_ICONS,new Runnable[]{this::closeDrawer,()->{slotsOpen=true;slotsMode="save";requestSlots("list",0,"-","");},null,this::hideScene,()->{closeDrawer();captureScene();},null,this::renderGameSettingsMenu,this::renderSettingsMenu,()->{closeDrawer();RpgModernPerformance.editGeneral(this);},()->{closeDrawer();showKeyboard();},null,this::quit},this::closeDrawer);drawerContainer.bringToFront();
     }
     private void requestSlots(String action,int id,String revision,String name){
         if(web==null||slotsBusy)return;
