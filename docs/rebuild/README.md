@@ -128,3 +128,6 @@ O guia integral V29 em `FORJA_V29_REFERENCIA.md` descreve a interface. A decisã
 
 ## Correção da validação RAR5
 - Execução 48918441224: compilação Java, testes RAR4/7Z e extração RAR5 via JNI no host aprovados (stored, compressed, rejeição de arquivos criptografados e links). Falha isolada ao configurar NDK Android: sdkmanager não estava no PATH. Adicionada a mesma action de configuração de Android SDK usada na compilação integrada aprovada, com NDK fixado em 25.2.9519653; tempo máximo de CI ampliado para 30 minutos e gatilhos para alterações do leitor/testes. Nenhuma alteração no extrator aprovado. Validação Android ainda pendente; não houve publicação ou assinatura.
+
+## Preparação do empacotamento RAR5
+- Criado helper de staging/verificação do payload JNI e teste isolado de cabeçalhos sintéticos. Exige os três ELF de arquiteturas corretas, tipo shared object, nomes únicos, licença e ausência de colisões com jniLibs existentes; verifica presença no ZIP final. Ainda não conectado ao workflow integrado, para não interromper a validação Android 48918883621. O teste de guardas e a integração real no APK permanecem pendentes.
