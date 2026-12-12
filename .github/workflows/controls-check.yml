@@ -104,6 +104,11 @@ jobs:
           java -cp /tmp/forja-input ForjaProfileRulesTest
           javac -cp /tmp/forja-input -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaPlayerInput.java tools/ForjaPlayerInputTest.java
           java -cp /tmp/forja-input ForjaPlayerInputTest
+      - name: Testar geometria da biblioteca Hatchable
+        if: github.ref_name == 'forja-rebuild'
+        run: |
+          javac -encoding UTF-8 -d /tmp/forja-input app/src/main/java/com/mxlfall/forja/ForjaLibraryGeometry.java tools/ForjaLibraryGeometryTest.java
+          java -cp /tmp/forja-input com.mxlfall.forja.ForjaLibraryGeometryTest
       - name: Testar reconhecimento de ROM e ZIP
         if: github.ref_name == 'forja-rebuild'
         run: |

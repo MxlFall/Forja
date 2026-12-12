@@ -21,6 +21,8 @@ public class MainActivity extends Activity {
     private final HashSet<String> expanded=new HashSet<>();
     private String family=null,system=null,pendingSystem=null,filter="";
     private boolean globalSearch=false;
+    private boolean inlineSearch=false;
+    private View optionsAnchor;
     private int libraryTab=ForjaLibraryChrome.HOME;
     private static final String LIBRARY_KEY="games_rebuild_v1";
     private ForjaLibraryView viewOptions;
@@ -72,8 +74,8 @@ public class MainActivity extends Activity {
     private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff54482e);l.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private boolean nestedLibrary(){return family!=null||system!=null||globalSearch;}
-    private void selectTab(int tab){if(scanning){toast("Operação em andamento.");return;}gamePage=0;sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;filter="";render();}
-    private void selectConsole(String name){if(scanning){toast("Operação em andamento.");return;}gamePage=0;sectionBack.clear();sectionPage="";system=name;filter="";globalSearch=false;render();}
+    private void selectTab(int tab){if(scanning){toast("Operação em andamento.");return;}gamePage=0;sectionPage="";sectionBack.clear();sectionGeneration++;libraryTab=tab;family=null;system=null;globalSearch=false;inlineSearch=false;filter="";render();}
+    private void selectConsole(String name){if(scanning){toast("Operação em andamento.");return;}gamePage=0;sectionBack.clear();sectionPage="";system=name;filter="";globalSearch=false;inlineSearch=false;render();}
     private void render(){
         if(continuousGrid!=null){
             savedScrollKey=continuousKey;savedScrollPosition=continuousGrid.getFirstVisiblePosition();continuousGrid=null;
@@ -82,14 +84,16 @@ public class MainActivity extends Activity {
         root=column();root.setBackgroundColor(bg);setContentView(root);
         ForjaLibraryChrome chrome=new ForjaLibraryChrome(this);
         root.addView(chrome.header(nestedLibrary(),()->selectTab(ForjaLibraryChrome.HOME),nestedLibrary()?this::goBack:this::chooseImportSystem,()->searchDialog(system==null),this::options));
-        root.addView(chrome.tabs(libraryTab,this::selectTab));
+        optionsAnchor=chrome.optionsAnchor;
         if(nestedLibrary()){
             String label=globalSearch?"Resultados da pesquisa":system!=null?system+" ("+count(system)+")":displayFamily(family)+" ("+familyCount(family)+")";
             root.addView(chrome.section(label,globalSearch?null:system!=null?this::importMenu:this::chooseImportSystem));
         }
+        root.addView(chrome.tabs(libraryTab,this::selectTab));
+        if(inlineSearch)renderInlineSearch();
         if(scanning){ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setIndeterminate(true);root.addView(p,new LinearLayout.LayoutParams(-1,dp(4)));importProgress=text(importStatus,12,fg);importProgress.setPadding(dp(12),dp(6),dp(12),dp(6));root.addView(importProgress);}else importProgress=null;
         boolean gameLibrary=globalSearch||system!=null||family==null&&libraryTab>=ForjaLibraryChrome.ALL;
-        body=column();body.setPadding(dp(8),dp(6),dp(8),dp(6));
+        body=column();body.setPadding(dp(8),dp(8),dp(8),dp(8));
         if(gameLibrary&&viewOptions.loadMode()==0){
             root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         }else{
@@ -99,11 +103,9 @@ public class MainActivity extends Activity {
         root.addView(chrome.bottom(this::settings,this::profileInventory,this::openFiles));
     }
     private void allConsoles(){
-        LinearLayout r=null;int n=0;
-        for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++){
-            final String name=group[i];if(!visiblePlatform(name))continue;if(n%gridColumns()==0)r=gridRow();
-            addCell(r,platformTile(name,group[0],()->selectConsole(name)));n++;
-        }
+        ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)if(visiblePlatform(group[i]))names.add(group[i]);
+        sortCategories(names,false);LinearLayout r=null;int n=0;
+        for(String name:names){if(n%gridColumns()==0)r=gridRow();addCell(r,platformTile(name,familyFor(name),()->selectConsole(name)));n++;}
         if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
     }
     private void openSection(String page){if(!page.equals(sectionPage)){sectionBack.push(sectionPage);sectionPage=page;}render();}
@@ -362,27 +364,31 @@ public class MainActivity extends Activity {
         else if("RPG Maker".equals(g.system)){p.heading("Desempenho");p.row("XP / VX / VX Ace",null,()->RpgClassicPerformance.editGame(this,g.name,g.uri));p.row("MV / MZ",null,()->RpgModernPerformance.editGame(this,g));p.heading("Compatibilidade");p.row("MV / MZ",null,()->RpgModernConfig.edit(this,g));p.row("Preparar configuração RGSS",null,()->prepareRpgLaunch(g));p.heading("Controles");p.row("Preferências dos controles RGSS",null,()->rpgControlsConfig(g));}
         else p.note("Motor ainda não integrado.");
     }
-    private void recordLaunch(Game g){if(g!=null){g.lastLaunch=System.currentTimeMillis();save();}}
+    private void recordLaunch(Game g){if(g!=null){g.lastLaunch=System.currentTimeMillis();if(g.playCount<Long.MAX_VALUE)g.playCount++;save();}}
     private TextView item(String s,int color,int pad){TextView t=text(s,15,color);t.setPadding(dp(pad),dp(10),dp(12),dp(10));t.setMinHeight(dp(48));return t;}
     private int count(String s){int n=0;for(Game g:games)if(g.system.equals(s))n++;return n;}
     private int familyCount(String name){int n=0;for(Game g:games)if(name.equals(familyFor(g.system)))n++;return n;}
     private String familyFor(String s){for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)if(group[i].equals(s))return group[0];return null;}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private String viewSection(){return globalSearch?"search":system!=null?"console:"+system:family!=null?"family:"+family:"tab:"+libraryTab;}
-    private int gridColumns(){int width=getResources().getConfiguration().screenWidthDp;return viewOptions.columns(viewSection(),Math.max(180,width-16));}
+    private boolean compactLibrary(){android.content.res.Configuration c=getResources().getConfiguration();return ForjaLibraryGeometry.compact(c.screenWidthDp,c.screenHeightDp);}
+    private int gridGap(){return compactLibrary()?7:10;}
+    private int gridColumns(){int width=getResources().getConfiguration().screenWidthDp;return viewOptions.columns(viewSection(),Math.max(180,width-16),compactLibrary());}
+    private int cardWidth(){return ForjaLibraryGeometry.cardWidth(Math.max(180,getResources().getConfiguration().screenWidthDp-16),gridColumns(),gridGap());}
+    private int artHeight(boolean category){return ForjaLibraryGeometry.artHeight(category,isList(),viewOptions.mode(viewSection()),cardWidth()-(category?0:12));}
     private boolean isList(){return viewOptions.mode(viewSection())<3;}
     private boolean visiblePlatform(String name){return !hiddenPlatforms.contains(name);}
     private boolean visibleFamily(String name){for(String[] group:Systems.GROUPS)if(group[0].equals(name))for(int i=1;i<group.length;i++)if(visiblePlatform(group[i]))return true;return false;}
     private LinearLayout gridRow(){LinearLayout r=row();r.setGravity(Gravity.TOP);body.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
     private void fillGrid(LinearLayout r,int used){for(int i=used;i<gridColumns();i++){View v=new View(this);r.addView(v,new LinearLayout.LayoutParams(0,1,1));}}
-    private void addCell(LinearLayout r,View v){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(4),dp(4),dp(4),dp(4));r.addView(v,lp);}
+    private void addCell(LinearLayout r,View v){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(gridGap()/2),dp(gridGap()/2),dp(gridGap()/2),dp(gridGap()/2));r.addView(v,lp);}
     private LinearLayout tile(String name,String subtitle,android.graphics.Bitmap bitmap,String fallback,Runnable open){
-        boolean list=isList();int height=viewOptions.artHeight(viewSection());
-        LinearLayout tile=list?row():column();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(6),dp(6),dp(6),dp(6));tile.setBackground(rounded(panel,8));
-        FrameLayout art=new FrameLayout(this);
+        boolean list=isList();int height=artHeight(false);
+        LinearLayout tile=list?row():column();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(6),dp(6),dp(6),dp(6));tile.setBackground(ForjaVisual.press(this,panel,5,0));
+        FrameLayout art=new FrameLayout(this);art.setBackground(rounded(0xff272727,4));art.setClipToOutline(true);
         if(bitmap!=null){ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageBitmap(bitmap);art.addView(image,new FrameLayout.LayoutParams(-1,-1));}
         else{TextView icon=text(fallback,12,gold);icon.setTypeface(null,Typeface.BOLD);icon.setGravity(Gravity.CENTER);icon.setMaxLines(2);art.addView(icon,new FrameLayout.LayoutParams(-1,-1));}
-        tile.addView(art,new LinearLayout.LayoutParams(list?dp(height+8):-1,dp(height)));
+        tile.addView(art,new LinearLayout.LayoutParams(list?dp(ForjaLibraryGeometry.listArtWidth(false,viewOptions.mode(viewSection()))):-1,dp(height)));
         LinearLayout words=column();words.setGravity(Gravity.CENTER_VERTICAL);words.setPadding(list?dp(8):0,0,0,0);
         TextView title=text(name,13,fg);title.setGravity(Gravity.CENTER_VERTICAL);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(title,new LinearLayout.LayoutParams(-1,list?-2:dp(36)));
         if(subtitle!=null){TextView sub=text(subtitle,10,0xffa6a19a);sub.setGravity(Gravity.CENTER_VERTICAL);sub.setMaxLines(1);words.addView(sub,new LinearLayout.LayoutParams(-1,dp(18)));}
@@ -394,30 +400,34 @@ public class MainActivity extends Activity {
     private int visibleSystems(String name){int n=0;for(String[] group:Systems.GROUPS)if(group[0].equals(name))for(int i=1;i<group.length;i++)if(visiblePlatform(group[i]))n++;return n;}
     private LinearLayout platformTile(String name,String brand,Runnable open){return referenceTile(name,familyIcon(brand),count(name)+" jogos",PcGameValidator.pc(name)?"":"Motor pendente",open);}
     private LinearLayout referenceTile(String name,String icon,String left,String right,Runnable open){
-        boolean list=isList();int height=viewOptions.artHeight(viewSection());
-        LinearLayout card=list?row():column();card.setGravity(Gravity.CENTER_VERTICAL);card.setBackground(ForjaVisual.press(this,panel,10,0));card.setPadding(dp(7),dp(7),dp(7),dp(7));
-        LinearLayout art=column();art.setGravity(Gravity.CENTER);art.addView(ForjaVisual.icon(this,icon,gold),new LinearLayout.LayoutParams(dp(list?26:39),dp(list?26:39)));
-        if(!list){TextView mark=text(name,12,gold);mark.setGravity(Gravity.CENTER);mark.setTypeface(null,android.graphics.Typeface.BOLD);mark.setMaxLines(2);art.addView(mark,new LinearLayout.LayoutParams(-1,dp(37)));}
-        card.addView(art,new LinearLayout.LayoutParams(list?dp(height+8):-1,dp(list?height:height+15)));
-        LinearLayout info=column();info.setPadding(dp(list?8:0),dp(5),0,dp(5));TextView title=text(name,14,fg);title.setMaxLines(2);info.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout stats=row();TextView a=text(left,10,ForjaVisual.MUTED);a.setMaxLines(2);stats.addView(a,new LinearLayout.LayoutParams(0,-2,1));if(right!=null&&!right.isEmpty()){TextView b=text(right,10,ForjaVisual.MUTED);b.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);b.setMaxLines(2);stats.addView(b,new LinearLayout.LayoutParams(0,-2,1));}info.addView(stats);card.addView(info,list?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+        boolean list=isList();int height=artHeight(true),mode=viewOptions.mode(viewSection());
+        LinearLayout card=list?row():column();card.setGravity(Gravity.CENTER_VERTICAL);card.setBackground(ForjaVisual.press(this,panel,10,0));card.setClipToOutline(true);
+        LinearLayout art=column();art.setGravity(Gravity.CENTER);int iconSize=list?20:mode==3?28:38;art.addView(ForjaVisual.icon(this,icon,gold),new LinearLayout.LayoutParams(dp(iconSize),dp(iconSize)));
+        TextView mark=text(name,list?9:mode==3?12:Math.max(12,Math.min(19,getResources().getConfiguration().screenWidthDp/40)),gold);mark.setGravity(Gravity.CENTER);mark.setTypeface(null,android.graphics.Typeface.BOLD);mark.setMaxLines(2);
+        LinearLayout.LayoutParams markLp=new LinearLayout.LayoutParams(-1,-2);markLp.topMargin=dp(list?2:6);art.addView(mark,markLp);
+        card.addView(art,new LinearLayout.LayoutParams(list?dp(ForjaLibraryGeometry.listArtWidth(true,mode)):-1,dp(height)));
+        LinearLayout info=column();info.setGravity(Gravity.CENTER_VERTICAL);info.setPadding(dp(7),dp(6),dp(7),dp(6));TextView title=text(name,mode==3?12:14,fg);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);info.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout stats=row();TextView a=text(left,mode==3?9:11,ForjaVisual.MUTED);a.setMaxLines(1);stats.addView(a,new LinearLayout.LayoutParams(0,-2,1));if(right!=null&&!right.isEmpty()){TextView b=text(right,mode==3?9:11,ForjaVisual.MUTED);b.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);b.setMaxLines(1);stats.addView(b,new LinearLayout.LayoutParams(0,-2,1));}info.addView(stats);card.addView(info,list?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,dp(50)));
         card.setContentDescription(name+", "+left+" "+right);card.setFocusable(true);card.setOnClickListener(v->open.run());return card;
     }
+    private void sortCategories(ArrayList<String> names,boolean families){
+        int sort=viewOptions.categorySort(viewSection());boolean desc=viewOptions.categoryDescending(viewSection());
+        if(sort==0){if(desc)Collections.reverse(names);return;}
+        java.util.Comparator<String> cmp=sort==1?java.util.Comparator.comparing((String n)->families?displayFamily(n):n,String.CASE_INSENSITIVE_ORDER):java.util.Comparator.comparingInt((String n)->families?familyCount(n):count(n));
+        if(desc)cmp=cmp.reversed();names.sort(cmp.thenComparing(String.CASE_INSENSITIVE_ORDER));
+    }
     private void home(){
-        String[] order={"Nintendo","Sony","Atari","SEGA","PC","Celular"};
+        ArrayList<String> names=new ArrayList<>(Arrays.asList("Nintendo","Sony","Atari","SEGA","PC","Celular"));names.removeIf(n->!visibleFamily(n));sortCategories(names,true);
         LinearLayout r=null;int n=0;
-        for(String name:order){if(!visibleFamily(name))continue;if(n%gridColumns()==0)r=gridRow();addCell(r,referenceTile(displayFamily(name),familyIcon(name),visibleSystems(name)+" plataformas",familyCount(name)+" jogos",()->{family=name;system=null;filter="";globalSearch=false;render();}));n++;}
+        for(String name:names){if(n%gridColumns()==0)r=gridRow();addCell(r,referenceTile(displayFamily(name),familyIcon(name),visibleSystems(name)+" plataformas",familyCount(name)+" jogos",()->{family=name;system=null;filter="";globalSearch=false;inlineSearch=false;render();}));n++;}
         if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
     }
     private void familyGrid(){
         String[] group=null;for(String[] g:Systems.GROUPS)if(g[0].equals(family)){group=g;break;}
         if(group==null){family=null;home();return;}
+        ArrayList<String> names=new ArrayList<>();for(int i=1;i<group.length;i++)if(visiblePlatform(group[i]))names.add(group[i]);sortCategories(names,false);
         LinearLayout r=null;int n=0;
-        for(int i=1;i<group.length;i++){
-            final String name=group[i];if(!visiblePlatform(name))continue;if(n%gridColumns()==0)r=gridRow();
-            String fallback=name.equals("Visual Novel")?"VN":name.equals("RPG Maker")?"RPG":name;
-            addCell(r,platformTile(name,family,()->{system=name;filter="";render();}));n++;
-        }
+        for(String name:names){if(n%gridColumns()==0)r=gridRow();addCell(r,platformTile(name,family,()->selectConsole(name)));n++;}
         if(n%gridColumns()!=0)fillGrid(r,n%gridColumns());
     }
     private String coverKey(Game game){try{return RenPyGames.digest(game.system+":"+ForjaFolders.identity(game.uri));}catch(Exception e){throw new IllegalStateException(e);}}
@@ -441,8 +451,8 @@ public class MainActivity extends Activity {
         if(!gamePageSection.equals(pageKey)){gamePageSection=pageKey;gamePage=0;}
         list.sort(ForjaLibraryView.order(viewOptions.sort(viewSection(),history),viewOptions.descending(viewSection(),history)));
         if(list.isEmpty()){
-            TextView t=text(!filter.isEmpty()?"Nenhum resultado":system==null&&!globalSearch&&libraryTab==ForjaLibraryChrome.FAVORITES?"Nenhum favorito":system==null&&!globalSearch&&libraryTab==ForjaLibraryChrome.HISTORY?"Nenhum jogo iniciado":"Nenhum jogo adicionado",16,fg);t.setGravity(Gravity.CENTER);body.addView(t,new LinearLayout.LayoutParams(-1,dp(100)));
-            if(system!=null&&!globalSearch)body.addView(action("Adicionar jogo",this::importMenu));
+            LinearLayout empty=column();empty.setGravity(Gravity.CENTER);empty.setPadding(0,dp(compactLibrary()?18:64),0,dp(18));String ico=libraryTab==ForjaLibraryChrome.FAVORITES?"star":libraryTab==ForjaLibraryChrome.HISTORY?"history":"game";empty.addView(ForjaVisual.icon(this,ico,ForjaVisual.MUTED),new LinearLayout.LayoutParams(dp(45),dp(45)));TextView t=text("Nenhum jogo encontrado",15,fg);t.setGravity(Gravity.CENTER);empty.addView(t);TextView hint=text(filter.isEmpty()?"Toque em + para adicionar jogos.":"Altere a pesquisa.",12,ForjaVisual.MUTED);hint.setGravity(Gravity.CENTER);empty.addView(hint);body.addView(empty,new LinearLayout.LayoutParams(-1,-2));
+            if(system!=null&&!globalSearch&&filter.isEmpty())body.addView(action("Adicionar jogo",this::importMenu));
         }
         if(list.isEmpty())return;
         if(viewOptions.loadMode()==0){continuousLibrary(list,pageKey);return;}
@@ -464,8 +474,8 @@ public class MainActivity extends Activity {
      * Keep the existing six display sizes and use a single column in list mode. */
     private void continuousLibrary(List<Game> list,String key){
         GridView grid=new GridView(this);grid.setNumColumns(gridColumns());grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setVerticalSpacing(dp(8));grid.setHorizontalSpacing(dp(8));grid.setGravity(Gravity.CENTER);
-        grid.setClipToPadding(false);grid.setPadding(dp(4),dp(4),dp(4),dp(4));grid.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        grid.setVerticalSpacing(dp(gridGap()));grid.setHorizontalSpacing(dp(gridGap()));grid.setGravity(Gravity.CENTER);
+        grid.setClipToPadding(false);grid.setPadding(0,0,0,0);grid.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
         grid.setSelector(android.R.color.transparent);
         final ArrayList<Game> data=new ArrayList<>(list);
         grid.setAdapter(new BaseAdapter(){
@@ -486,12 +496,12 @@ public class MainActivity extends Activity {
     private final class GameCell {
         final LinearLayout card;
         final TextView title,subtitle,fallback,more;
-        final ImageView image;
+        final ImageView image,emptyIcon;
         GameCell(){
             boolean list=isList();
             card=tile("","",null,"",()->{});
             FrameLayout art=(FrameLayout)card.getChildAt(0);
-            fallback=(TextView)art.getChildAt(0);
+            fallback=(TextView)art.getChildAt(0);fallback.setTextSize(10);fallback.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);fallback.setPadding(0,0,0,dp(6));emptyIcon=ForjaVisual.icon(MainActivity.this,"game",ForjaVisual.MUTED);FrameLayout.LayoutParams placeholder=new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER);art.addView(emptyIcon,placeholder);
             image=new ImageView(MainActivity.this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);art.addView(image,0,new FrameLayout.LayoutParams(-1,-1));
             LinearLayout words=(LinearLayout)card.getChildAt(1);title=(TextView)words.getChildAt(0);subtitle=(TextView)words.getChildAt(1);
             more=action("⋮",()->{});more.setTextSize(20);more.setPadding(0,0,0,0);more.setBackground(rounded(0xdd222222,6));
@@ -505,7 +515,7 @@ public class MainActivity extends Activity {
             title.setText(name);subtitle.setText(globalSearch||system==null?g.system:vn?"Ren’Py 7 / 8":"RPG Maker".equals(g.system)?"XP / VX / VX Ace / MV / MZ":"Motor pendente");
             android.graphics.Bitmap bitmap=cover(g);
             image.setImageBitmap(bitmap);image.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
-            fallback.setText(vn?"VN":"JOGO");fallback.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
+            fallback.setText("Sem capa");fallback.setVisibility(bitmap==null?View.VISIBLE:View.GONE);emptyIcon.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
             card.setContentDescription(name);card.setOnClickListener(v->openLibraryGame(g));card.setOnLongClickListener(v->{gameOptions(g);return true;});
             more.setContentDescription("Opções de "+g.name);more.setOnClickListener(v->gameOptions(g));
         }
@@ -525,15 +535,24 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){coverRefreshHandler.removeCallbacks(coverRefresh);coverWorker.shutdownNow();artworkCache.evictAll();super.onDestroy();}
     private void searchDialog(boolean all){
-        EditText e=new EditText(this);e.setSingleLine();e.setText(filter);e.setHint("Nome do jogo");
-        new AlertDialog.Builder(this).setTitle(all?"Pesquisar em todos os jogos":"Pesquisar neste sistema").setView(e)
-            .setPositiveButton("Pesquisar",(d,w)->{filter=e.getText().toString().trim();globalSearch=all;render();})
-            .setNeutralButton("Limpar",(d,w)->{filter="";globalSearch=false;render();}).setNegativeButton("Cancelar",null).show();
+        if(scanning){toast("Operação em andamento.");return;}
+        inlineSearch=!inlineSearch;if(!inlineSearch){filter="";globalSearch=false;render();return;}
+        globalSearch=all;render();
+        EditText field=root.findViewWithTag("library-search");if(field!=null){field.requestFocus();field.setSelection(field.length());field.post(()->((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));}
+    }
+    private void renderInlineSearch(){
+        LinearLayout searchRow=row();searchRow.setPadding(dp(10),0,dp(6),0);searchRow.setBackgroundColor(ForjaVisual.BAR);
+        EditText field=new EditText(this);field.setTag("library-search");field.setSingleLine();field.setTextSize(14);field.setHint("Pesquisar...");field.setText(filter);field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        Runnable apply=()->{filter=field.getText().toString().trim();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(),0);render();};
+        field.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){apply.run();return true;}return false;});
+        searchRow.addView(field,new LinearLayout.LayoutParams(0,dp(44),1));searchRow.addView(action("Pesquisar",apply));searchRow.addView(action("×",()->{inlineSearch=false;filter="";globalSearch=false;render();}));
+        root.addView(searchRow,new LinearLayout.LayoutParams(-1,-2));
     }
     private void goBack(){
         if(scanning){toast("Operação em andamento.");return;}
         if(!sectionPage.isEmpty()){closeSection();return;}
-        if(globalSearch){globalSearch=false;filter="";}
+        if(inlineSearch){inlineSearch=false;globalSearch=false;filter="";}
+        else if(globalSearch){globalSearch=false;filter="";}
         else if(system!=null){system=null;filter="";}
         else if(family!=null){family=null;filter="";}
         else if(libraryTab!=ForjaLibraryChrome.HOME){selectTab(ForjaLibraryChrome.HOME);return;}
@@ -1013,6 +1032,7 @@ public class MainActivity extends Activity {
         }).setNegativeButton("Fechar",null).show();
     }
     private String referenceMenuIcon(String label){
+        if("Visualização".equals(label))return "grid";
         String l=label.toLowerCase(java.util.Locale.ROOT);
         if(l.startsWith("pesquisar")||l.startsWith("buscar"))return "search";
         if(l.startsWith("limpar")||l.startsWith("atualizar"))return "restart";
@@ -1039,18 +1059,56 @@ public class MainActivity extends Activity {
     }
     private void options(){
         ArrayList<String> actions=new ArrayList<>();
-        actions.add("Atualizar biblioteca");actions.add("Visualização");if(globalSearch||system!=null||family==null&&libraryTab>=ForjaLibraryChrome.ALL)actions.add("Ordenar");actions.add("Filtrar plataformas");if(system!=null)actions.add("Configurações do console");if(!filter.isEmpty()||globalSearch)actions.add("Limpar filtro");
-        groupedMenu("Opções",actions,choice->{
+        actions.add("Atualizar biblioteca");actions.add("Visualização");actions.add("Ordenar");actions.add("Filtrar plataformas");if(system!=null)actions.add("Configurações do console");if(!filter.isEmpty()||globalSearch)actions.add("Limpar filtro");
+        popupLibraryMenu(actions,choice->{
             if(choice.equals("Atualizar biblioteca"))scanMenu();
             else if(choice.equals("Visualização"))viewDialog();
             else if(choice.equals("Ordenar"))sortDialog();
             else if(choice.equals("Filtrar plataformas"))platformFilter();
             else if(choice.equals("Configurações do console")){settingsConsole=system;openSection("consoleSettings");}
-            else if(choice.equals("Limpar filtro")){filter="";globalSearch=false;render();}
+            else if(choice.equals("Limpar filtro")){filter="";globalSearch=false;inlineSearch=false;render();}
         });
     }
-    private void viewDialog(){String key=viewSection();new AlertDialog.Builder(this).setTitle("Visualização").setSingleChoiceItems(ForjaLibraryView.MODES,viewOptions.mode(key),(d,w)->{viewOptions.mode(key,w);d.dismiss();render();}).setNegativeButton("Cancelar",null).show();}
-    private void sortDialog(){String key=viewSection();boolean history=!globalSearch&&system==null&&libraryTab==ForjaLibraryChrome.HISTORY;final int[] sort={viewOptions.sort(key,history)};new AlertDialog.Builder(this).setTitle("Ordenar").setSingleChoiceItems(ForjaLibraryView.SORTS,sort[0],(d,w)->sort[0]=w).setNegativeButton("Cancelar",null).setPositiveButton("Crescente",(d,w)->{viewOptions.sort(key,sort[0],false);render();}).setNeutralButton("Decrescente",(d,w)->{viewOptions.sort(key,sort[0],true);render();}).show();}
+    private void popupLibraryMenu(ArrayList<String> entries,java.util.function.Consumer<String> selected){
+        if(optionsAnchor==null||!optionsAnchor.isAttachedToWindow()){groupedMenu("Opções",entries,selected);return;}
+        LinearLayout list=column();list.setPadding(0,dp(4),0,dp(4));
+        ScrollView scroll=new ScrollView(this);scroll.addView(list);scroll.setBackground(ForjaVisual.surface(this,0xff2c2c2c,3,0xff554b35));
+        android.widget.PopupWindow popup=new android.widget.PopupWindow(scroll,Math.min(dp(280),getResources().getDisplayMetrics().widthPixels-dp(16)),-2,true);popup.setBackgroundDrawable(ForjaVisual.surface(this,0xff2c2c2c,3,0xff554b35));popup.setOutsideTouchable(true);popup.setElevation(dp(8));
+        for(String label:entries){LinearLayout r=row();r.setPadding(dp(13),0,dp(13),0);r.addView(ForjaVisual.icon(this,referenceMenuIcon(label),gold),new LinearLayout.LayoutParams(dp(18),dp(18)));TextView name=text(label,13,fg);name.setPadding(dp(12),0,0,0);r.addView(name,new LinearLayout.LayoutParams(0,dp(40),1));r.setContentDescription(label);r.setFocusable(true);r.setOnClickListener(v->{popup.dismiss();selected.accept(label);});list.addView(r);}
+        popup.showAsDropDown(optionsAnchor,0,0,Gravity.END);
+    }
+    private void viewDialog(){
+        String key=viewSection();final int[] chosen={viewOptions.mode(key)};LinearLayout panel=column();panel.setPadding(dp(12),dp(6),dp(12),dp(8));
+        ArrayList<LinearLayout> cards=new ArrayList<>();ArrayList<Integer> modes=new ArrayList<>();
+        for(int group=0;group<2;group++){
+            TextView heading=text(group==0?"Lista":"Grade",13,gold);heading.setPadding(0,dp(6),0,dp(5));panel.addView(heading);
+            LinearLayout row=row();panel.addView(row);
+            for(int size=2;size>=0;size--){final int mode=group*3+size;LinearLayout cell=column();cell.setGravity(Gravity.CENTER);cell.setPadding(dp(4),dp(6),dp(4),dp(6));cell.setBackground(ForjaVisual.press(this,0xff232323,5,mode==chosen[0]?gold:0xff494949));
+                cell.addView(new ViewPreview(mode),new LinearLayout.LayoutParams(-1,dp(50)));TextView caption=text(new String[]{"Pequena","Média","Grande"}[size],12,fg);caption.setGravity(Gravity.CENTER);cell.addView(caption);cards.add(cell);modes.add(mode);
+                cell.setFocusable(true);cell.setContentDescription(ForjaLibraryView.MODES[mode]);cell.setOnClickListener(v->{chosen[0]=mode;for(int i=0;i<cards.size();i++)cards.get(i).setBackground(ForjaVisual.press(this,0xff232323,5,modes.get(i)==mode?gold:0xff494949));});
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),0,dp(3),0);row.addView(cell,lp);
+            }
+        }
+        TextView note=text("A preferência é salva separadamente nesta tela.",11,ForjaVisual.MUTED);note.setPadding(0,dp(8),0,0);panel.addView(note);
+        new AlertDialog.Builder(this).setTitle("Visualização").setView(panel).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{viewOptions.mode(key,chosen[0]);render();}).show();
+    }
+    private final class ViewPreview extends View{
+        private final int mode;private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        ViewPreview(int m){super(MainActivity.this);mode=m;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),gap=dp(3);int rows=mode%3==0?4:mode%3==1?3:2,cols=mode<3?1:mode%3==0?4:mode%3==1?3:2;
+            if(mode>=3)rows=mode%3==0?3:2;float cw=(w-gap*(cols+1))/cols,ch=(h-gap*(rows+1))/rows;paint.setColor(0xff777167);
+            for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){float l=gap+x*(cw+gap),t=gap+y*(ch+gap);paint.setColor(0xff5b5750);c.drawRoundRect(l,t,l+cw,t+ch,2,2,paint);paint.setColor(0xffbcb9b1);if(mode<3){c.drawRect(l+2,t+2,l+cw*.25f,t+ch-2,paint);c.drawRect(l+cw*.32f,t+ch*.25f,l+cw*.85f,t+ch*.4f,paint);c.drawRect(l+cw*.32f,t+ch*.65f,l+cw*.65f,t+ch*.8f,paint);}else{c.drawRect(l+2,t+2,l+cw-2,t+ch*.66f,paint);c.drawRect(l+2,t+ch*.8f,l+cw*.8f,t+ch*.9f,paint);}}
+        }
+    }
+    private void sortDialog(){
+        String key=viewSection();boolean cat=ForjaLibraryGeometry.categories(key),history=!globalSearch&&system==null&&libraryTab==ForjaLibraryChrome.HISTORY;
+        String[] labels=cat?new String[]{"Ordem padrão","Nome","Quantidade de jogos"}:ForjaLibraryView.SORTS;final int[] choice={cat?viewOptions.categorySort(key):viewOptions.sort(key,history)};
+        LinearLayout panel=column();panel.setPadding(dp(12),dp(4),dp(12),dp(4));panel.addView(text("Ordenar por",13,gold));
+        RadioGroup fields=new RadioGroup(this);for(int i=0;i<labels.length;i++){RadioButton r=new RadioButton(this);r.setId(View.generateViewId());r.setText(labels[i]);r.setTextSize(14);r.setTag(i);fields.addView(r);if(i==choice[0])fields.check(r.getId());}
+        fields.setOnCheckedChangeListener((g,id)->{View v=g.findViewById(id);if(v!=null)choice[0]=(Integer)v.getTag();});panel.addView(fields);
+        panel.addView(text("Direção",13,gold));RadioGroup directions=new RadioGroup(this);directions.setOrientation(RadioGroup.HORIZONTAL);RadioButton asc=new RadioButton(this),desc=new RadioButton(this);asc.setId(View.generateViewId());desc.setId(View.generateViewId());asc.setText("↑ Crescente");desc.setText("↓ Decrescente");directions.addView(asc);directions.addView(desc);directions.check((cat?viewOptions.categoryDescending(key):viewOptions.descending(key,history))?desc.getId():asc.getId());panel.addView(directions);
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);new AlertDialog.Builder(this).setTitle("Ordenar").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",(d,w)->{boolean reverse=directions.getCheckedRadioButtonId()==desc.getId();if(cat)viewOptions.categorySort(key,choice[0],reverse);else viewOptions.sort(key,choice[0],reverse);render();}).show();
+    }
     private void platformFilter(){ArrayList<String> names=new ArrayList<>();for(String[] group:Systems.GROUPS)for(int i=1;i<group.length;i++)names.add(group[i]);boolean[] checked=new boolean[names.size()];for(int i=0;i<checked.length;i++)checked[i]=visiblePlatform(names.get(i));new AlertDialog.Builder(this).setTitle("Filtrar plataformas").setMultiChoiceItems(names.toArray(new String[0]),checked,(d,w,on)->checked[w]=on).setNegativeButton("Cancelar",null).setNeutralButton("Mostrar todas",(d,w)->{hiddenPlatforms=new HashSet<>();viewOptions.hidden(hiddenPlatforms);render();}).setPositiveButton("Aplicar",(d,w)->{Set<String> hidden=new HashSet<>();for(int i=0;i<checked.length;i++)if(!checked[i])hidden.add(names.get(i));hiddenPlatforms=hidden;viewOptions.hidden(hidden);render();}).show();}
     private void settings(){openSection("settings");}
     private void emulatorSettings(){
