@@ -1001,7 +1001,8 @@ public class MainActivity extends Activity {
                 v.setMinHeight(dp(heading?30:44));v.setPadding(dp(18),dp(heading?10:4),dp(18),dp(4));
                 v.setCompoundDrawables(null,null,null,null);
                 if(!heading){
-                    android.graphics.drawable.Drawable image=getDrawable(menuIcon(label));
+                    int iconId=getResources().getIdentifier("forja_ui_"+referenceMenuIcon(label),"drawable",getPackageName());
+                    android.graphics.drawable.Drawable image=getDrawable(iconId!=0?iconId:menuIcon(label));
                     if(image!=null){image=image.mutate();image.setTint(gold);image.setBounds(0,0,dp(20),dp(20));v.setCompoundDrawables(image,null,null,null);v.setCompoundDrawablePadding(dp(12));}
                 }
                 return v;
@@ -1010,6 +1011,18 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setAdapter(adapter,(dialog,position)->{
             if(adapter.isEnabled(position))selected.accept(entries.get(position));
         }).setNegativeButton("Fechar",null).show();
+    }
+    private String referenceMenuIcon(String label){
+        String l=label.toLowerCase(java.util.Locale.ROOT);
+        if(l.startsWith("pesquisar")||l.startsWith("buscar"))return "search";
+        if(l.startsWith("limpar")||l.startsWith("atualizar"))return "restart";
+        if(l.startsWith("executar")||l.startsWith("testar"))return "play";
+        if(l.contains("capa")||l.contains("logos"))return "screen";
+        if(l.contains("saves")||l.contains("recuperação"))return "save";
+        if(l.startsWith("propriedades")||l.startsWith("sobre"))return "info";
+        if(l.contains("favorito"))return "star";
+        if(l.contains("biblioteca"))return "library";
+        return ForjaVisual.rowIcon(label);
     }
     private int menuIcon(String label){
         if(label.startsWith("Pesquisar")||label.startsWith("Buscar"))return android.R.drawable.ic_menu_search;

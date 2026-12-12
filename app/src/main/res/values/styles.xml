@@ -1,10 +1,18 @@
 <resources>
     <style name="ForjaTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#D7B66D</item>
+        <item name="android:colorAccent">#D4B66C</item>
+        <item name="android:alertDialogTheme">@style/ForjaDialogTheme</item>
         <item name="android:windowBackground">#181818</item>
         <item name="android:statusBarColor">#181818</item>
         <item name="android:navigationBarColor">#181818</item>
         <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="ForjaDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#D4B66C</item>
+        <item name="android:colorBackground">#2C2C2C</item>
+        <item name="android:textColorPrimary">#F1EEE7</item>
+        <item name="android:textColorSecondary">#BCB9B1</item>
+        <item name="android:fontFamily">sans</item>
     </style>
 </resources>
