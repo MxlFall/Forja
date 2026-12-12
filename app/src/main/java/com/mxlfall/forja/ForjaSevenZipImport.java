@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.zip.CRC32;
 import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry;
 import org.apache.commons.compress.archivers.sevenz.SevenZFile;
+import org.apache.commons.compress.archivers.sevenz.SevenZFileOptions;
 
 /** Bounded 7z extraction. Writes ordinary files only; no links or archive metadata. */
 final class ForjaSevenZipImport {
@@ -14,7 +15,7 @@ final class ForjaSevenZipImport {
         if(!stage.isDirectory()||!stage.getAbsolutePath().equals(stage.getCanonicalPath()))throw new IOException("Área temporária inválida.");
         String[] initial=stage.list();if(initial==null||initial.length!=0)throw new IOException("Área temporária não está vazia.");
         Set<String> seen=new HashSet<>();long total=0;int entries=0;byte[] buffer=new byte[65536];
-        try(SevenZFile archive=SevenZFile.builder().setFile(source).setMaxMemoryLimitKiB(MEMORY_KIB).get()){
+        try(SevenZFile archive=new SevenZFile(source,SevenZFileOptions.builder().withMaxMemoryLimitInKb(MEMORY_KIB).build())){
             SevenZArchiveEntry e;
             while((e=archive.getNextEntry())!=null){
                 interrupted();
