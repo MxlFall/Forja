@@ -161,6 +161,7 @@ final class ForjaControlLayout extends FrameLayout {
         for(Item i:items.values())if(i.view.getVisibility()==VISIBLE){select(i);break;}
         invalidate();
     }
+    void selectControl(String id){if(!editing)return;for(Item i:items.values())if(i.id.equals(id)&&i.view.getVisibility()==VISIBLE){select(i);return;}}
     private void select(Item i){
         selected=i;if(listener!=null)listener.changed(i.label,i.size,i.opacity);
         invalidate();
@@ -207,6 +208,7 @@ final class ForjaControlLayout extends FrameLayout {
                 Item i=ordered.get(n);View v=i.view;
                 if(v.getVisibility()==VISIBLE&&e.getX()>=v.getLeft()&&e.getX()<=v.getRight()&&
                     e.getY()>=v.getTop()&&e.getY()<=v.getBottom()){
+                    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
                     select(i);deltaX=(v.getLeft()+v.getRight())/2f-e.getX();
                     deltaY=(v.getTop()+v.getBottom())/2f-e.getY();return true;
                 }
@@ -223,7 +225,7 @@ final class ForjaControlLayout extends FrameLayout {
                 requestLayout();invalidate();
             }
         }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||
-            (action==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(e.getActionIndex())==pointer))pointer=-1;
+            (action==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(e.getActionIndex())==pointer)){pointer=-1;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}
         return true;
     }
     @Override protected void dispatchDraw(Canvas canvas){

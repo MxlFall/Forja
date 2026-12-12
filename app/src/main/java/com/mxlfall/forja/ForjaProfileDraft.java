@@ -14,9 +14,10 @@ final class ForjaProfileDraft {
     private static final String[][] VALUES={{"white","gold"},{"android","auto","manual"},{"small","medium"}};
     private static final String[][] LABELS={{"Branco","Dourado"},{"Android (padrão)","Forja automático","Forja manual"},{"Pequeno","Médio"}};
     private static final String[] NAMES={"Cor dos controles","Teclado do jogo","Tamanho do teclado"};
-    static void open(Activity host,String title,Map<String,String> original,Save onSave){
+    static void open(Activity host,String title,String scope,Map<String,String> original,Save onSave){
         Map<String,String> expected=new LinkedHashMap<>(original==null?Collections.emptyMap():original);
         LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);int pad=Math.round(16*host.getResources().getDisplayMetrics().density);form.setPadding(pad,pad,pad,0);
+        Map<String,String> working=new LinkedHashMap<>(expected);
         Spinner[] fields=new Spinner[KEYS.length];
         for(int i=0;i<KEYS.length;i++){
             TextView label=new TextView(host);label.setText(NAMES[i]);form.addView(label);
@@ -25,11 +26,16 @@ final class ForjaProfileDraft {
             String value=expected.get(KEYS[i]);int selected=0;for(int j=0;j<VALUES[i].length;j++)if(VALUES[i][j].equals(value))selected=j+1;
             spinner.setSelection(selected);fields[i]=spinner;form.addView(spinner);
         }
-        TextView note=new TextView(host);note.setText("Os mapeamentos, combos e posições já salvos serão mantidos. O editor visual completo continua disponível nos motores integrados.");note.setPadding(0,pad,0,pad);form.addView(note);
-        new AlertDialog.Builder(host).setTitle(title).setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
-            Map<String,String> draft=new LinkedHashMap<>(expected);
-            for(int i=0;i<KEYS.length;i++){int selected=fields[i].getSelectedItemPosition();if(selected==0)draft.remove(KEYS[i]);else if(selected>0&&selected<=VALUES[i].length)draft.put(KEYS[i],VALUES[i][selected-1]);}
-            onSave.save(draft);
+        Runnable capture=()->{
+            for(int i=0;i<KEYS.length;i++){int selected=fields[i].getSelectedItemPosition();if(selected==0)working.remove(KEYS[i]);else if(selected>0&&selected<=VALUES[i].length)working.put(KEYS[i],VALUES[i][selected-1]);}
+        };
+        Button editor=new Button(host);editor.setAllCaps(false);editor.setText("Editar layout dos controles");editor.setOnClickListener(v->{
+            capture.run();ForjaProfileLayoutDraft.open(host,scope,working,values->{working.clear();working.putAll(values);});
+        });form.addView(editor);
+        TextView note=new TextView(host);note.setText("As mudanças só serão gravadas ao salvar este perfil. Mapeamentos e combos existentes serão preservados. A edição de mapeamentos continua disponível durante o jogo.");note.setPadding(0,pad,0,pad);form.addView(note);
+        ScrollView scroll=new ScrollView(host);scroll.addView(form);
+        new AlertDialog.Builder(host).setTitle(title).setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->{
+            capture.run();onSave.save(new LinkedHashMap<>(working));
         }).show();
     }
 }
