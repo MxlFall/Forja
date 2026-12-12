@@ -17,6 +17,9 @@ on:
       - 'tests/RpgClassicSlotsTest.java'
       - 'tests/ForjaImportTest.java'
       - 'runtime/rpgm/**'
+      - 'runtime/rar5/**'
+      - 'tools/build_rar5.sh'
+      - 'tests/ForjaRar5Test.java'
       - 'tests/rgss_dialogue_mask_test.rb'
       - 'tools/rpgm_integrated_lab.py'
       - 'tools/renpy_build.py'
@@ -32,7 +35,7 @@ concurrency:
 jobs:
   input-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -207,11 +210,16 @@ jobs:
           PY
           javac -encoding UTF-8 -d "$RUNNER_TEMP/rar5-java" app/src/main/java/com/mxlfall/forja/ForjaZipImport.java app/src/main/java/com/mxlfall/forja/ForjaRar5Import.java tests/ForjaRar5Test.java
           java -Djava.library.path="$RUNNER_TEMP/rar5-host" -cp "$RUNNER_TEMP/rar5-java" com.mxlfall.forja.ForjaRar5Test "$RUNNER_TEMP/rar5-fixtures"
+      - uses: android-actions/setup-android@v3
+        if: github.ref_name == 'forja-rebuild'
+        with:
+          packages: "platform-tools ndk;25.2.9519653"
+          log-accepted-android-sdk-licenses: false
       - name: Compilar leitor RAR5 para as três ABIs Android
         if: github.ref_name == 'forja-rebuild'
         run: |
           set -euo pipefail
           NDK="$ANDROID_HOME/ndk/25.2.9519653"
-          if test ! -f "$NDK/build/cmake/android.toolchain.cmake"; then sdkmanager 'ndk;25.2.9519653'; fi
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
           export ANDROID_NDK_HOME="$NDK"
           bash tools/build_rar5.sh upstream-libarchive "$RUNNER_TEMP/rar5-android-build" "$RUNNER_TEMP/rar5-android" android
