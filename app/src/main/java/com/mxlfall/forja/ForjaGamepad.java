@@ -99,7 +99,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
         for(String s:new ArrayList<>(pendingLaunchers.keySet()))if(s.startsWith(p))pendingLaunchers.remove(s);
     }
     private static boolean has(int source,int type){return (source&type)==type;}
-    private static boolean controller(InputDevice d,int source){
+    static boolean controller(InputDevice d,int source){
         return d!=null&&!d.isVirtual()&&(has(source,InputDevice.SOURCE_GAMEPAD)
             ||has(source,InputDevice.SOURCE_JOYSTICK)
             ||(has(source,InputDevice.SOURCE_DPAD)&&
@@ -121,7 +121,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
             default:return new int[0];
         }
     }
-    private static String setting(InputDevice device,int key){
+    static String setting(InputDevice device,int key){
         return device.getDescriptor()+":key:"+key;
     }
     private String semantic(String value){
@@ -290,7 +290,7 @@ final class ForjaGamepad implements InputManager.InputDeviceListener {
                     }).show();
             }).setNegativeButton("Fechar",null).show();
     }
-    private String physicalLabel(String setting){
+    static String physicalLabel(String setting){
         int marker=setting.lastIndexOf(":key:");
         if(marker<0)return setting;
         try{return KeyEvent.keyCodeToString(Integer.parseInt(setting.substring(marker+5))).replace("KEYCODE_BUTTON_","Botão ").replace("KEYCODE_DPAD_","Direcional ").replace("KEYCODE_","");}
